@@ -35,6 +35,7 @@ Web 用例与保存边界见[设备模块设计](../../processes/web/device/inde
 - 点表导入（逐行预览、地址原样保留、逐项确认、幂等重放）。
 - 配置保存后热加载：`config_revision` 单调递增，消费者轮询比对。
 - 与实时库配套的 5 分钟通信统计、设备/通道状态变化历史。
+- 策略由公共仓储按站根和调度域管理。见[策略进程](../../processes/strategy/index.md)。`cfg_strategy` 的 `settings_json` 保存策略分项，`runtime_json` 保存租期、窗口、近期样本和待核验目标。配置和站根修订计数同事务更新，周期状态更新不递增计数。`ops_strategy_request` 使用唯一请求 ID 对写操作去重。
 
 **范围外**
 

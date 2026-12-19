@@ -95,6 +95,13 @@ watch([nav, data], () => {
           @update:model-value="mode"
         />
         <StatusTag v-if="demo" tone="warn" label="开发演示 · 不下发设备" />
+        <span
+          v-else-if="data?.status"
+          class="text-small text-muted max-w-md break-words"
+          role="status"
+        >
+          {{ data.status }}
+        </span>
         <div class="flex flex-wrap items-center gap-3 xl:ml-auto">
           <span class="text-muted">当前控制</span>
           <span
@@ -106,7 +113,13 @@ watch([nav, data], () => {
             size="sm"
             icon="arrow-left-right"
             class="text-accent! bg-sel!"
-            :disabled="!control || saving || blocked || dirty"
+            :disabled="
+              !control ||
+              saving ||
+              blocked ||
+              dirty ||
+              !Object.values(data?.ready ?? {}).some(Boolean)
+            "
             :disabled-reason="dirty ? '先保存或撤销修改' : '控制权限或服务不可用'"
             @click="dialog = selected"
             >切换控制权</ActionBtn
@@ -232,7 +245,11 @@ watch([nav, data], () => {
           <ActionBtn v-if="data.control === 'manual'" :disabled="dirty" @click="dialog = 'plan'"
             >退出手动模式</ActionBtn
           >
-          <ActionBtn variant="primary" icon="send" :disabled="!!issue" @click="dialog = 'manual'"
+          <ActionBtn
+            variant="primary"
+            icon="send"
+            :disabled="!!issue || !data.ready.manual"
+            @click="dialog = 'manual'"
             >提交手动设定</ActionBtn
           >
         </template>

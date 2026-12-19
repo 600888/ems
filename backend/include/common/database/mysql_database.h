@@ -2,6 +2,7 @@
 
 #include <common/database/alarm/repositories.h>
 #include <common/database/collector_commands.h>
+#include <common/database/strategy.h>
 #include <common/database/configuration/i_device_config_repository.h>
 #include <common/database/configuration/i_device_management_store.h>
 #include <common/database/history/repositories.h>
@@ -41,6 +42,7 @@ struct MySqlDatabaseContext {
     std::shared_ptr<IAuditRepository> audit;
     std::shared_ptr<ICollectorCommandRepository> collector_commands;
     std::shared_ptr<IAlarmRepository> alarms;
+    std::shared_ptr<IStrategyRepository> strategy;
 };
 
 /**

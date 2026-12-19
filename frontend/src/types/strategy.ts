@@ -98,6 +98,7 @@ export interface Platform extends Option {
   ready: boolean
 }
 export interface Workspace {
+  status?: string
   domain: string
   domains: Option[]
   station: string

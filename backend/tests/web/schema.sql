@@ -1,4 +1,6 @@
--- SQLite integration fixture; production schema remains the existing MySQL 003 script.
+-- SQLite integration fixture. Production schema is defined in python/db.
+CREATE TABLE cfg_strategy (id INTEGER PRIMARY KEY AUTOINCREMENT,station_id TEXT,domain_id TEXT,settings_json TEXT,runtime_json TEXT,UNIQUE(station_id,domain_id));
+CREATE TABLE ops_strategy_request (id INTEGER PRIMARY KEY AUTOINCREMENT,request_id TEXT UNIQUE,actor_id TEXT,payload_hash TEXT);
 CREATE TABLE cfg_device (id INTEGER PRIMARY KEY AUTOINCREMENT,device_id TEXT,parent_device_id TEXT,node_kind TEXT,code TEXT,name TEXT,path TEXT,depth INTEGER,sort_order INTEGER,device_type_code TEXT,type_version TEXT,template_id TEXT,source_device_id TEXT,vendor TEXT,model TEXT,firmware_version TEXT,rated_power_kw REAL,timezone TEXT,default_stale_after_ms INTEGER,config_revision INTEGER,enabled INTEGER,description TEXT,legacy_ref TEXT,created_at TEXT,updated_at TEXT,UNIQUE(device_id),UNIQUE(path),UNIQUE(parent_device_id,code));
 CREATE TABLE cfg_device_type (id INTEGER PRIMARY KEY AUTOINCREMENT,type_code TEXT,type_version TEXT,name TEXT,category TEXT,status TEXT,description TEXT,created_at TEXT,updated_at TEXT);
 CREATE TABLE cfg_type_point (id INTEGER PRIMARY KEY AUTOINCREMENT,type_code TEXT,type_version TEXT,semantic_code TEXT,name TEXT,point_type TEXT,value_type TEXT,unit TEXT,required INTEGER,capability_codes_json TEXT,writable INTEGER,stale_after_ms INTEGER,sort_order INTEGER);

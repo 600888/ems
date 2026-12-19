@@ -1,0 +1,90 @@
+{
+    "database_config": "../conf/db.json",
+    "rtdb_config": "../conf/realtime.json",
+    "scope_code": "station",
+    "command_endpoint": "tcp://127.0.0.1:5558",
+    "station_id": "example-station",
+    "cycle_ms": 1000,
+    "enable_output": false,
+    "domains": [
+        {
+            "id": "example-pcc",
+            "label": "示例并网点",
+            "commissioned": false,
+            "grid": "pcc-active",
+            "energy": "pcc-import",
+            "connected": "grid-connected",
+            "max_age_ms": 3000,
+            "skew_ms": 1500,
+            "import_max": 1000,
+            "deadband": 0.5,
+            "units": [
+                {
+                    "id": "example-pcs",
+                    "label": "示例储能单元",
+                    "p": "pcs-active",
+                    "q": "pcs-reactive",
+                    "p_set": "pcs-active-set",
+                    "q_set": "pcs-reactive-set",
+                    "q_min": "pcs-reactive-low",
+                    "q_max": "pcs-reactive-high",
+                    "kva": 250,
+                    "capacity_kwh": 500,
+                    "ramp_kw_s": 10,
+                    "remote": "pcs-remote",
+                    "fault": "pcs-fault",
+                    "charge_max": "pcs-charge-max",
+                    "discharge_max": "pcs-discharge-max",
+                    "soc": "bms-soc",
+                    "soc_min": 10,
+                    "soc_max": 90,
+                    "soc_hysteresis": 3,
+                    "bms_fault": "bms-fault",
+                    "charge_allowed": "bms-charge-allowed",
+                    "discharge_allowed": "bms-discharge-allowed",
+                    "bms_charge_max": "bms-charge-max",
+                    "bms_discharge_max": "bms-discharge-max"
+                }
+            ],
+            "pv": {
+                "id": "example-pv",
+                "actual": "pv-actual",
+                "upper": "pv-upper",
+                "lower": "pv-lower",
+                "limit_set": "pv-limit-set",
+                "limit_readback": "pv-limit",
+                "remote": "pv-remote",
+                "minimum": 0,
+                "maximum": 180,
+                "ramp_kw_s": 5
+            },
+            "routes": [
+                {
+                    "section": "agc",
+                    "id": "active",
+                    "label": "有功调度",
+                    "actor": "example-grid-user"
+                },
+                {
+                    "section": "avc",
+                    "id": "reactive",
+                    "label": "无功调度",
+                    "actor": "example-grid-user"
+                },
+                {
+                    "section": "vpp",
+                    "id": "vpp",
+                    "label": "虚拟电厂",
+                    "protocol": "HTTPS",
+                    "actor": "example-vpp-user"
+                },
+                {
+                    "section": "dispatch",
+                    "id": "dispatch",
+                    "label": "其他调度",
+                    "actor": "example-dispatch-user"
+                }
+            ]
+        }
+    ]
+}

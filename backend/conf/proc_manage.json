@@ -45,6 +45,20 @@
             }
         },
         {
+            "name": "ems_strategy",
+            "cmd": "ems-strategy",
+            "args": ["--config", "conf/strategy.json"],
+            "runDir": ".",
+            "env": {},
+            "singleInstance": true,
+            "depends": ["ems_rtdb", "ems_collector"],
+            "start": {
+                "cnt": -1,
+                "delay": 2,
+                "interval": 5
+            }
+        },
+        {
             "name": "ems_web",
             "cmd": "ems-web",
             "args": ["--config", "conf/web.json"],

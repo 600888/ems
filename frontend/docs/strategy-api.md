@@ -1,16 +1,17 @@
 # 前台策略配置接口约定
 
-以下是前端待联调的请求和响应约定。当前 C++ Web 服务尚未提供这些接口。正常入口不使用演示数据。前端在进入页面、切换调度域、手动刷新时读取数据，写操作完成后使用服务端返回的数据更新界面。当前没有实时推送或自动轮询。
+正常入口从工程库读取策略。在页面可见且未编辑、无弹窗和写入时，每 3 秒刷新一次。进程离线时仍可编辑配置，不能接管。
 
 ## 请求与响应
 
-共用 [HTTP 客户端](../src/api/http.ts) 的同源会话、CSRF 和错误处理。三个接口均使用 POST 和 JSON。具体字段见 [Workspace、Settings 和 Change](../src/types/strategy.ts) 及[策略请求实现](../src/api/strategy.ts)。
+共用 [HTTP 客户端](../src/api/http.ts) 的同源会话、CSRF 和错误处理。接口均使用 POST 和 JSON。具体字段见 [Workspace、Settings 和 Change](../src/types/strategy.ts) 及[策略请求实现](../src/api/strategy.ts)。
 
 | 路径 | 请求字段 | 用途 |
 | --- | --- | --- |
 | `/api/strategy/query` | `domain?` | 不传时返回当前用户有权限的默认调度域 |
 | `/api/strategy/configure` | 公共写字段、`kind: "configure"`、`section`、`value` | 仅更新一个配置分项，保存即生效 |
 | `/api/strategy/control` | 公共写字段、`kind: "control"`、`source`、`reason`，按来源附加 `manual` 或 `platform` | 显式切换控制来源或更新手动设定 |
+| `/api/strategy/intent` | 公共写字段、`kind: "intent"`、`section`、`channel`、`sent_at`，可附加 `power` 或 `periods` | 已授权北向客户端提交心跳或目标 |
 
 公共写字段为 `domain`、`request_id`、`expected_control` 和读取时的站根 `config_revision`。成功响应的 `data` 是完整的当前调度域 `Workspace`，`meta.config_revision` 是字符串。调度域不匹配或缺少必要数据时拒绝使用响应。配置写入沿用站根修订计数，配置并发冲突或控制权已改变时返回 HTTP 409。冲突、超时或操作结果未知时禁止重复提交，重新读取并核实后再操作。
 
@@ -24,4 +25,6 @@
 
 ## 权限和校验
 
-前端沿用 `monitor.read` 和资源范围入口。配置编辑同时检查 `device.write` 与 `canConfigure`，控制操作同时检查 `command.yt` 与 `canControl`，确认时检查 `ready`。虚拟电厂还检查平台在线、可控及就绪状态。这些是待联调的界面条件。服务端应独立校验会话、授权范围、通道、限值、时段冲突、控制权及实时设备条件，按请求标识去重并记录审计。
+前端沿用 `monitor.read` 和资源范围入口。配置编辑同时检查 `device.write` 与 `canConfigure`，控制操作同时检查 `command.yt` 与 `canControl`，确认时检查 `ready`。虚拟电厂还检查平台在线、可控及就绪状态。服务端按站根授权范围、当前会话权限、通道绑定、实时就绪条件和控制权复核。请求 ID 使用 UUID。同一主体原样重试返回当前工作区，同一 ID 携带不同参数会冲突。写入、去重、审计在同一事务中完成。详见[进程部署说明](../../website/docs/processes/strategy/index.md)。
+
+北向接口沿用登录会话、CSRF 和遥调权限。部署配置中 `routes[].actor` 填调用方用户 ID，`section` 分别为 `agc`、`avc`、`vpp` 或 `dispatch`。`channel` 等于前台所选通道或平台 ID。`sent_at` 使用 UTC 毫秒，单通道严格递增，允许最多 5 秒延迟。省略功率和时段即心跳。先通过心跳建立就绪状态，操作员接管后发送新目标。远程计划按站端当日时间发送，心跳失效或跨日后须重新提供。记录中的“已接收”表示已进入仲裁。

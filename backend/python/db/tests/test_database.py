@@ -99,8 +99,25 @@ def test_frozen_migration_matches_orm_ddl_for_each_database(dialect):
         assert set(first_columns) == {"id"}
 
 
+def test_strategy_install_on_existing_database_is_idempotent(engine):
+    from db.cli import ensure_strategy_tables
+
+    with engine.connect() as connection:
+        with connection.begin():
+            Base.metadata.tables["cfg_strategy"].drop(connection)
+            Base.metadata.tables["ops_strategy_request"].drop(connection)
+        ensure_strategy_tables(connection)
+        with connection.begin():
+            table = Base.metadata.tables["cfg_strategy"]
+            connection.execute(table.insert().values(
+                station_id="s", domain_id="pcc", settings_json={"plan": {}}, runtime_json={}
+            ))
+        ensure_strategy_tables(connection)
+        assert connection.execute(table.select()).one().settings_json == {"plan": {}}
+
+
 def test_all_models_are_mapped_and_four_point_tables_share_base():
-    assert len(Base.registry.mappers) == len(Base.metadata.tables) == 23
+    assert len(Base.registry.mappers) == len(Base.metadata.tables) == 25
     assert not {"device", "channel", "point_yc", "point_yx", "point_yk", "point_yt"} & set(Base.metadata.tables)
     for table in Base.metadata.tables.values():
         assert list(table.c)[0].name == "id", table.name

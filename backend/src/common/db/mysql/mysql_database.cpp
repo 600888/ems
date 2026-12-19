@@ -15,6 +15,7 @@
 
 #include "../alarm/orm_alarm_repository.h"
 #include "../collector_commands.h"
+#include "../strategy.h"
 #include "../configuration/orm_device_config_repository.h"
 #include "../configuration/orm_device_management_store.h"
 #include "../identity/user_repository.h"
@@ -727,8 +728,17 @@ core::Result<MySqlDatabaseContext> connect_mysql_database(const MySqlConnectionO
                                       core::WriteEffect::NotApplied, "alarm operation");
         },
         identity);
-    return MySqlDatabaseContext{pool,     repositories, repositories, device_config, management,
-                                identity, identity,     commands,     alarms};
+    auto strategy = std::make_shared<detail::OrmStrategyRepository<MySqlConnection>>(
+        [repositories](ITransaction& transaction, const core::CallContext& context) {
+            return repositories->session(transaction, context);
+        },
+        [pool](ITransaction& transaction) { pool->invalidate(transaction); },
+        [](MySqlConnection& driver) {
+            return mysql_error_result(driver.orm.get_last_error_code(),
+                                      core::WriteEffect::NotApplied, "strategy operation");
+        });
+    return MySqlDatabaseContext{pool, repositories, repositories, device_config, management,
+                                identity, identity, commands, alarms, strategy};
 }
 
 }  // namespace ems::database

@@ -158,7 +158,8 @@ export function validate(section: Section, settings: Settings) {
     }
     case 'manual': {
       const m = settings.manual
-      if (!Number.isInteger(m.minutes) || m.minutes <= 0) return '请输入有效的手动时长'
+      if (!Number.isInteger(m.minutes) || m.minutes <= 0 || m.minutes > 1440)
+        return '手动时长应为 1 至 1440 分钟'
       if (m.direction !== 'idle' && !(m.power > 0)) return '功率必须大于零'
       break
     }
@@ -173,9 +174,10 @@ export function validate(section: Section, settings: Settings) {
       const e = settings.export
       if (
         Math.min(e.allowed, e.margin, e.hysteresis, e.stable) < 0 ||
-        Math.min(e.interval, e.timeout) <= 0
+        Math.min(e.interval, e.timeout) <= 0 ||
+        e.timeout < e.interval
       )
-        return '限值与裕量不能为负，周期和超时必须大于零'
+        return '限值和裕量不能为负，周期须大于零，超时不能短于周期'
       break
     }
     case 'demand': {
@@ -183,6 +185,8 @@ export function validate(section: Section, settings: Settings) {
       if (
         d.limit <= 0 ||
         d.window <= 0 ||
+        !Number.isInteger(d.window) ||
+        1440 % d.window !== 0 ||
         d.lead < 0 ||
         d.lead >= d.window * 60 ||
         d.margin < 0 ||

@@ -28,6 +28,17 @@ def migration_config(*, connection=None, dialect=None, output=None, database="em
     return config
 
 
+def ensure_strategy_tables(connection: sa.Connection) -> None:
+    """Add only missing strategy tables to an initialized engineering database."""
+    require_target(connection, "ems")
+    with connection.begin():
+        if not sa.inspect(connection).has_table("cfg_device"):
+            raise ValueError("Initialize the engineering database before adding strategy tables")
+        metadata = target_metadata("ems")
+        tables = [metadata.tables[name] for name in ("cfg_strategy", "ops_strategy_request")]
+        metadata.create_all(connection, tables=tables, checkfirst=True)
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description="EMS SQLAlchemy ORM / Alembic schema management")
     result.add_argument(
@@ -48,6 +59,7 @@ def parser() -> argparse.ArgumentParser:
         action.add_argument("--sql", action="store_true", help="emit SQL without connecting")
         action.add_argument("--dialect", choices=("sqlite", "mysql", "postgresql"))
     actions.add_parser("current")
+    actions.add_parser("ensure-strategy", help="add missing strategy tables to an existing EMS database")
     actions.add_parser("history")
     actions.add_parser("check", help="compare ORM schema to database (read only)")
     seed = actions.add_parser("seed", help="insert catalog, demo or Web initialization data")
@@ -94,6 +106,10 @@ def main(argv=None) -> int:
                         with connection.begin():
                             with session_factory(connection).begin() as session:
                                 apply_web_seed(session, "admin")
+                elif args.action == "ensure-strategy":
+                    if database != "ems":
+                        raise ValueError("Strategy tables belong to the engineering database")
+                    ensure_strategy_tables(connection)
                 elif args.action == "downgrade":
                     command.downgrade(config, args.revision)
                 elif args.action == "current":

@@ -14,6 +14,19 @@ export class ApiError extends Error {
 
 let csrfToken = ''
 const reasonMessages: Record<string, string> = {
+  strategy_unavailable: '策略服务未就绪，请检查数据库及进程状态。',
+  strategy_point_reserved: '该遥调点已由策略进程管理，请通过策略配置提交目标。',
+  strategy_not_ready: '控制条件尚未满足，请核实实时点、授权、保护参数和未决命令。',
+  strategy_command_pending: '上一条指令仍在核验，请稍后重新读取。',
+  strategy_channel_unbound: '请先在策略进程绑定调度通道。',
+  active_channel_change: '请先将控制权切换到其他来源，再更换接管中的通道或平台。',
+  manual_outside_limits: '手动目标超出当前设备或并网保护允许的功率范围。',
+  invalid_manual_duration: '请选择有效控制范围，手动时长应为 1 至 1440 分钟。',
+  incompatible_protections: '防逆流购电下限不能高于需量或瞬时购电上限。',
+  invalid_demand: '请核对电表、窗口和需量参数，固定窗口应能整分一天。',
+  invalid_export: '防逆流超时不能短于控制周期。',
+  pv_control_unavailable: '当前站未绑定可验收的光伏限发能力。',
+  unsupported_strategy_zone: '当前策略支持 Asia/Shanghai 和 UTC 时区。',
   string_required: '请求缺少字符串字段或字段类型不正确',
   origin_not_allowed: '请求来源与后端配置不一致，请检查 Web 的 allowed_origins。',
   config_revision_mismatch: '配置已被其他操作修改，请重新加载后再保存。',

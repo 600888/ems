@@ -59,7 +59,7 @@ npm test
 
 从「能量管理」进入 `/monitor/strategy`。本地模式显示计划曲线和手动模式，远程模式显示 AGC / AVC、虚拟电厂和其他调度。AGC 有功和 AVC 无功分别配置、绘图和保存。需量控制与防逆流在两种模式下都可访问。浏览模式切换不会转移控制权。
 
-策略服务待接入，详见[策略接口约定](docs/strategy-api.md)。仅在 Vite 开发环境中，登录后访问 [AGC 演示](http://127.0.0.1:5173/monitor/strategy?demo=1&mode=remote&grid=agc) 或 [AVC 演示](http://127.0.0.1:5173/monitor/strategy?demo=1&mode=remote&grid=avc) 可显式启用内存示例。可按 `.env.example` 开启身份演示。示例使用固定时钟，离开页面或重新加载浏览器后清空，不向设备下发指令。
+默认使用 `ems-web` 读取配置和 `ems-strategy` 运行状态，详见[策略接口约定](docs/strategy-api.md)。仅在 Vite 开发环境中，登录后访问 [AGC 演示](http://127.0.0.1:5173/monitor/strategy?demo=1&mode=remote&grid=agc) 或 [AVC 演示](http://127.0.0.1:5173/monitor/strategy?demo=1&mode=remote&grid=avc) 可显式启用内存示例。可按 `.env.example` 开启身份演示。示例使用固定时钟，离开页面或重新加载浏览器后清空，不向设备下发指令。
 
 ## 配置与数据规则
 

@@ -39,6 +39,8 @@ from .device_management import (
     CommStat5m,
     StateLog,
     CollectorCommand,
+    Strategy,
+    StrategyRequest,
 )  # noqa: E402, F401
 from .history import (
     HistoryPointVersion,
@@ -70,6 +72,8 @@ __all__ = [
     "CommStat5m",
     "StateLog",
     "CollectorCommand",
+    "Strategy",
+    "StrategyRequest",
     "HistoryPointVersion",
     "HistoryPointSeries",
     "HistoryPointSnapshot",

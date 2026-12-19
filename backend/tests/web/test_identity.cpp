@@ -11,6 +11,9 @@
 #include "common/db/alarm/orm_alarm_repository.h"
 #include "common/db/configuration/orm_device_management_store.h"
 #include "common/db/identity/user_repository.h"
+#include "common/db/strategy.h"
+#include "stgy/runner.h"
+#include "web/modules/strategy/strategy_service.h"
 #include "common/db/runtime/transaction_database.h"
 #include "scd/alarm_archiver.h"
 #include "web/app/web_options.h"
@@ -125,6 +128,7 @@ class PersistentIdentity : public testing::Test {
             acquire, invalidate, failure, false);
         db.database = runtime;
         db.users = repository;
+        db.strategy=std::make_shared<detail::OrmStrategyRepository<IdentityConnection>>(acquire,invalidate,failure,false);
         db.audit = repository;
         db.alarms = std::make_shared<detail::OrmAlarmRepository<IdentityConnection>>(
             acquire, invalidate, failure, repository, false);
@@ -547,6 +551,134 @@ TEST_F(AlarmRepository, RejectsConflictsWithoutConsumingArchiveSequence) {
     EXPECT_EQ(progress().committed_seq, 1);
 }
 
+TEST_F(PersistentIdentity, StrategyProcessReservesBeforeSendAndReconcilesAfterRestart) {
+    using namespace strategy;
+    Principal actor{"operator", {"monitor.read", "device.write", "command.yt"}, {"*"}, {"*"}};
+    auto execute = [&](std::string kind, Json body) {
+        return execute_strategy(db, "/api/strategy/" + kind, body, actor, call().context);
+    };
+    Json domain = {{"id", "station-main"},
+                   {"label", "PCC"},
+                   {"deadband", 0.1},
+                   {"energy", "meter"},
+                   {"routes", Json::array()},
+                   {"units", Json::array({{{"id", "pcs"}, {"label", "PCS"}, {"p_set", "yt"}}})},
+                   {"max_age_ms", 3000}};
+    Json cfg = {{"domains", Json::array({domain})},
+                {"cycle_ms", 1000},
+                {"station_id", "station-main"},
+                {"enable_output", true}};
+    auto now = core::now_utc_micros() / 1000;
+    std::string status = "Unknown";
+    std::vector<Order> sent;
+    double measured = 0;
+    Plant plant{
+        [&](ITransaction&, Json& s, const Json&, Millis t) {
+            s["intervals"]["yt"] = 1000;
+            return Input{
+                80, 0, 100, 0,
+                0,  t, t,   {{"pcs", "yt", "", measured, 0, 55, -100, 100, 0, 0, 100, 100}}};
+        },
+        [&](ITransaction&, const Order& order) {
+            EXPECT_EQ(order.id, sent.at(0).id);
+            return status;
+        },
+        [&](const Order& order) {
+            auto ctx = call().context;
+            auto tx = take(db.database->begin(ctx));
+            auto rows = take(db.strategy->list(*tx, "station-main", false, ctx));
+            EXPECT_EQ(Json::parse(rows.at(0).runtime_json).at("pending").at(0).at("id"), order.id);
+            take(tx->commit(ctx));
+            sent.push_back(order);
+        }};
+    EXPECT_EQ(cycle(db, cfg, "a", plant, now, call().context), 0u);
+    auto initialState = execute("query", Json::object());
+    ASSERT_TRUE(initialState.data.at("ready").at("manual").get<bool>());
+    auto manual = initialState.data.at("settings").at("manual");
+    manual.update(Json{{"direction", "discharge"}, {"power", 12}, {"reason", "test"}});
+    Json body = {{"domain", "station-main"},
+                 {"kind", "control"},
+                 {"reason", "test"},
+                 {"source", "manual"},
+                 {"manual", manual},
+                 {"expected_control", nullptr},
+                 {"config_revision", initialState.meta.at("config_revision")},
+                 {"request_id", "12345678-abcd-9876-0000"}};
+    EXPECT_EQ(execute("control", body).data.at("control"), "manual");
+    EXPECT_EQ(cycle(db, cfg, "b", plant, now + 100, call().context), 0u);
+    EXPECT_EQ(cycle(db, cfg, "a", plant, now + 1000, call().context), 1u);
+    ASSERT_EQ(sent.size(), 1u);
+    EXPECT_DOUBLE_EQ(sent[0].value, 12);
+    EXPECT_EQ(cycle(db, cfg, "b", plant, now + 7000, call().context), 0u);
+    auto active = [&] {
+        auto ctx = call().context;
+        auto tx = take(db.database->begin(ctx));
+        auto rows = take(db.alarms->active(*tx, core::StationId("station-main"), {}, ctx));
+        take(tx->commit(ctx));
+        return rows.size();
+    };
+    EXPECT_EQ(active(), 1u);
+    status = "Succeeded";
+    measured = 12;
+    EXPECT_EQ(cycle(db, cfg, "b", plant, now + 8000, call().context), 0u);
+    EXPECT_EQ(active(), 0u);
+    EXPECT_EQ(sent.size(), 1u);
+}
+
+TEST_F(PersistentIdentity, StrategyAtomicSaveReplayAndScope) {
+    Principal actor{"operator", {"monitor.read", "device.write", "command.yt"}, {"*"}, {"*"}};
+    auto execute = [&](std::string kind, Json body) {
+        return execute_strategy(db, "/api/strategy/" + kind, body, actor, call().context);
+    };
+    auto first = execute("query", Json::object());
+    EXPECT_EQ(first.data.at("domain"), "station-main");
+    auto plan = first.data.at("settings").at("plan");
+    plan["enabled"] = true;
+    plan["periods"] = Json::array({{{"start", 0}, {"end", 1440}, {"power", 20}}});
+    Json body = {{"kind", "configure"},
+                 {"domain", "station-main"},
+                 {"config_revision", first.meta.at("config_revision")},
+                 {"section", "plan"},
+                 {"value", plan},
+                 {"expected_control", nullptr},
+                 {"request_id", "12345678-abcd-1234-0000"}};
+    auto saved = execute("configure", body);
+    EXPECT_NE(saved.meta.at("config_revision"), first.meta.at("config_revision"));
+    EXPECT_EQ(execute("configure", body).meta, saved.meta);
+    body["value"]["name"] = "conflict";
+    EXPECT_THROW(execute("configure", body), ApiError);
+    body["request_id"] = "12345678-abcd-1234-0001";
+    EXPECT_THROW(execute("configure", body), ApiError);
+    body["config_revision"] = saved.meta.at("config_revision");
+    body["value"]["periods"].push_back({{"start", 60}, {"end", 80}, {"power", 10}});
+    EXPECT_THROW(execute("configure", body), ApiError);
+    EXPECT_EQ(execute("query", Json::object()).data.at("settings").at("plan"), plan);
+    Json request = {{"kind", "control"},
+                    {"domain", "station-main"},
+                    {"source", "plan"},
+                    {"reason", "test"},
+                    {"expected_control", nullptr},
+                    {"config_revision", saved.meta.at("config_revision")},
+                    {"request_id", "12345678-abcd-1234-0002"}};
+    EXPECT_THROW(execute("control", request), ApiError);
+    auto ctx = call().context;
+    auto tx = take(db.database->begin(ctx));
+    auto row = take(db.strategy->list(*tx, "station-main", true, ctx)).at(0);
+    auto state = Json::parse(row.runtime_json);
+    state["available"] = true;
+    state["revision"] = std::stoll(saved.meta.at("config_revision").get<std::string>());
+    state["tick"] = core::now_utc_micros() / 1000;
+    row.runtime_json = state.dump();
+    take(db.strategy->save(*tx, row, ctx));
+    take(tx->commit(ctx));
+    EXPECT_EQ(execute("control", request).data.at("control"), "plan");
+    EXPECT_EQ(execute("control", request).data.at("control"), "plan");
+    actor.permissions = {"monitor.read"};
+    EXPECT_THROW(execute("configure", body), ApiError);
+    actor.device_roots = {"unit-a"};
+    EXPECT_THROW(execute("query", Json::object()), ApiError);
+}
+
 TEST_F(PersistentIdentity, PersistentCookieRestrictedFirstPasswordAndNoSecrets) {
     auto user = create("observer1", "observer", "enabled");
     auto first = sessions->login({{"username", "observer1"}, {"password", initial}}, call());
@@ -903,6 +1035,27 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
             EXPECT_EQ(admin.csrf.size(), 43u);
             EXPECT_EQ(signed_in->getHeader("cache-control"), "no-store");
             const Json alarms = {{"view", "active"}, {"page", 1}, {"page_size", 8}};
+            EXPECT_EQ(request("/api/strategy/query", drogon::Post, Json::object(), admin, false)
+                          ->statusCode(),
+                      403);
+            auto workspace = request("/api/strategy/query", drogon::Post, Json::object(), admin);
+            EXPECT_EQ(workspace->statusCode(), 200);
+            auto settings = data(workspace).at("settings");
+            auto plan = settings.at("plan");
+            plan["name"] = "工作日";
+            auto saved = request("/api/strategy/configure", drogon::Post,
+                                 {{"domain", data(workspace).at("domain")},
+                                  {"kind", "configure"},
+                                  {"config_revision",
+                                   Json::parse(workspace->body()).at("meta").at("config_revision")},
+                                  {"expected_control", nullptr},
+                                  {"request_id", "12345678-abcd-4321-0000"},
+                                  {"section", "plan"},
+                                  {"value", plan}},
+                                 admin);
+            EXPECT_EQ(saved->statusCode(), 200);
+            EXPECT_EQ(data(saved).at("settings").at("plan"), plan);
+            EXPECT_EQ(data(saved).at("settings").at("avc"), settings.at("avc"));
             EXPECT_EQ(request("/api/alarms/query", drogon::Get, {}, admin)->statusCode(), 405);
             EXPECT_EQ(
                 request("/api/alarms/query", drogon::Post, alarms, admin, false)->statusCode(),

@@ -10,6 +10,26 @@ from ..types import enumeration, integer, timestamp, TimestampDefault
 from . import Base
 
 
+class Strategy(Base):
+    """每个站根及调度域只有一行，配置原地更新。"""
+
+    __tablename__ = "cfg_strategy"
+    station_id: Mapped[str] = mapped_column(sa.String(64))
+    domain_id: Mapped[str] = mapped_column(sa.String(64))
+    settings_json: Mapped[str] = mapped_column(sa.JSON)
+    runtime_json: Mapped[str] = mapped_column(sa.JSON)
+    __table_args__ = (sa.UniqueConstraint("station_id", "domain_id", name="uq_strategy_domain"),)
+
+
+class StrategyRequest(Base):
+    """按请求 ID 和主体校验重复写入。"""
+
+    __tablename__ = "ops_strategy_request"
+    request_id: Mapped[str] = mapped_column(sa.String(64), unique=True)
+    actor_id: Mapped[str] = mapped_column(sa.String(64))
+    payload_hash: Mapped[str] = mapped_column(sa.String(64))
+
+
 class Device(Base):
     """cfg_device persisted rows."""
 

@@ -101,7 +101,36 @@ export function useStrategy() {
     }
   }
   window.addEventListener('beforeunload', beforeUnload)
+  // 轮询仅更新无修改、无弹窗的工作区。过期响应不能覆盖保存结果和其他调度域。
+  let polling = false
+  const pauseRefresh = () =>
+    dirty.value ||
+    saving.value ||
+    blocked.value ||
+    document.hidden ||
+    !!document.querySelector('[role="dialog"]')
+  const timer = window.setInterval(async () => {
+    const current = state.value
+    const signal = controller?.signal
+    if (!current || !signal || polling || demo.value || pauseRefresh()) return
+    polling = true
+    try {
+      const result = await service.load(current.workspace.domain, signal)
+      if (signal.aborted || state.value !== current || pauseRefresh()) return
+      state.value = result
+      if (JSON.stringify(current.workspace.settings) !== JSON.stringify(result.workspace.settings))
+        reset()
+    } catch (e) {
+      if (!signal.aborted && state.value === current && !pauseRefresh()) {
+        blocked.value = true
+        error.value = '策略数据刷新失败，请重新读取。' + errorMessage(e)
+      }
+    } finally {
+      polling = false
+    }
+  }, 3000)
   onScopeDispose(() => {
+    window.clearInterval(timer)
     controller?.abort()
     window.removeEventListener('beforeunload', beforeUnload)
   })
@@ -144,7 +173,9 @@ export function useStrategy() {
         blocked.value = true
         error.value =
           e.status === 409
-            ? '配置或控制权已改变，请重新读取。'
+            ? e.reason === 'strategy_command_pending'
+              ? errorMessage(e)
+              : '配置或控制权已改变，请重新读取。'
             : '操作结果未知，请重新读取并核实，勿重复提交。'
       }
       ElMessage.error(error.value || errorMessage(e))

@@ -133,6 +133,17 @@ DeviceResult RuntimeService::execute(const std::string& path, const Json& body,
             throw ApiError(404, "NotFound", "point_not_found");
         if (point.at("enabled") == 0 || owner.at("enabled") == 0)
             throw ApiError(422, "InvalidArgument", "command_disabled");
+        if (kind == "yt" && database_.strategy) {
+            const auto rows = take(database_.strategy->list(
+                *request.transaction, request.station.at("device_id"), true, ctx));
+            for (const auto& row : rows) {
+                const auto state = Json::parse(row.runtime_json);
+                if (!state.value("armed", false)) continue;
+                for (const auto& id : state.value("outputs", Json::array()))
+                    if (id == point.at("point_id"))
+                        throw ApiError(409, "Conflict", "strategy_point_reserved");
+            }
+        }
         const auto& intent = text(body, "intent_id", 128);
         if (!body.at("value").is_number() || !std::isfinite(body.at("value").get<double>()))
             throw ApiError(422, "InvalidArgument", "command_value");
