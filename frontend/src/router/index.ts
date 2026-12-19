@@ -200,6 +200,11 @@ const router = createRouter({
       children: [
         { path: '', redirect: '/monitor/overview' },
         {
+          path: 'strategy',
+          name: 'strategy',
+          component: () => import('@/views/strategy/StrategyView.vue'),
+        },
+        {
           path: '',
           component: () => import('@/views/monitor/MonitorDeviceShell.vue'),
           children: [

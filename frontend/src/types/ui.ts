@@ -8,6 +8,8 @@ export interface TabItem {
 
 /** 折线图序列：缺测点用 null 表示，曲线在此断开 */
 export interface ChartSeries {
+  dashed?: boolean
+  step?: boolean
   name: string
   /** CSS 颜色，一般取设计令牌 var(--c-accent) */
   color: string

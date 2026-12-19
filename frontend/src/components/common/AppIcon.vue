@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import {
   AirVent,
+  Activity,
+  ArrowLeftRight,
+  Cloud,
+  RadioTower,
+  SatelliteDish,
+  ListOrdered,
   ArrowRight,
   ArrowUpRight,
   Battery,
@@ -95,6 +101,12 @@ import { computed, type Component } from 'vue'
 
 /** lucide 图标名 → 组件，名称与 .pen 设计文件中的 icon 字段一一对应 */
 const registry: Record<string, Component> = {
+  activity: Activity,
+  'arrow-left-right': ArrowLeftRight,
+  cloud: Cloud,
+  'radio-tower': RadioTower,
+  'satellite-dish': SatelliteDish,
+  'list-ordered': ListOrdered,
   'air-vent': AirVent,
   'arrow-right': ArrowRight,
   'arrow-up-right': ArrowUpRight,

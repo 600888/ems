@@ -88,8 +88,12 @@ const paths = computed(() =>
       }
       const timestamp = timestamps?.[index]
       const x = timestamp !== undefined ? timeX(timestamp) : count > 1 ? index / (count - 1) : 0
-      const coords = `${(x * 1000).toFixed(2)},${toY(value).toFixed(2)}`
-      d += `${open && connect ? 'L' : 'M'}${coords} `
+      const px = (x * 1000).toFixed(2)
+      const py = toY(value).toFixed(2)
+      const coords = `${px},${py}`
+      if (!open || !connect) d += `M${coords} `
+      else if (item.step) d += `H${px} V${py} `
+      else d += `L${coords} `
       if (!connect || (props.formatHoverTime && !open && item.values[index + 1] == null))
         d += `L${coords} `
       open = true
@@ -236,6 +240,7 @@ watch(
             :d="item.d"
             fill="none"
             :stroke="item.color"
+            :stroke-dasharray="item.dashed ? '7 5' : undefined"
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"

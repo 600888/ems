@@ -1,0 +1,138 @@
+.strategy-page {
+  --power-negative: color-mix(in srgb, var(--c-brand) 65%, var(--c-ink));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: calc(10px - var(--workspace-padding));
+  min-height: calc(100dvh - var(--app-header-height) - var(--workspace-padding) - 10px);
+  font-variant-numeric: tabular-nums;
+}
+.strategy-page button:disabled {
+  cursor: not-allowed;
+}
+.strategy-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--c-line);
+}
+.strategy-tabs button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 48px;
+  padding: 0 4px;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.strategy-tabs button:hover {
+  color: var(--c-accent);
+}
+.strategy-tabs button[aria-current] {
+  color: var(--c-accent);
+  border-bottom-color: currentColor;
+}
+.strategy-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 37.3%) minmax(0, 1fr);
+  flex: 1;
+  gap: 20px;
+}
+.strategy-stack,
+.strategy-fields {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 20px;
+}
+.strategy-fields {
+  gap: 18px;
+}
+.strategy-section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--font-size-lead);
+  font-weight: 600;
+}
+.strategy-section::before {
+  content: '';
+  width: 3px;
+  height: 1em;
+  background: var(--c-accent);
+  border-radius: 2px;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.switch-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.switch-line p {
+  margin-top: 5px;
+  color: var(--c-muted);
+  font-size: var(--font-size-small);
+}
+.strategy-table {
+  width: 100%;
+  white-space: nowrap;
+  line-height: var(--line-height-table);
+  font-size: var(--font-size-table);
+  text-align: left;
+}
+.strategy-table th,
+.strategy-table td {
+  height: 50px;
+  padding: 0 clamp(12px, 1.2vw, 24px);
+  border-bottom: 1px solid var(--c-line);
+}
+.strategy-table tr:last-child td {
+  border: 0;
+}
+.strategy-table th {
+  height: 40px;
+  background: var(--c-raised);
+  color: var(--c-muted);
+  font-size: var(--font-size-table-head);
+  font-weight: 500;
+}
+.strategy-table.compact td {
+  height: 42px;
+}
+.strategy-table.compact :is(th, td):nth-child(n + 6) {
+  text-align: right;
+}
+.strategy-table tbody tr:hover {
+  background: var(--c-selrow);
+}
+@media (max-width: 1180px) {
+  .strategy-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .strategy-tabs {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .strategy-tabs button {
+    font-size: var(--font-size-small);
+    gap: 4px;
+    padding: 0;
+    height: 42px;
+  }
+  .field-pair {
+    grid-template-columns: 1fr;
+  }
+  .strategy-stack {
+    gap: 14px;
+  }
+}
