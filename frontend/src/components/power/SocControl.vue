@@ -105,7 +105,13 @@ const metrics = computed(() => [
         />
       </template>
       <template #hint>
-        <InfoBar text="一级保护触发预警，二级保护禁止对应方向的充电或放电。" />
+        <InfoBar
+          :text="
+            readings.capabilities && mode === 'socIsland'
+              ? '离网参数仅保存。当前策略进程离网时暂停遥调。'
+              : '一级保护触发预警，二级保护禁止对应方向的充电或放电。'
+          "
+        />
       </template>
     </PowerForm>
     <div class="strategy-stack">

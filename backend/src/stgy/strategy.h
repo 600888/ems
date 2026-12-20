@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -24,6 +25,7 @@ struct Input {
     Millis time{}, energy_time{};
     std::vector<Unit> units;
     Solar solar;
+    std::map<std::string, double> loads;
 };
 
 struct Setpoint {

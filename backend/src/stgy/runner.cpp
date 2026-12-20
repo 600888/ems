@@ -143,7 +143,14 @@ std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std
             s.erase("hold");
             s.erase("timestamps");
             s.erase("originalLimit");
-            s["binding"] = d;
+
+            for (auto key : {"lossState", "diActive", "sampleTime", "connectionTime", "charging",
+                             "protectionLocks"})
+                s.erase(key);
+
+            auto events = s["power"]["events"];
+            s["power"] = initial(id)["power"];
+            s["power"]["events"] = std::move(events);
             s["revision"] = root.config_revision;
             s["armed"] = cfg.at("enable_output");
         }
@@ -196,12 +203,16 @@ std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std
                         }
                 }
 
-                problem = problem || s.value("gap", 0.) > 1e-6 || s.value("exportGap", 0.) > 1e-6 ||
+                problem = problem || s.value("socWarning", false) || s.value("gap", 0.) > 1e-6 ||
+                          s.value("exportGap", 0.) > 1e-6 ||
                           (s.at("status") != "监视中" && s.at("status") != "目标在死区内" &&
                            s.at("status") != "等待设备反馈" &&
                            s.at("status") != "等待最小调节间隔" && cfg.at("enable_output") == true);
-            } else
+            } else {
+                // 未决命令阻止再次下发，急停输入仍需采样并及时撤销接管。
+                if (root.enabled && d.contains("emergency")) plant.sample(*tx, s, d, now);
                 problem = s["status"] != "等待设备反馈";
+            }
         } catch (const std::invalid_argument& error) {
             s["available"] = false;
             problem = true;

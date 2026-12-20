@@ -17,7 +17,15 @@ const props = defineProps<{
 }>()
 
 const o = defineModel<Overload>({ required: true })
-const meters = computed(() => props.readings.meters)
+
+const meters = computed(() =>
+  props.readings.meters.filter(
+    (m) =>
+      !props.readings.capabilities ||
+      (m.value !== props.readings.capabilities.gridMeter) === o.value.parallel,
+  ),
+)
+
 const machines = computed(() => (o.value.parallel ? [o.value, ...o.value.others] : [o.value]))
 const savedMachines = computed(() =>
   props.saved.parallel ? [props.saved, ...props.saved.others] : [props.saved],
@@ -35,6 +43,15 @@ const spare = computed(() =>
   meters.value.find((m) => !machines.value.some((t) => t.meter === m.value)),
 )
 
+function toggleParallel(enabled: boolean | string | number) {
+  if (props.readings.capabilities) {
+    o.value.meter = meters.value[0]?.value ?? ''
+    o.value.others = []
+  }
+
+  if (enabled && !o.value.others.length) add()
+}
+
 function add() {
   if (spare.value)
     o.value.others.push({
@@ -46,7 +63,7 @@ function add() {
 </script>
 <template>
   <div class="strategy-columns">
-    <PowerForm v-model="o.enabled" title="过载保护设置" :editable="editable">
+    <PowerForm v-model="o.enabled" title="变压器保护设置" :editable="editable">
       <h3 class="strategy-section">变压器配置</h3>
       <div class="switch-line">
         <div>
@@ -56,7 +73,8 @@ function add() {
         <el-switch
           v-model="o.parallel"
           aria-label="多变压器并联保护"
-          @change="$event && !o.others.length && add()"
+          :disabled="!!readings.capabilities && readings.meters.length < 3 && !o.parallel"
+          @change="toggleParallel"
         />
       </div>
       <template v-for="(item, i) in machines" :key="i">
@@ -153,7 +171,7 @@ function add() {
         label="当前负荷"
         unit="kW"
         low-label=""
-        high-label="过载保护"
+        high-label="变压器保护"
         :status="
           !saved.enabled
             ? '已退出'

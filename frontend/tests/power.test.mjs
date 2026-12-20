@@ -16,6 +16,17 @@ const signal = new AbortController().signal
 
 const settings = async () => (await createPreview().load('01', signal)).workspace.settings
 
+test('正式站点缺少工程绑定时说明原因，允许退出异常策略', async () => {
+  const s = await settings()
+  const readings = { capabilities: { gridMeter: '', loggerLoss: false }, devices: [] }
+  assert.match(power.powerError('limits', s, readings), /电表/)
+  assert.match(power.powerError('di', s, readings), /急停输入/)
+  s.loggerLoss.enabled = true
+  assert.match(power.powerError('loggerLoss', s, readings), /通信状态点/)
+  s.loggerLoss.enabled = false
+  assert.equal(power.powerError('loggerLoss', s, readings), '')
+})
+
 test('八个功率页签独立于能量管理，子页只选择对应配置', () => {
   assert.deepEqual(power.powerKeys, [
     'limits',
@@ -27,6 +38,20 @@ test('八个功率页签独立于能量管理，子页只选择对应配置', ()
     'di',
     'fault',
   ])
+
+  assert.deepEqual(
+    power.powerKeys.map((key) => power.powerTabs[key][0]),
+    [
+      '并网功率调节',
+      '需量控制',
+      '防逆流',
+      '变压器保护',
+      '备用电策略',
+      'SOC 保护',
+      'DI 功率调节',
+      '异常策略',
+    ],
+  )
 
   for (const tab of power.powerKeys) assert.equal(power.powerNavigation(tab).tab, tab)
   assert.equal(power.powerNavigation('manual').tab, 'limits')

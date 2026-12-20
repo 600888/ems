@@ -207,6 +207,32 @@ TEST_F(Strategy, SiteBindingsCheckQualityPermissionAndUnits) {
     data["pcs-fault"] = true;
     EXPECT_THROW(strategy::sample(s, d, records, reader, now), std::invalid_argument);
     data["pcs-fault"] = false;
+
+    d["emergency"] = {{"device", "switch"},
+                      {"port", "DI1"},
+                      {"contact", "closed"},
+                      {"label", "急停"},
+                      {"mode", "stop"},
+                      {"point", "di1"},
+                      {"inverter_stopped", "pcs-fault"}};
+
+    database::CfgPointYxRow di;
+    di.point_id = "di1";
+    di.owner_device_id = "switch";
+    records.points_yx.push_back(di);
+    bind_domain(s, d);
+    s["settings"]["di"]["enabled"] = true;
+    data["di1"] = true;
+    EXPECT_THROW(strategy::sample(s, d, records, reader, now), std::invalid_argument);
+    EXPECT_EQ(s["control"], nullptr);
+    EXPECT_EQ(s["power"]["emergency"]["inverter"], "未停机");
+    data["di1"] = false;
+    EXPECT_NO_THROW(strategy::sample(s, d, records, reader, now));
+    EXPECT_EQ(s["control"], nullptr);
+    data["grid-connected"] = false;
+    EXPECT_THROW(strategy::sample(s, d, records, reader, now), std::invalid_argument);
+    EXPECT_EQ(s["power"]["gridConnected"], false);
+    data["grid-connected"] = true;
     records.points_yc.front().unit = "MW";
     EXPECT_THROW(strategy::sample(s, d, records, reader, now), std::invalid_argument);
 }

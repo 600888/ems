@@ -51,7 +51,12 @@ const chain = computed(() => [
       />
       <div class="field-pair">
         <Field v-model="d.port" label="输入端口" :options="ports" />
-        <Field v-model="d.contact" label="急停触发状态" :options="options(contacts)" />
+        <Field
+          v-model="d.contact"
+          label="急停触发状态"
+          :options="options(contacts)"
+          :disabled="!!readings.capabilities"
+        />
       </div>
       <InfoBar
         :tone="signal?.triggered ? 'danger' : 'info'"
@@ -59,10 +64,27 @@ const chain = computed(() => [
       />
       <div class="hairline" />
       <h3 class="strategy-section">联动动作</h3>
-      <Field v-model="d.mode" label="急停模式" :options="options(stopModes)" />
-      <Field v-model="d.restart" label="信号解除后" :options="options(restartModes)" />
+      <Field
+        v-model="d.mode"
+        label="急停模式"
+        :options="options(stopModes)"
+        :disabled="!!readings.capabilities"
+      />
+      <Field
+        v-model="d.restart"
+        label="信号解除后"
+        :options="options(restartModes)"
+        :disabled="!!readings.capabilities"
+      />
       <template #hint>
-        <InfoBar tone="warn" text="修改触发状态可能立即引发停机。保存前请确认现场条件。" />
+        <InfoBar
+          tone="warn"
+          :text="
+            readings.capabilities
+              ? '触点和动作由工程接线确定。EMS 只撤销接管并停止遥调，停机和脱扣由现场联锁执行。'
+              : '修改触发状态可能立即引发停机。保存前请确认现场条件。'
+          "
+        />
       </template>
     </PowerForm>
     <div class="strategy-stack">

@@ -17,6 +17,13 @@ const props = defineProps<{
 }>()
 
 const model = defineModel<Limits>({ required: true })
+
+const meters = computed(() =>
+  props.readings.meters.filter(
+    (m) => !props.readings.capabilities || m.value === props.readings.capabilities.gridMeter,
+  ),
+)
+
 const actual = computed(() => props.readings.grid.at(-1)?.actual ?? null)
 const high = computed(() => (props.saved.purchase === 'limited' ? props.saved.purchaseMax : null))
 const feed = computed(() => feedLimit(props.saved, props.readings.ratedKw))
@@ -51,7 +58,7 @@ const exceeded = computed(
           :disabled="model.purchase === 'unlimited'"
         />
       </div>
-      <Field v-model="model.meter" label="计量来源" :options="readings.meters" />
+      <Field v-model="model.meter" label="计量来源" :options="meters" />
       <div class="hairline" />
       <h3 class="strategy-section">馈网控制</h3>
       <div class="field-pair">
@@ -70,7 +77,7 @@ const exceeded = computed(
             { label: '总有功控制', value: 'total' },
             { label: '分相有功控制', value: 'phase' },
           ]"
-          :disabled="model.feed === 'unlimited'"
+          :disabled="model.feed === 'unlimited' || !!readings.capabilities"
         />
         <Field
           v-model="model.feedUnit"

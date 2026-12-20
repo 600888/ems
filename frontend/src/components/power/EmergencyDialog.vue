@@ -56,16 +56,20 @@ const device = (d: Emergency) =>
       <InfoBar
         tone="warn"
         :text="
-          next.enabled
-            ? next.port +
-              ' ' +
-              contacts[next.contact] +
-              '时，' +
-              stopModes[next.mode] +
-              '。信号解除后' +
-              restartModes[next.restart] +
-              '。'
-            : '保存后该输入端口将不再触发此急停联动。'
+          readings.capabilities
+            ? next.enabled
+              ? '急停触发时 EMS 撤销接管并停止遥调。现场联锁负责停机及脱扣，解除后需人工接管。'
+              : '退出后 EMS 不再根据此输入闭锁遥调。现场联锁不受影响。'
+            : next.enabled
+              ? next.port +
+                ' ' +
+                contacts[next.contact] +
+                '时，' +
+                stopModes[next.mode] +
+                '。信号解除后' +
+                restartModes[next.restart] +
+                '。'
+              : '保存后该输入端口将不再触发此急停联动。'
         "
       />
       <Field

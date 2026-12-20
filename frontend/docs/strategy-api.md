@@ -19,16 +19,20 @@
 
 功率控制与能量管理共享调度域、权限、轮询和并发检查。需量控制用 `demand`，防逆流用 `export`，仍通过上面的 query 和 configure 读写，切换功率页签不会发起 control 操作。
 
-以下为待接入的前端字段约定，当前仅开发演示提供。运行数据对应 [PowerReadings](../src/types/power.ts)，位于 Workspace.power。配置对应 [PowerSettings](../src/types/power.ts)，各分项放入 Workspace.settings。前端只提交当前分项，右侧运行数据以已保存配置为准。
+站端返回的运行数据对应 [PowerReadings](../src/types/power.ts)，位于 `Workspace.power`。配置对应 [PowerSettings](../src/types/power.ts)，各分项放入 `Workspace.settings`。前端只提交当前分项，右侧运行数据以已保存配置为准。旧工程缺失的配置由策略服务补齐，新增开关默认关闭。
 
 | 功能 | 分项 | 说明 |
 | --- | --- | --- |
 | 并网功率调节 | limits | 电表、取电与馈网限制，功率使用 kW |
-| 过载保护 | overload | 单台或并联变压器配置，容量使用 kVA |
-| 备电功能 | backup | 保护值、补电触发值、补电功率与 K 值 |
+| 变压器保护 | overload | 单台或并联变压器配置，容量使用 kVA |
+| 备用电策略 | backup | 保护值、补电触发值、补电功率与 K 值 |
 | SOC 保护 | socGrid / socIsland | 并网与离网分别保存，百分数范围为 0 至 100 |
 | DI 功率调节 | di | 保存前核对触点及联动，另附变更原因 reason |
-| 异常处置 | dispatchLoss / lcLoss / loggerLoss | 第三方调度、本地控制器和采集器各自独立 |
+| 异常策略 | dispatchLoss / lcLoss / loggerLoss | 第三方调度、本地控制器和采集器各自独立 |
+
+`power.capabilities` 返回并网点表计 `gridMeter`、主动补电功率是否已绑定 `socRecharge` 及三种通信来源的绑定状态。并联变压器从 `meters` 排除并网点后选择。以 `%` 填写馈网上限或使用正 K 值需要 `ratedKw`。DI 分项须在请求顶层附上非空 `reason`，接线和动作匹配由服务端校验。
+
+策略进程仅支持并网总有功遥调。离网 SOC 参数可独立保存。急停触发时 EMS 撤销接管并停止遥调，停机及脱扣由现场联锁执行。通信异常策略支持有功降零和保持当前值，LC 仅支持降零。
 
 ## 数据语义
 

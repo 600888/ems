@@ -821,6 +821,78 @@ TEST_F(PersistentIdentity, StrategyProcessReservesBeforeSendAndReconcilesAfterRe
     EXPECT_EQ(sent.size(), 1u);
 }
 
+TEST_F(PersistentIdentity, StrategyPowerReadSaveReplayAndMonitorOnly) {
+    using namespace strategy;
+    Principal actor{"operator", {"monitor.read", "device.write"}, {"*"}, {"*"}};
+
+    auto execute = [&](std::string kind, Json body) {
+        return execute_strategy(db, "/api/strategy/" + kind, body, actor, call().context);
+    };
+
+    auto empty = execute("query", Json::object());
+    EXPECT_EQ(empty.data.at("power").at("gridConnected"), nullptr);
+    EXPECT_TRUE(empty.data.at("power").at("meters").empty());
+    Json domain = {{"id", "station-main"},
+                   {"label", "PCC"},
+                   {"deadband", 0.1},
+                   {"grid", "pcc"},
+                   {"energy", "kwh"},
+                   {"routes", Json::array()},
+                   {"emergency",
+                    {{"device", "sw"},
+                     {"port", "DI1"},
+                     {"contact", "open"},
+                     {"label", "Switch"},
+                     {"mode", "stop"},
+                     {"point", "yx1"}}},
+                   {"units", Json::array({{{"id", "pcs"}, {"label", "PCS"}, {"p_set", "yt"}}})},
+                   {"max_age_ms", 3000}};
+    Json cfg = {{"domains", Json::array({domain})},
+                {"cycle_ms", 1000},
+                {"station_id", "station-main"},
+                {"enable_output", false}};
+    Plant plant{[](ITransaction&, Json&, const Json&, Millis t) {
+                    return Input{
+                        80, 0, 100, 0,
+                        0,  t, t,   {{"pcs", "yt", "", 0, 0, 55, -100, 100, 0, 0, 100, 100}}};
+                },
+                {},
+                [](const Order&) { FAIL() << "unexpected output"; }};
+    EXPECT_EQ(cycle(db, cfg, "worker", plant, core::now_utc_micros() / 1000, call().context), 0u);
+    auto w = execute("query", Json::object());
+    EXPECT_FALSE(w.data.contains("binding"));
+    EXPECT_FALSE(w.data.at("ready").at("manual").get<bool>());
+    EXPECT_EQ(w.data.at("power").at("grid").back().at("actual"), 80);
+    auto limits = w.data.at("settings").at("limits");
+    EXPECT_EQ(limits.at("meter"), "pcc");
+    limits["purchase"] = "limited";
+    limits["purchaseMax"] = 60;
+    Json body = {{"kind", "configure"},
+                 {"domain", "station-main"},
+                 {"config_revision", w.meta.at("config_revision")},
+                 {"section", "limits"},
+                 {"value", limits},
+                 {"expected_control", nullptr},
+                 {"request_id", "12345678-abcd-1234-1234"}};
+    auto saved = execute("configure", body);
+    EXPECT_EQ(execute("configure", body).meta, saved.meta);
+    body["config_revision"] = saved.meta.at("config_revision");
+    body["request_id"] = "12345678-abcd-1234-1235";
+    body["section"] = "di";
+    body["value"] = saved.data.at("settings").at("di");
+    body["value"]["enabled"] = true;
+    EXPECT_THROW(execute("configure", body), ApiError);
+    body["reason"] = "    ";
+    EXPECT_THROW(execute("configure", body), ApiError);
+    body["reason"] = "接线核对";
+    execute("configure", body);
+    EXPECT_EQ(cycle(db, cfg, "worker", plant, core::now_utc_micros() / 1000, call().context), 0u);
+    auto current = execute("query", Json::object());
+    EXPECT_EQ(current.data.at("settings").at("limits"), limits);
+    EXPECT_EQ(current.data.at("settings").at("di"), body.at("value"));
+    EXPECT_EQ(current.data.at("control"), nullptr);
+}
+
 TEST_F(PersistentIdentity, StrategyAtomicSaveReplayAndScope) {
     Principal actor{"operator", {"monitor.read", "device.write", "command.yt"}, {"*"}, {"*"}};
 

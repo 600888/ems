@@ -20,7 +20,7 @@ const soc = computed(() => props.readings.soc.at(-1)?.actual ?? null)
 
 const state = computed(() =>
   !props.saved.enabled
-    ? '备电已退出'
+    ? '备用电策略已退出'
     : props.readings.rechargePower == null
       ? '未知'
       : props.readings.rechargePower > 0
@@ -30,7 +30,7 @@ const state = computed(() =>
 </script>
 <template>
   <div class="strategy-columns">
-    <PowerForm v-model="b.enabled" title="备电设置" :editable="editable">
+    <PowerForm v-model="b.enabled" title="备用电策略设置" :editable="editable">
       <h3 class="strategy-section">备用电量</h3>
       <div class="field-pair">
         <Field v-model="b.reserve" label="备电保护 SOC" unit="%" />

@@ -92,6 +92,7 @@ export interface PowerEvent {
 }
 
 export interface PowerReadings {
+  capabilities?: Record<Peer, boolean> & { gridMeter: string; socRecharge: boolean }
   gridConnected: boolean | null
   meters: Option[]
   devices: (Option & { ports: string[] })[]

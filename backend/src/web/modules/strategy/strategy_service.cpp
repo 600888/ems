@@ -2,6 +2,7 @@
 
 #include <common/core/time.h>
 
+#include "stgy/power/power.h"
 #include "stgy/strategy.h"
 #include "web/modules/identity/application/authorization_service.h"
 #include "web/platform/crypto.h"
@@ -12,8 +13,15 @@ void change(Json& state, const Json& b, const std::string& kind, const std::stri
             strategy::Millis now) {
     if (kind == "configure") {
         fields(b, {"domain", "config_revision", "expected_control", "request_id", "kind", "section",
-                   "value"});
+                   "value", "reason"});
         auto k = text(b, "section");
+        if (k == "di")
+            strategy::check(
+                text(b, "reason", 256).find_first_not_of(" \t\r\n") != std::string::npos,
+                "strategy_reason_required");
+        else
+            strategy::check(!b.contains("reason"), "invalid_strategy_payload");
+
         strategy::check(k != "manual", "manual_requires_control");
         strategy::validate(k, b.at("value"), state);
         const bool grid = k == "agc" || k == "avc";
@@ -41,6 +49,13 @@ void change(Json& state, const Json& b, const std::string& kind, const std::stri
 
         if (k == "demand") state["budget"] = nullptr;
         if (k == "export") state.erase("hold");
+        if (k == "backup") state.erase("charging");
+        if (k == "socGrid") state.erase("protectionLocks");
+        if (k == "di") state.erase("diActive");
+
+        if (state.contains("lossState"))
+            state["lossState"].erase(k == "dispatch" ? "dispatchLoss" : k);
+
         state["status"] = "配置已保存，等待策略进程读取";
     } else if (kind == "control") {
         fields(b, {"domain", "config_revision", "expected_control", "request_id", "kind", "source",
@@ -199,6 +214,7 @@ DeviceResult execute_strategy(database::MySqlDatabaseContext& db, const std::str
                      "platforms", "trends", "records", "budget", "status"})
         out[key] = s.at(key);
 
+    out["power"] = strategy::power::view(s, now);
     return req.finish({std::move(out)});
 }
 }  // namespace ems::web

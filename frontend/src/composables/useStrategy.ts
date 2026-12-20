@@ -60,7 +60,7 @@ export function useStrategy() {
     const key = power.value.section
     if (key === 'demand' || key === 'export') return validate(key, form.value)
 
-    return powerError(key, form.value)
+    return powerError(key, form.value, workspace.value?.power)
   })
 
   function reset() {

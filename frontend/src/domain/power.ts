@@ -1,6 +1,7 @@
 import type {
   PowerTab,
   PowerSettings,
+  PowerReadings,
   Soc,
   Limits,
   Transformer,
@@ -13,11 +14,11 @@ export const powerTabs = {
   limits: ['并网功率调节', 'arrow-left-right'],
   demand: ['需量控制', 'gauge'],
   export: ['防逆流', 'corner-up-left'],
-  overload: ['过载保护', 'shield-check'],
-  backup: ['备电功能', 'battery-charging'],
+  overload: ['变压器保护', 'shield-check'],
+  backup: ['备用电策略', 'battery-charging'],
   soc: ['SOC 保护', 'battery-medium'],
   di: ['DI 功率调节', 'cable'],
-  fault: ['异常处置', 'triangle-alert'],
+  fault: ['异常策略', 'triangle-alert'],
 } as const satisfies Record<PowerTab, readonly [string, string]>
 
 export const powerKeys = Object.keys(powerTabs) as PowerTab[]
@@ -125,9 +126,50 @@ function lossError(l: Loss, peer: Peer) {
   return ''
 }
 
-export function powerError(section: keyof PowerSettings, s: Partial<PowerSettings>) {
+export function powerError(
+  section: keyof PowerSettings,
+  s: Partial<PowerSettings>,
+  readings?: PowerReadings,
+) {
   const config = s[section]
   if (!config) return '当前调度域未接入该功能。'
+
+  const caps = readings?.capabilities
+
+  if (caps && readings) {
+    if ((section === 'limits' || section === 'overload') && !caps.gridMeter)
+      return '当前调度域尚未绑定并网点有功电表。'
+    if (
+      section === 'limits' &&
+      s.limits?.feed === 'limited' &&
+      s.limits.feedUnit === '%' &&
+      readings.ratedKw == null
+    )
+      return '请先在调度域绑定额定有功功率，或改用 kW。'
+    if (
+      section === 'overload' &&
+      s.overload?.parallel &&
+      s.overload.others.length + 2 !== readings.meters.length
+    )
+      return '请逐台配置全部并联变压器。'
+    if (
+      section === 'backup' &&
+      s.backup?.enabled &&
+      s.backup.priority > 0 &&
+      readings.ratedKw == null
+    )
+      return '使用优先充电 K 值前，请先绑定额定有功功率。'
+    if (section === 'socGrid' && s.socGrid?.sync && !caps.socRecharge)
+      return '启用参数同步前，请先绑定主动补电功率。'
+    if (section === 'di' && !readings.devices.length) return '当前调度域尚未绑定急停输入。'
+    if (
+      (section === 'dispatchLoss' || section === 'lcLoss' || section === 'loggerLoss') &&
+      s[section]?.enabled &&
+      !caps[section]
+    )
+      return '请先绑定对应调度通道或通信状态点。'
+  }
+
   if (
     Object.values(config).some(
       (v) => v == null || v === '' || (typeof v === 'number' && !Number.isFinite(v)),

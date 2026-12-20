@@ -3,7 +3,7 @@ import { sources } from '@/domain/strategy'
 import type { StrategyService, Workspace } from '@/types/strategy'
 
 function validPowerData({ power, settings }: Workspace) {
-  // 现有站端仅返回需量控制和防逆流，两者不依赖扩展数据。
+  // 兼容仅提供需量控制和防逆流的站端。
   if (power == null) return true
 
   return (

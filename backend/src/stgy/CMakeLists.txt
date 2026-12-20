@@ -1,4 +1,22 @@
-add_library(ems_strategy_core STATIC strategy.cpp engine.cpp)
+add_library(ems_strategy_core STATIC
+    strategy.cpp
+    engine.cpp
+    dispatch/control.cpp
+    dispatch/manual.cpp
+    dispatch/plan.cpp
+    dispatch/remote.cpp
+    power/allocation.cpp
+    power/settings.cpp
+    power/telemetry.cpp
+    power/limits.cpp
+    power/demand.cpp
+    power/export.cpp
+    power/overload.cpp
+    power/backup.cpp
+    power/soc.cpp
+    power/interlock.cpp
+    power/loss.cpp
+)
 target_include_directories(
     ems_strategy_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/.."

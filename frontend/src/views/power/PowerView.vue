@@ -211,7 +211,13 @@ watch([nav, data], () => {
         <StatusTag v-else-if="!writable && !saving" tone="mute" label="只读" />
         <template v-else>
           <span class="text-small text-muted">
-            {{ demo ? '仅在本次演示中保存' : '保存后立即生效' }}
+            {{
+              demo
+                ? '仅在本次演示中保存'
+                : nav.section === 'socIsland' && readings?.capabilities
+                  ? '仅保存离网参数'
+                  : '保存后立即生效'
+            }}
           </span>
           <ActionBtn icon="rotate-ccw" :disabled="!dirty || saving" @click="reset">
             撤销修改

@@ -5,6 +5,8 @@
 #include <map>
 #include <set>
 
+#include "power/power.h"
+
 namespace ems::strategy {
 void validate_site(const Json& cfg) {
     check(cfg.at("enable_output").is_boolean() && cfg.at("cycle_ms").is_number_integer(),
@@ -33,6 +35,43 @@ void validate_site(const Json& cfg) {
         };
 
         required(d, {"label", "connected"});
+
+        for (auto key : {"rated_kw", "soc_recharge_kw"})
+            if (d.contains(key))
+                check(d.at(key).is_number() && d.at(key) > 0 && d.at(key) <= 1e8,
+                      "invalid_power_binding");
+
+        if (d.contains("transformers")) {
+            auto& meters = d.at("transformers");
+            check(meters.is_array() && meters.size() >= 2 && meters.size() <= 16,
+                  "invalid_parallel_binding");
+            double total = 0;
+            for (auto& meter : meters) {
+                unique(points, meter.at("meter"));
+                required(meter, {"label"});
+                double share = meter.at("share");
+                check(share > 0 && share < 1, "invalid_parallel_binding");
+                total += share;
+            }
+
+            check(std::abs(total - 1) < 1e-6, "invalid_parallel_binding");
+        }
+
+        if (d.contains("emergency")) {
+            const auto& di = d.at("emergency");
+            required(di, {"device", "label", "port", "point"});
+            unique(points, di.at("point"));
+            check((di.at("mode") == "trip" || di.at("mode") == "stop") &&
+                      (di.at("contact") == "open" || di.at("contact") == "closed"),
+                  "invalid_di_binding");
+
+            for (auto key : {"inverter_stopped", "battery_tripped"})
+                if (di.contains(key)) unique(points, di.at(key));
+        }
+
+        for (auto key : {"lc_online", "logger_online"})
+            if (d.contains(key)) unique(points, d.at(key));
+
         check(d.at("routes").is_array() && d.at("max_age_ms").is_number_integer() &&
                   d.at("skew_ms").is_number_integer(),
               "invalid_domain");
@@ -96,6 +135,39 @@ void validate_site(const Json& cfg) {
 }
 
 void bind_domain(Json& s, const Json& d) {
+    s["binding"] = d;
+    auto& p = s["power"];
+    p["ratedKw"] = d.contains("rated_kw") ? d.at("rated_kw") : Json(nullptr);
+    p["meters"] = Json::array();
+    p["devices"] = Json::array();
+    s["shares"] = Json::object();
+
+    if (d.contains("grid")) {
+        p["meters"].push_back({{"value", d.at("grid")},
+                               {"label", d.at("label").get<std::string>() + " · 并网点有功"}});
+
+        for (auto key : {"limits", "overload"}) {
+            auto& meter = s["settings"][key]["meter"];
+            if (meter == "") meter = d.at("grid");
+        }
+    }
+
+    if (d.contains("transformers"))
+        for (auto& t : d.at("transformers")) {
+            p["meters"].push_back({{"value", t.at("meter")}, {"label", t.at("label")}});
+            s["shares"][t.at("meter").get<std::string>()] = t.at("share");
+        }
+
+    if (d.contains("emergency")) {
+        const auto& di = d.at("emergency");
+        p["devices"].push_back({{"value", di.at("device")},
+                                {"label", di.at("label")},
+                                {"ports", Json::array({di.at("port")})}});
+        auto& v = s["settings"]["di"];
+        if (v["enabled"] == false)
+            for (auto key : {"device", "port", "contact", "mode"}) v[key] = di.at(key);
+    }
+
     s["label"] = d.at("label");
     s["deadband"] = d.at("deadband");
     s["routes"] = d.at("routes");
@@ -224,7 +296,44 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
     };
 
     Input in;
-    check(yx(d.at("connected")), "grid_disconnected");
+    if (d.contains("emergency")) {
+        const auto& di = d.at("emergency");
+
+        check(std::any_of(records.points_yx.begin(), records.points_yx.end(),
+                          [&](const auto& p) {
+                              return p.enabled && p.point_id == di.at("point") &&
+                                     p.owner_device_id == di.at("device");
+                          }),
+              "di_unbound");
+
+        bool closed = yx(di.at("point"));
+        power::interlock(s, closed, stamp);
+        auto& signal = s["power"]["emergency"];
+        if (di.contains("inverter_stopped"))
+            signal["inverter"] = yx(di.at("inverter_stopped")) ? "已停机" : "未停机";
+
+        if (di.contains("battery_tripped"))
+            signal["battery"] = yx(di.at("battery_tripped")) ? "已脱扣" : "未脱扣";
+
+        check(signal.at("triggered") != true || s.at("settings").at("di").at("enabled") != true,
+              "di_interlocked");
+    } else
+        check(s.at("settings").at("di").at("enabled") == false, "di_unbound");
+
+    bool connected = yx(d.at("connected"));
+    s["power"]["gridConnected"] = connected;
+    s["connectionTime"] = stamp;
+    check(connected, "grid_disconnected");
+    s["online"] = Json::object();
+    if (d.contains("lc_online")) s["online"]["lcLoss"] = yx(d.at("lc_online"));
+    if (d.contains("logger_online")) s["online"]["loggerLoss"] = yx(d.at("logger_online"));
+
+    if (d.contains("transformers"))
+        for (auto& t : d.at("transformers")) {
+            auto meter = t.at("meter").get<std::string>();
+            in.loads[meter] = yc(meter, "kW");
+        }
+
     in.grid = yc(d.at("grid"), "kW");
     in.import_max = d.at("import_max");
     check(in.grid <= in.import_max, "grid_upper_bound_exceeded");

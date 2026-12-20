@@ -30,7 +30,7 @@ const rows = computed(() =>
 </script>
 <template>
   <div class="strategy-columns">
-    <PowerForm title="通信异常处置设置" :editable="editable" v-model="model.enabled">
+    <PowerForm title="通信异常策略设置" :editable="editable" v-model="model.enabled">
       <template #selector>
         <h3 class="strategy-section">监测对象</h3>
         <ModePicker
@@ -65,8 +65,10 @@ const rows = computed(() =>
       <div class="field-pair">
         <Field
           v-model="model.action"
-          label="异常处置方式"
-          :options="options(actions)"
+          label="异常响应方式"
+          :options="
+            options(actions).filter((item) => !readings.capabilities || item.value !== 'stop')
+          "
           :disabled="peer === 'lcLoss'"
         />
         <Field
