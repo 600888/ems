@@ -65,6 +65,7 @@ inline const char* to_string(ConnectionMode m) noexcept {
         case ConnectionMode::Udp:
             return "Udp";
     }
+
     return "Unknown";
 }
 

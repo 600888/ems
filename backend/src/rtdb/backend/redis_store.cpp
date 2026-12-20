@@ -16,9 +16,11 @@ namespace redis = sw::redis;
 std::string server_generation(const std::string& info) {
     auto begin = info.find("run_id:");
     if (begin == std::string::npos) return {};
+
     begin += 7;
     auto end = info.find("\r\n", begin);
     if (end == std::string::npos || end == begin || end - begin > 128) return {};
+
     return info.substr(begin, end - begin);
 }
 
@@ -32,6 +34,7 @@ Error reply_error(const redis::ReplyError& e, WriteEffect effect) {
         return error(ErrorCode::SchemaMismatch, effect, "Redis key has incompatible type");
     if (message.find("MOVED") == 0 || message.find("ASK") == 0)
         return error(ErrorCode::Unsupported, effect, "Redis Cluster is not enabled");
+
     return error(ErrorCode::Unavailable, effect, "redis-plus-plus command rejected");
 }
 
@@ -107,6 +110,7 @@ struct RedisStore::Impl {
             return error(ErrorCode::NotReady, effect, "Redis store closed or recovery required");
         if (core::has_expired(ctx))
             return error(ErrorCode::DeadlineExceeded, effect, "Redis call budget exhausted");
+
         bool dispatched = false;
         try {
             if (server_generation(client->info("server")) != capabilities.storage_generation) {
@@ -114,8 +118,10 @@ struct RedisStore::Impl {
                 return error(ErrorCode::NotReady, effect,
                              "Redis generation changed; reauthorization required");
             }
+
             if (core::has_expired(ctx))
                 return error(ErrorCode::DeadlineExceeded, effect, "Redis call budget exhausted");
+
             dispatched = true;
             return operation(*client);
         } catch (const redis::ReplyError& e) {
@@ -149,6 +155,7 @@ Result<std::unique_ptr<IRealtimeStore>> RedisStore::open(const RedisOptions& o,
         !o.transport_timeout_ms || o.transport_timeout_ms > 60000 || !o.pool_wait_timeout_ms ||
         o.pool_wait_timeout_ms > 60000 || (!o.username.empty() && o.password.empty()))
         return error(ErrorCode::InvalidArgument, effect, "invalid Redis options");
+
     try {
         auto p = std::make_unique<Impl>();
         p->options = o;
@@ -169,11 +176,13 @@ Result<std::unique_ptr<IRealtimeStore>> RedisStore::open(const RedisOptions& o,
             return error(ErrorCode::SchemaMismatch, effect, "Redis identity unavailable");
         if (p->client->info("replication").find("role:master\r\n") == std::string::npos)
             return error(ErrorCode::NotReady, effect, "Redis endpoint is not a writable primary");
+
         p->capabilities = {"redis",          generation, true, true, false, o.max_record_bytes,
                            o.max_batch_items};
         if (core::has_expired(ctx))
             return error(ErrorCode::DeadlineExceeded, effect,
                          "Redis initialization exceeded budget");
+
         return std::unique_ptr<IRealtimeStore>(new RedisStore(std::move(p)));
     } catch (const redis::ReplyError& e) {
         return reply_error(e, effect);
@@ -191,10 +200,12 @@ Result<Record> RedisStore::read(const RecordKey& key, const CallContext& ctx) {
         client.hgetall(physical_key(key), std::inserter(hash, hash.end()));
         if (hash.empty())
             return error(ErrorCode::NotFound, WriteEffect::NotApplicable, "record not found");
+
         auto revision = hash.find("_store_revision");
         if (revision == hash.end() || revision->second.empty() || revision->second.size() > 128)
             return error(ErrorCode::SchemaMismatch, WriteEffect::NotApplicable,
                          "Redis revision missing");
+
         Record out;
         out.revision.opaque = std::move(revision->second);
         hash.erase(revision);
@@ -202,6 +213,7 @@ Result<Record> RedisStore::read(const RecordKey& key, const CallContext& ctx) {
                 encode_fields(hash, impl_->options.max_record_bytes, WriteEffect::NotApplicable)))
             return error(ErrorCode::CorruptData, WriteEffect::NotApplicable,
                          "Redis fields violate contract");
+
         out.fields = std::move(hash);
         return out;
     });
@@ -212,6 +224,7 @@ Result<std::vector<RecordKey>> RedisStore::listDeviceStates(const Scope& scope,
     constexpr auto effect = WriteEffect::NotApplicable;
     if (!validate_record_key({scope, RecordKind::DeviceState, {}, {}}).empty())
         return error(ErrorCode::InvalidArgument, effect, "invalid scope");
+
     return impl_->run<std::vector<RecordKey>>(
         ctx, false, [&](redis::Redis& client) -> Result<std::vector<RecordKey>> {
             const auto pattern =
@@ -223,17 +236,21 @@ Result<std::vector<RecordKey>> RedisStore::listDeviceStates(const Scope& scope,
                 if (core::has_expired(ctx))
                     return error(ErrorCode::DeadlineExceeded, effect,
                                  "enumeration deadline exceeded");
+
                 std::vector<std::string> page;
                 cursor = client.scan(cursor, pattern, 128, std::back_inserter(page));
+
                 for (const auto& physical : page) {
                     auto key = device_state_key(scope, physical);
                     if (!key || !seen.insert(physical).second) continue;
                     if (out.size() == 65536)
                         return error(ErrorCode::ResourceExhausted, effect,
                                      "enumeration limit exceeded");
+
                     out.push_back(std::move(*key));
                 }
             } while (cursor != 0);
+
             return out;
         });
 }
@@ -243,6 +260,7 @@ Result<std::vector<RecordKey>> RedisStore::listCommandStates(const Scope& scope,
     constexpr auto effect = WriteEffect::NotApplicable;
     if (!validate_record_key({scope, RecordKind::CommandState, {}, "probe"}).empty())
         return error(ErrorCode::InvalidArgument, effect, "invalid scope");
+
     return impl_->run<std::vector<RecordKey>>(
         ctx, false, [&](redis::Redis& client) -> Result<std::vector<RecordKey>> {
             const auto pattern =
@@ -254,17 +272,21 @@ Result<std::vector<RecordKey>> RedisStore::listCommandStates(const Scope& scope,
                 if (core::has_expired(ctx))
                     return error(ErrorCode::DeadlineExceeded, effect,
                                  "enumeration deadline exceeded");
+
                 std::vector<std::string> page;
                 cursor = client.scan(cursor, pattern, 128, std::back_inserter(page));
+
                 for (const auto& physical : page) {
                     auto key = command_state_key(scope, physical);
                     if (!key || !seen.insert(physical).second) continue;
                     if (out.size() == 65536)
                         return error(ErrorCode::ResourceExhausted, effect,
                                      "enumeration limit exceeded");
+
                     out.push_back(std::move(*key));
                 }
             } while (cursor != 0);
+
             return out;
         });
 }
@@ -273,11 +295,14 @@ Result<WriteReceipt> RedisStore::compareExchange(const WriteRequest& req, const 
     if (!validate_record_key(req.key).empty() ||
         (req.expected && (req.expected->empty() || req.expected->opaque.size() > 128)))
         return error(ErrorCode::InvalidArgument, WriteEffect::NotApplied, "invalid key/revision");
+
     auto encoded =
         encode_fields(req.replacement, impl_->options.max_record_bytes, WriteEffect::NotApplied);
     if (!core::is_ok(encoded)) return core::error_of(encoded);
+
     auto nonce = token();
     if (!core::is_ok(nonce)) return core::error_of(nonce);
+
     const auto revision = impl_->capabilities.storage_generation + ":" + core::value_of(nonce);
     const std::vector<std::string> keys{
         physical_key(req.key), "ems:" + hash_tag(req.key) + ":_store_tmp:" + core::value_of(nonce)};
@@ -286,10 +311,12 @@ Result<WriteReceipt> RedisStore::compareExchange(const WriteRequest& req, const 
         args.push_back(field.first);
         args.push_back(field.second);
     }
+
     return impl_->run<WriteReceipt>(ctx, true, [&](redis::Redis& client) -> Result<WriteReceipt> {
         auto status = script_result(
             client.eval<long long>(cas_script, keys.begin(), keys.end(), args.begin(), args.end()));
         if (!core::is_ok(status)) return core::error_of(status);
+
         return WriteReceipt{Revision{revision}};
     });
 }
@@ -303,6 +330,7 @@ Result<EraseReceipt> RedisStore::erase(const EraseRequest& req, const CallContex
         auto status = script_result(client.eval<long long>(erase_script, keys.begin(), keys.end(),
                                                            args.begin(), args.end()));
         if (!core::is_ok(status)) return core::error_of(status);
+
         return EraseReceipt{};
     });
 }
@@ -317,6 +345,7 @@ Result<bool> register_redis_backend(BackendFactory& factory) {
                                       "transport_timeout_ms", "pool_wait_timeout_ms"}))
                 return error(ErrorCode::InvalidArgument, WriteEffect::NotApplied,
                              "unknown/unsupported Redis option (standalone only)");
+
             RedisOptions o;
             for (const auto& kv : spec.options) {
                 if (kv.first == "address")
@@ -330,6 +359,7 @@ Result<bool> register_redis_backend(BackendFactory& factory) {
                     if (!parse_size(kv.second, n) || n > std::numeric_limits<unsigned>::max())
                         return error(ErrorCode::InvalidArgument, WriteEffect::NotApplied,
                                      "invalid Redis numeric option");
+
                     if (kv.first == "port")
                         o.port = static_cast<unsigned>(n);
                     else if (kv.first == "database")
@@ -346,6 +376,7 @@ Result<bool> register_redis_backend(BackendFactory& factory) {
                         o.max_batch_items = n;
                 }
             }
+
             return RedisStore::open(o, ctx);
         });
 }

@@ -70,13 +70,16 @@ class ZmqCommandServer {
 
     /** @brief 创建尚未启动的命令接收端。 */
     ZmqCommandServer();
+
     /** @brief 停止接收线程并释放 ZeroMQ 资源。 */
     ~ZmqCommandServer();
+
     /**
      * @brief 禁止复制接收端。
      * @param[in] other 待复制的源对象。
      */
     ZmqCommandServer(const ZmqCommandServer& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 待赋值的源对象。

@@ -17,10 +17,12 @@ bool ensure_pid_directory(const std::string& dir, std::string& error) {
     }
 
     std::filesystem::create_directories(dir, code);
+
     if (code) {
         error = code.message();
         return false;
     }
+
     return true;
 }
 

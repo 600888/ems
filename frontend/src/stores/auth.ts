@@ -16,8 +16,10 @@ export const useAuthStore = defineStore('auth', () => {
   const displayName = computed(() =>
     user.value ? `${user.value.display_name} · ${roleLabel(user.value.role_code)}` : '',
   )
+
   const can = (permission: string) =>
     full.value && Boolean(session.value?.permissions?.includes(permission))
+
   const canDashboard = computed(
     () =>
       can('monitor.read') &&
@@ -26,6 +28,7 @@ export const useAuthStore = defineStore('auth', () => {
           session.value?.scopes?.some((s) => (s.device_root_id ?? s.station_id) === s.station_id),
         )),
   )
+
   const landing = computed(() =>
     canDashboard.value
       ? '/monitor/dashboard'
@@ -40,6 +43,7 @@ export const useAuthStore = defineStore('auth', () => {
     endReason.value = ''
     setCsrfToken(value.csrf_token)
   }
+
   function clear(reason = '') {
     generation++
     session.value = null
@@ -47,10 +51,13 @@ export const useAuthStore = defineStore('auth', () => {
     endReason.value = reason
     setCsrfToken('')
   }
+
   async function restore(force = false) {
     if (restoring) return restoring
     if (initialized.value && !force) return
+
     const expected = generation
+
     restoring = (async () => {
       try {
         const value = await identityApi.session()
@@ -63,23 +70,29 @@ export const useAuthStore = defineStore('auth', () => {
         restoring = undefined
       }
     })()
+
     return restoring
   }
+
   async function login(username: string, password: string) {
     const expected = ++generation
     const value = await identityApi.login(username, password)
     if (generation === expected) apply(value)
   }
+
   async function logout(all = false) {
     if (all) await identityApi.logoutAll()
     else await identityApi.logout()
+
     clear('logout')
+
     if ('BroadcastChannel' in window) {
       const channel = new BroadcastChannel('ems-session')
       channel.postMessage('logout')
       channel.close()
     }
   }
+
   return {
     session,
     user,

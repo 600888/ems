@@ -38,6 +38,7 @@ inline const char* to_string(BindingOp op) noexcept {
         case BindingOp::Forward:
             return "Forward";
     }
+
     return "Unknown";
 }
 

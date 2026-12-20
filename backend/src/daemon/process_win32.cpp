@@ -34,6 +34,7 @@ std::wstring to_wide(const std::string& utf8) {
     if (utf8.empty()) {
         return {};
     }
+
     const int size =
         ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()), nullptr, 0);
     std::wstring wide(static_cast<std::size_t>(size), L'\0');
@@ -41,6 +42,7 @@ std::wstring to_wide(const std::string& utf8) {
         ::MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()), wide.data(),
                               size);
     }
+
     return wide;
 }
 
@@ -51,11 +53,13 @@ std::string to_utf8(const wchar_t* wide) {
     if (wide == nullptr || *wide == L'\0') {
         return {};
     }
+
     const int size = ::WideCharToMultiByte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
     std::string utf8(size > 0 ? static_cast<std::size_t>(size - 1) : 0, '\0');
     if (size > 1) {
         ::WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8.data(), size, nullptr, nullptr);
     }
+
     return utf8;
 }
 
@@ -73,13 +77,16 @@ std::string last_error_message(const char* what) {
     std::string detail;
     if (buffer != nullptr && size > 0) {
         detail = to_utf8(buffer);
+
         while (!detail.empty() && (detail.back() == '\r' || detail.back() == '\n')) {
             detail.pop_back();
         }
     }
+
     if (buffer != nullptr) {
         ::LocalFree(buffer);
     }
+
     return fmt::format("{} 失败（错误码 {}）: {}", what, code,
                        detail.empty() ? "未知错误" : detail);
 }
@@ -91,6 +98,7 @@ class ChildJob {
         if (attributes_ != nullptr) {
             ::DeleteProcThreadAttributeList(attributes_);
         }
+
         if (handle_ != nullptr) {
             ::CloseHandle(handle_);
         }
@@ -100,12 +108,15 @@ class ChildJob {
         if (handle_ == nullptr) {
             // 默认安全属性使句柄不可继承，避免子进程持有句柄导致 Job 无法销毁。
             handle_ = ::CreateJobObjectW(nullptr, nullptr);
+
             if (handle_ == nullptr) {
                 error = last_error_message("CreateJobObjectW");
                 return false;
             }
+
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
             limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+
             if (!::SetInformationJobObject(handle_, JobObjectExtendedLimitInformation, &limits,
                                            sizeof(limits))) {
                 error = last_error_message("SetInformationJobObject");
@@ -114,6 +125,7 @@ class ChildJob {
                 return false;
             }
         }
+
         if (attributes_ == nullptr) {
             SIZE_T bytes = 0;
             ::InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
@@ -123,6 +135,7 @@ class ChildJob {
                 error = last_error_message("InitializeProcThreadAttributeList");
                 return false;
             }
+
             // 创建时原子加入 Job，避免“先创建再绑定”期间 daemon 退出留下孤儿进程。
             if (!::UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
                                              &handle_, sizeof(handle_), nullptr, nullptr)) {
@@ -130,8 +143,10 @@ class ChildJob {
                 ::DeleteProcThreadAttributeList(attributes);
                 return false;
             }
+
             attributes_ = attributes;
         }
+
         startup.StartupInfo.cb = sizeof(startup);
         startup.lpAttributeList = attributes_;
         return true;
@@ -150,6 +165,7 @@ std::string quote_argument(const std::string& value) {
     if (value.empty() || value.find_first_of(" \t\"") == std::string::npos) {
         return value;
     }
+
     std::string quoted = "\"";
     for (const char ch : value) {
         if (ch == '"') {
@@ -158,6 +174,7 @@ std::string quote_argument(const std::string& value) {
             quoted += ch;
         }
     }
+
     quoted += '"';
     return quoted;
 }
@@ -173,6 +190,7 @@ std::wstring build_command_line(const Process& proc) {
         line += ' ';
         line += quote_argument(arg);
     }
+
     return to_wide(line);
 }
 
@@ -193,14 +211,17 @@ std::wstring build_env_block(const Process& proc) {
             if (*entry == L'=') {
                 continue;  // 以 '=' 开头的是系统隐藏变量
             }
+
             const std::string item = to_utf8(entry);
             const auto equals = item.find('=');
             if (equals != std::string::npos) {
                 merged.emplace(item.substr(0, equals), item.substr(equals + 1));
             }
         }
+
         ::FreeEnvironmentStringsW(block);
     }
+
     for (const auto& [key, value] : proc.env) {
         merged[key] = value;
     }
@@ -210,6 +231,7 @@ std::wstring build_env_block(const Process& proc) {
         result += to_wide(fmt::format("{}={}", key, value));
         result += L'\0';
     }
+
     result += L'\0';
     return result;
 }
@@ -224,6 +246,7 @@ bool Process::spawn(std::string& error) {
         ++start_count;
         return false;
     }
+
     std::wstring command_line = build_command_line(*this);
     std::wstring environment = build_env_block(*this);
     const std::wstring work_dir = run_dir.empty() ? std::wstring() : to_wide(run_dir);
@@ -234,10 +257,12 @@ bool Process::spawn(std::string& error) {
         SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
         const std::string mutex_name = fmt::format("Local\\ems-daemon-child-{}", name);
         child_mutex = ::CreateMutexW(&inheritable, FALSE, to_wide(mutex_name).c_str());
+
         if (child_mutex == nullptr) {
             error = last_error_message("CreateMutexW");
             return false;
         }
+
         if (::GetLastError() == ERROR_ALREADY_EXISTS) {
             ::CloseHandle(child_mutex);
             ++start_count;
@@ -256,10 +281,12 @@ bool Process::spawn(std::string& error) {
     if (!created) {
         error = last_error_message("CreateProcessW");
     }
+
     if (child_mutex != nullptr) {
         // 父进程只保留自己的副本：CreateProcess 已把句柄复制进子进程。
         ::CloseHandle(child_mutex);
     }
+
     if (!created) {
         ++start_count;
         return false;
@@ -279,6 +306,7 @@ bool Process::is_running() const {
     if (process_handle == nullptr) {
         return false;
     }
+
     return ::WaitForSingleObject(process_handle, 0) == WAIT_TIMEOUT;
 }
 
@@ -286,6 +314,7 @@ void Process::terminate() const {
     if (process_handle == nullptr) {
         return;
     }
+
     // CTRL_BREAK 只对以 CREATE_NEW_PROCESS_GROUP 启动的进程组生效；
     // 与目标不在同一控制台时调用失败，退回强杀。
     if (!::GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, static_cast<DWORD>(pid))) {
@@ -304,6 +333,7 @@ void ProcessManager::reap_children() {
         if (proc->process_handle == nullptr) {
             continue;
         }
+
         const HANDLE handle = static_cast<HANDLE>(proc->process_handle);
         if (::WaitForSingleObject(handle, 0) != WAIT_OBJECT_0) {
             continue;
@@ -330,6 +360,7 @@ bool acquire_instance_lock(const std::string& name, void*& guard, std::string& e
         error = last_error_message("CreateMutexW");
         return false;
     }
+
     if (::GetLastError() == ERROR_ALREADY_EXISTS) {
         ::CloseHandle(mutex);
         error = "已有实例持有实例锁";
@@ -363,6 +394,7 @@ bool daemonize(std::string& error) {
 
 bool install_quit_handler(void (*on_quit)(), std::string& error) {
     g_quit_callback = on_quit;
+
     if (!::SetConsoleCtrlHandler(
             [](DWORD event) -> BOOL {
                 switch (event) {
@@ -387,6 +419,7 @@ bool install_quit_handler(void (*on_quit)(), std::string& error) {
         error = last_error_message("SetConsoleCtrlHandler");
         return false;
     }
+
     return true;
 }
 

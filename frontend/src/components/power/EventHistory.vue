@@ -2,14 +2,17 @@
 import { computed, ref } from 'vue'
 import type { PowerEvent } from '@/types/power'
 import RecordTable from '@/components/strategy/RecordTable.vue'
+
 const props = defineProps<{
   events: PowerEvent[]
   kind: 'di' | 'fault'
   time: number
   zone: string
 }>()
+
 const emergency = props.kind === 'di'
 const days = ref(emergency ? 30 : 7)
+
 const table = computed(() => {
   const date = new Intl.DateTimeFormat('sv-SE', {
     timeZone: props.zone,

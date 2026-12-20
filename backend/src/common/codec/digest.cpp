@@ -29,6 +29,7 @@ std::string sha256(const std::string& input) {
     const auto bit_length = static_cast<std::uint64_t>(bytes.size()) * 8;
     bytes.push_back(0x80);
     while (bytes.size() % 64 != 56) bytes.push_back(0);
+
     for (int shift = 56; shift >= 0; shift -= 8) {
         bytes.push_back(static_cast<std::uint8_t>(bit_length >> shift));
     }
@@ -43,6 +44,7 @@ std::string sha256(const std::string& input) {
                        (static_cast<std::uint32_t>(bytes[base + 1]) << 16) |
                        (static_cast<std::uint32_t>(bytes[base + 2]) << 8) | bytes[base + 3];
         }
+
         for (std::size_t i = 16; i < 64; ++i) {
             const auto s0 = rotate_right(words[i - 15], 7) ^ rotate_right(words[i - 15], 18) ^
                             (words[i - 15] >> 3);
@@ -50,6 +52,7 @@ std::string sha256(const std::string& input) {
                             (words[i - 2] >> 10);
             words[i] = words[i - 16] + s0 + words[i - 7] + s1;
         }
+
         auto working = state;
         for (std::size_t i = 0; i < 64; ++i) {
             const auto s1 = rotate_right(working[4], 6) ^ rotate_right(working[4], 11) ^
@@ -65,8 +68,10 @@ std::string sha256(const std::string& input) {
             working[4] += first;
             working[0] = first + second;
         }
+
         for (std::size_t i = 0; i < state.size(); ++i) state[i] += working[i];
     }
+
     std::ostringstream output;
     output << std::hex << std::setfill('0');
     for (auto word : state) output << std::setw(8) << word;

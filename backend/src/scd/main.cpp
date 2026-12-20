@@ -30,10 +30,12 @@ class AlarmArchiveRunner {
         if (!series_) {
             auto opened = ems::database::connect_time_series(options_);
             if (!ems::core::is_ok(opened)) return report(ems::core::error_of(opened));
+
             auto series = std::get<0>(std::move(opened));
             const auto checked =
                 series->check_alarm_schema(ems::core::make_call_context(std::chrono::seconds(5)));
             if (!ems::core::is_ok(checked)) return report(ems::core::error_of(checked));
+
             series_ = std::move(series);
         }
 
@@ -45,6 +47,7 @@ class AlarmArchiveRunner {
             if (error.code == ems::core::ErrorCode::Unavailable) series_.reset();
             return report(error);
         }
+
         const auto count = ems::core::value_of(archived);
         if (count != 0) LOG_INFO("ems-storage alarm archive: written={}", count);
         return true;
@@ -75,6 +78,7 @@ int main(int argc, char** argv) {
             std::cout << "ems-storage [--config path] [--check-config] [--once]\n";
             return 0;
         }
+
         if (argument == "--config" && i + 1 < argc)
             config = argv[++i];
         else if (argument == "--check-config")
@@ -86,17 +90,20 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
+
     auto loaded = ems::storage::load_storage_options(config);
     if (!ems::core::is_ok(loaded)) {
         std::cerr << "ems-storage: invalid connection or sampling configuration\n";
         return 2;
     }
+
     const auto options = ems::core::value_of(loaded);
     if (check) {
         std::cout << "Storage configuration valid; interval_ms=" << options.interval_ms
                   << " (no external connections opened)\n";
         return 0;
     }
+
     std::signal(SIGINT, stop);
     std::signal(SIGTERM, stop);
 #ifdef _WIN32
@@ -108,6 +115,7 @@ int main(int argc, char** argv) {
         LOG_ERROR("ems-storage: configuration database unavailable");
         return 1;
     }
+
     const auto& database = ems::core::value_of(connected);
     ems::storage::ArchiveDirectorySource directory(database);
     std::shared_ptr<ems::rtdb::PointClient> realtime;
@@ -117,13 +125,16 @@ int main(int argc, char** argv) {
                   ems::core::error_of(opened).message);
         return 1;
     }
+
     auto series = std::move(std::get<0>(opened));
+
     const auto reader = [&](const auto& type, const auto& id, const auto& ctx) {
         return realtime ? realtime->readPointJson(type, id, ctx)
                         : ems::core::Result<std::string>{ems::core::make_error(
                               ems::core::ErrorCode::NotReady, ems::core::WriteEffect::NotApplicable,
                               "realtime not attached")};
     };
+
     auto sampler = std::make_unique<ems::storage::PeriodicArchiveSampler>(reader, *series);
     auto initial = directory.refresh(ems::core::make_call_context(std::chrono::seconds(30)));
     if (!ems::core::is_ok(initial)) {
@@ -131,6 +142,7 @@ int main(int argc, char** argv) {
                   ems::core::error_of(initial).message);
         return 1;
     }
+
     AlarmArchiveRunner alarm_runner(database, options.timeseries,
                                     ems::core::StationId(ems::core::value_of(initial).station_id));
     // 停止信号先于 worker 析构，即使提前退出也会等待后台归档结束。
@@ -148,6 +160,7 @@ int main(int argc, char** argv) {
                 } while (stop_signal.wait_for(delay) == std::future_status::timeout);
             });
     }
+
     LOG_INFO("ems-storage ready: periodic archive, interval_ms={}", options.interval_ms);
     const auto interval = std::chrono::milliseconds(options.interval_ms);
     auto next = std::chrono::steady_clock::now();
@@ -157,6 +170,7 @@ int main(int argc, char** argv) {
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
             continue;
         }
+
         const auto cycle_started = std::chrono::steady_clock::now();
         auto ctx = ems::core::make_call_context(interval);
         if (reconnect) {
@@ -166,11 +180,13 @@ int main(int argc, char** argv) {
                 next = std::chrono::steady_clock::now() + interval;
                 continue;
             }
+
             sampler.reset();
             series = std::move(std::get<0>(retry));
             sampler = std::make_unique<ems::storage::PeriodicArchiveSampler>(reader, *series);
             reconnect = false;
         }
+
         auto current = directory.refresh(ctx);
         bool failed = false;
         if (ems::core::is_ok(current) &&
@@ -183,6 +199,7 @@ int main(int argc, char** argv) {
             else
                 current = ems::core::error_of(attached);
         }
+
         if (!ems::core::is_ok(current)) {
             failed = true;
             LOG_ERROR("ems-storage: directory refresh failed: {}",
@@ -194,6 +211,7 @@ int main(int argc, char** argv) {
             const auto report = sampler->sample(points, slot, ctx);
             failed = report.failed != 0;
             reconnect = failed;
+
             LOG_INFO(
                 "ems-storage cycle: points={} written={} invalid={} failed={} revision={} "
                 "elapsed_ms={}",
@@ -203,15 +221,18 @@ int main(int argc, char** argv) {
                     std::chrono::steady_clock::now() - cycle_started)
                     .count());
         }
+
         if (once) {
             const bool alarm_ok = !options.archive_alarms || alarm_runner.poll();
             return failed || !alarm_ok ? 1 : 0;
         }
+
         // 只执行实际发生的采样；慢周期跳过错过的槽，不能用最新值回填过去。
         do {
             next += interval;
         } while (next <= std::chrono::steady_clock::now());
     }
+
     stop_alarm_worker.set_value();
     if (alarm_worker.valid()) alarm_worker.get();
     realtime.reset();

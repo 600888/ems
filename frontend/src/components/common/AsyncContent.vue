@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ActionBtn from './ActionBtn.vue'
 import EmptyState from './EmptyState.vue'
+
 defineProps<{
   loading?: boolean
   error?: string
@@ -8,6 +9,7 @@ defineProps<{
   emptyTitle?: string
   emptyDescription?: string
 }>()
+
 const emit = defineEmits<{ retry: [] }>()
 </script>
 <template>
@@ -22,16 +24,18 @@ const emit = defineEmits<{ retry: [] }>()
       :desc="error"
       tone="danger"
       :min-height="320"
-      ><ActionBtn icon="refresh-cw" @click="emit('retry')">重新加载</ActionBtn></EmptyState
     >
+      <ActionBtn icon="refresh-cw" @click="emit('retry')">重新加载</ActionBtn>
+    </EmptyState>
     <EmptyState
       v-else-if="empty"
       icon="search-x"
       :title="emptyTitle ?? '没有匹配的记录'"
       :desc="emptyDescription"
       :min-height="280"
-      ><slot name="empty-action"
-    /></EmptyState>
+    >
+      <slot name="empty-action" />
+    </EmptyState>
     <slot v-else />
   </div>
 </template>

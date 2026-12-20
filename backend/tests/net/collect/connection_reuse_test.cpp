@@ -47,6 +47,7 @@ void eventually(Predicate predicate) {
     const auto end = std::chrono::steady_clock::now() + 5s;
     while (!predicate() && std::chrono::steady_clock::now() < end)
         std::this_thread::sleep_for(10ms);
+
     CHECK(predicate());
 }
 
@@ -90,6 +91,7 @@ struct Storage {
                                         {"options",
                                          {{"segment_name", name}, {"segment_bytes", 1048576}}}}}}}}
                                    .dump();
+
         auto opened = rtdb::RealtimeClient::initialize(utf8(path), core::make_call_context(2s));
         CHECK(core::is_ok(opened));
         owner = std::get<0>(std::move(opened));
@@ -120,11 +122,13 @@ struct ModbusServer {
         listener = modbus_tcp_listen(context, 16);
         CHECK(listener >= 0);
         port = port_of(listener);
+
         for (int i = 1; i <= 2; ++i) {
             maps[i] = modbus_mapping_new(1, 1, 2, 1);
             CHECK(maps[i]);
             maps[i]->tab_registers[0] = i * 100;
         }
+
         worker = std::thread([this] {
             std::vector<int> peers;
             std::array<uint8_t, MODBUS_TCP_MAX_ADU_LENGTH> query{};
@@ -136,11 +140,13 @@ struct ModbusServer {
                         ++accepted;
                     }
                 }
+
                 for (auto it = peers.begin(); it != peers.end();) {
                     if (!readable(*it)) {
                         ++it;
                         continue;
                     }
+
                     modbus_set_socket(context, *it);
                     const int length = modbus_receive(context, query.data());
                     if (length <= 0) {
@@ -148,6 +154,7 @@ struct ModbusServer {
                         it = peers.erase(it);
                         continue;
                     }
+
                     const int unit = query[6];
                     std::lock_guard lock(mutex);
                     if (unit >= 1 && unit <= 2) {
@@ -156,9 +163,11 @@ struct ModbusServer {
                     } else
                         modbus_reply_exception(context, query.data(),
                                                MODBUS_EXCEPTION_GATEWAY_TARGET);
+
                     ++it;
                 }
             }
+
             for (const int peer : peers) close_socket(peer);
         });
     }
@@ -173,6 +182,7 @@ struct ModbusServer {
         worker.join();
         close_socket(listener);
         modbus_free(context);
+
         for (auto* map : maps)
             if (map) modbus_mapping_free(map);
     }
@@ -196,6 +206,7 @@ struct IecServer {
         CS104_Slave_setLocalAddress(server, "127.0.0.1");
         CS104_Slave_setLocalPort(server, port);
         CS104_Slave_setServerMode(server, CS104_MODE_CONNECTION_IS_REDUNDANCY_GROUP);
+
         CS104_Slave_setConnectionEventHandler(
             server,
             [](void* data, IMasterConnection, CS104_PeerConnectionEvent event) {
@@ -203,6 +214,7 @@ struct IecServer {
                     ++static_cast<IecServer*>(data)->accepted;
             },
             this);
+
         CS104_Slave_setInterrogationHandler(
             server,
             [](void* data, IMasterConnection peer, CS101_ASDU request, uint8_t) {
@@ -223,6 +235,7 @@ struct IecServer {
                 return true;
             },
             this);
+
         CS104_Slave_start(server);
         CHECK(CS104_Slave_isRunning(server));
     }
@@ -238,6 +251,7 @@ database::DeviceConfigRecords configuration(int port, bool iec = false) {
     station.code = "station001";
     station.node_kind = "station";
     rows.devices.push_back(station);
+
     for (int i = 1; i <= 2; ++i) {
         auto node = station;
         node.id = i + 1;
@@ -278,6 +292,7 @@ database::DeviceConfigRecords configuration(int port, bool iec = false) {
         point.offset_value = 1;
         if (iec) point.protocol_address_json = R"({"ioa":100,"type_id":13})";
         rows.points_yc.push_back(point);
+
         if (!iec) {
             database::CfgPointYtRow command;
             command.id = i;
@@ -292,6 +307,7 @@ database::DeviceConfigRecords configuration(int port, bool iec = false) {
             rows.points_yt.push_back(command);
         }
     }
+
     return rows;
 }
 
@@ -312,6 +328,7 @@ void modbus(const std::string& scenario) {
     Storage storage;
     auto rows = configuration(server.port);
     if (scenario == "siblings") rows.devices[2].parent_device_id = "station";
+
     if (scenario == "unit" || scenario == "unit_boundary") {
         auto unit = rows.devices[0];
         unit.id = 10;
@@ -323,9 +340,12 @@ void modbus(const std::string& scenario) {
         rows.devices[2].parent_device_id = unit.device_id;
         if (scenario == "unit") rows.devices[1].parent_device_id = unit.device_id;
     }
+
     if (scenario == "settings") rows.channels[1].timeout_ms = 600;
+
     if (scenario == "endpoint")
         rows.channels[1].endpoint = "127.0.0.1:" + std::to_string(second.port);
+
     net::device::CfgLoader loader;
     CHECK(loader.configure(rows));
     net::collect::CollectEngine engine;
@@ -338,6 +358,7 @@ void modbus(const std::string& scenario) {
     CHECK((engine.find_channel(7) == engine.find_channel(8)) == shared);
     CHECK(server.accepted == (shared || scenario == "endpoint" ? 1 : 2));
     if (scenario == "endpoint") CHECK(second.accepted == 1);
+
     if (shared) {
         std::this_thread::sleep_for(1100ms);
         CHECK(server.reads[1] > server.reads[2] * 2);
@@ -368,6 +389,7 @@ void modbus(const std::string& scenario) {
         CHECK(engine.start_all(loader) == 2);
         eventually([&] { return server.accepted == 2 && sample(engine, "point-2", 85); });
     }
+
     engine.stop_all();
     CHECK(engine.plugin_manager().loaded_library_count() == 0);
 }
@@ -402,11 +424,13 @@ int main(int argc, char** argv) {
 #endif
     const ProcessLogger logger("test_connection_reuse");
     if (argc != 2) return 2;
+
     try {
         if (std::string(argv[1]) == "iec104" || std::string(argv[1]) == "iec104_siblings")
             iec104(std::string(argv[1]) == "iec104_siblings");
         else
             modbus(argv[1]);
+
         std::cout << "PASS " << argv[1] << '\n';
         return 0;
     } catch (const std::exception& error) {

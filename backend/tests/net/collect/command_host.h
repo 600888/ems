@@ -14,8 +14,10 @@ class CommandHost {
      */
     CommandHost(ems::net::collect::CollectEngine& engine, const std::string& realtime_config,
                 const std::string& scope);
+
     /** @brief 停止受理并清理测试日志，设备线程由测试调用方停止。 */
     ~CommandHost();
+
     /**
      * @brief 通过实时库提交并轮询正式命令服务。
      * @param[in] point_id 稳定命令点 ID。

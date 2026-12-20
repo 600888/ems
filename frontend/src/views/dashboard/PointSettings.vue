@@ -14,17 +14,20 @@ import {
 } from '@/domain/dashboard'
 import type { LivePoint } from '@/api/monitor'
 import { readDevice } from '@/composables/useDashboard'
+
 const props = defineProps<{
   bindings: Sources
   liveMetrics: DashboardResult['metrics']
   devices: { id: string; name: string }[]
   save: (map: Sources) => void
 }>()
+
 const emit = defineEmits<{ close: [] }>()
 const draft = ref<Sources>(
   Object.fromEntries(Object.entries(props.bindings).map(([key, b]) => [key, { ...b }])),
 )
 const selected = ref<Metric>('pv')
+
 const qualities: Record<DashboardMetric['quality'], string> = {
   good: '正常',
   unbound: '未匹配',
@@ -36,13 +39,17 @@ const qualities: Record<DashboardMetric['quality'], string> = {
   stale: '采样已过期',
   invalid: '采样无效',
 }
+
 const active = computed(() => props.liveMetrics[selected.value])
+
 const sourceLabel = computed(() => {
   const source = active.value?.source
   if (!source) return ''
+
   const name = props.devices.find((d) => d.id === source.device)?.name ?? source.device
   return name + ' / ' + source.point + (source.scale < 0 ? ' · 已反向' : '')
 })
+
 const device = computed(() => draft.value[selected.value]?.device ?? '')
 const rows = shallowRef<LivePoint[]>([])
 const error = ref('')
@@ -51,6 +58,7 @@ const current = computed(() => draft.value[selected.value])
 const candidates = computed(() =>
   rows.value.filter(({ definition: d }) => d.enabled && scaleFor(selected.value, d.unit) !== null),
 )
+
 watch(
   device,
   (id, _, cleanup) => {
@@ -58,13 +66,16 @@ watch(
     rows.value = []
     loading.value = false
     if (!id) return
+
     if (!props.devices.some((d) => d.id === id)) {
       error.value = '原设备已不可用，请重新选择'
       return
     }
+
     const controller = new AbortController()
     cleanup(() => controller.abort())
     loading.value = true
+
     void readDevice(id, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) rows.value = result.rows
@@ -78,17 +89,21 @@ watch(
   },
   { immediate: true },
 )
+
 function choose(id: string) {
   if (id) draft.value[selected.value] = { device: id, point: '' }
   else delete draft.value[selected.value]
 }
+
 function apply() {
   const missing = metricKeys.find((k) => draft.value[k] && !draft.value[k]?.point)
+
   if (missing) {
     selected.value = missing
     ElMessage.warning('请选择遥测点或清除设备选择')
     return
   }
+
   try {
     props.save({ ...draft.value })
     emit('close')

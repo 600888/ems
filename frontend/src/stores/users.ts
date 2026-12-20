@@ -7,6 +7,7 @@ import type { ManagedUser, UserCapabilities, UserListQuery } from '@/types/ident
 
 export const useUsersStore = defineStore('users', () => {
   const auth = useAuthStore()
+
   const query = reactive<UserListQuery>({
     keyword: '',
     role_code: '',
@@ -14,6 +15,7 @@ export const useUsersStore = defineStore('users', () => {
     page: 1,
     page_size: 20,
   })
+
   const rows = ref<ManagedUser[]>([])
   const total = ref(0)
   const stats = ref({ total: 0, enabled: 0, disabled: 0, locked: 0 })
@@ -25,6 +27,7 @@ export const useUsersStore = defineStore('users', () => {
   let owner = '',
     sequence = 0
   let request: AbortController | undefined
+
   watch([() => auth.user?.user_id, () => auth.can('user.read')], () => {
     sequence++
     request?.abort()
@@ -37,15 +40,18 @@ export const useUsersStore = defineStore('users', () => {
     error.value = ''
     capabilityError.value = ''
   })
+
   async function load() {
     const id = ++sequence
     request?.abort()
     request = new AbortController()
     busy.value = true
     error.value = ''
+
     try {
       const result = await usersApi.list({ ...query }, request.signal)
       if (id !== sequence) return
+
       rows.value = result.items
       total.value = result.total
       stats.value = result.stats
@@ -55,12 +61,16 @@ export const useUsersStore = defineStore('users', () => {
       if (id === sequence) busy.value = false
     }
   }
+
   async function loadCapabilities(force = false) {
     if (capabilities.value && owner === auth.user?.user_id && !force) return
+
     capabilityError.value = ''
     const userId = auth.user?.user_id
+
     try {
       const value = await usersApi.capabilities()
+
       if (auth.user?.user_id === userId && auth.can('user.read')) {
         capabilities.value = value
         owner = userId ?? ''
@@ -70,6 +80,7 @@ export const useUsersStore = defineStore('users', () => {
       throw cause
     }
   }
+
   function reset() {
     query.keyword = ''
     query.role_code = ''
@@ -77,6 +88,7 @@ export const useUsersStore = defineStore('users', () => {
     query.page = 1
     return load()
   }
+
   return {
     query,
     rows,

@@ -23,6 +23,7 @@ struct Plant {
  * @return 已交接的命令数。事务或通信失败抛异常，未核实的命令不重发。 */
 std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std::string& owner,
                   const Plant& plant, Millis now, const core::CallContext& ctx);
+
 /** @brief 生成进程、告警和命令的随机标识。 @return 32 位十六进制标识。 */
 std::string unique_id();
 }  // namespace ems::strategy

@@ -20,10 +20,12 @@ BoundedExecutor::BoundedExecutor(std::size_t count, std::size_t capacity) : capa
                     tasks_.pop_front();
                     ++active_;
                 }
+
                 try {
                     task();
                 } catch (...) { /* 单个请求异常不得终止工作线程。 */
                 }
+
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
                     --active_;

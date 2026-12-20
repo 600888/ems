@@ -75,6 +75,7 @@ TEST_F(Strategy, ManualBoundsAndExpiry) {
 TEST_F(Strategy, IndependentRemoteChannelsAndExpiry) {
     s["control"] = "grid";
     advance(s, in, now);
+
     for (auto k : {"agc", "avc"}) {
         auto& c = s["settings"][k];
         c["enabled"] = true;
@@ -90,6 +91,7 @@ TEST_F(Strategy, IndependentRemoteChannelsAndExpiry) {
         receive(s, b, "north", now);
         EXPECT_THROW(receive(s, b, "north", now), std::invalid_argument);
     }
+
     auto result = advance(s, in, now);
     ASSERT_EQ(result.size(), 2u);
     EXPECT_EQ(result[0].point, "p");
@@ -151,6 +153,7 @@ TEST_F(Strategy, SiteBindingsCheckQualityPermissionAndUnits) {
     s["cycleMs"] = 1000;
     database::DeviceConfigRecords records;
     Json data;
+
     auto put = [&](const std::string& id, const std::string& unit, double v) {
         database::CfgPointYcRow p;
         p.point_id = p.code = id;
@@ -159,6 +162,7 @@ TEST_F(Strategy, SiteBindingsCheckQualityPermissionAndUnits) {
         records.points_yc.push_back(p);
         data[id] = v;
     };
+
     for (auto id : {"grid-connected", "pcs-remote", "pcs-fault", "bms-fault", "bms-charge-allowed",
                     "bms-discharge-allowed"}) {
         database::CfgPointYxRow p;
@@ -166,13 +170,16 @@ TEST_F(Strategy, SiteBindingsCheckQualityPermissionAndUnits) {
         records.points_yx.push_back(p);
         data[id] = std::string(id).find("fault") == std::string::npos;
     }
+
     for (auto id : {"pcs-active", "pcc-active", "pcs-charge-max", "pcs-discharge-max",
                     "bms-charge-max", "bms-discharge-max", "pv-actual", "pv-upper", "pv-lower"})
         put(id, "kW", 50);
+
     put("pcs-reactive", "kvar", 0);
     put("pcs-reactive-low", "kvar", -100);
     put("pcs-reactive-high", "kvar", 100);
     put("bms-soc", "%", 10);
+
     for (auto id : {"pcs-active", "pcs-reactive"}) {
         database::CfgPointYtRow p;
         p.point_id = std::string(id) + "-set";
@@ -181,10 +188,13 @@ TEST_F(Strategy, SiteBindingsCheckQualityPermissionAndUnits) {
         p.unit = std::string(id) == "pcs-active" ? "kW" : "kvar";
         records.points_yt.push_back(p);
     }
+
     int quality = 0;
+
     Reader reader = [&](const std::string&, const std::string& id) {
         return Json{{"quality", quality}, {"timestamp", now}, {"value", data.at(id)}};
     };
+
     EXPECT_DOUBLE_EQ(strategy::sample(s, d, records, reader, now).units.at(0).high, 0);
     data["bms-soc"] = 11;
     EXPECT_DOUBLE_EQ(strategy::sample(s, d, records, reader, now).units.at(0).high, 0);

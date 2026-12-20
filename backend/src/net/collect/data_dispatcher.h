@@ -25,34 +25,43 @@ class DataDispatcher {
    public:
     /** @brief 创建尚未配置的分发器。 */
     DataDispatcher();
+
     /** @brief 释放实时库客户端。 */
     ~DataDispatcher();
+
     /**
      * @brief 验证部署后端可挂接，保存连接配置。
      * @param[in] config 部署配置。
      * @return 初始化是否成功；不创建共享段。
      */
     bool initialize(const DataDispatcherConfig& config);
+
     /**
      * @brief 在通道停止期间安装完整目录和唯一写来源。
      * @param[in] catalog 当前站根修订号对应目录。
      * @return 全部安装成功为 true；失败不替换当前客户端。
      */
     bool configure(std::shared_ptr<const rtdb::RuntimeCatalog> catalog);
+
     /** @brief 关闭本进程客户端；调用方须先停止全部通道。 */
     void shutdown();
+
     /** @brief 检查部署初始化状态。 @return 是否已初始化。 */
     bool is_initialized() const;
+
     /** @brief 返回当前点客户端。 @return 共享客户端；尚未安装目录时为空。 */
     std::shared_ptr<rtdb::PointClient> point_client() const;
+
     /** @brief 检查目录是否已安装。 @return 是否有可用客户端。 */
     bool is_connected() const;
+
     /**
      * @brief 批量发布采集或反馈样本，按稳定 ID 查找类型化目录。
      * @param[in] results 已完成工程量换算的样本。
      * @return 成功更新的点数；没有客户端时为 -1。
      */
     int batch_update(const std::vector<PointValue>& results);
+
     /**
      * @brief 写入遥测工程值。
      * @param[in] id 稳定点 ID。
@@ -62,6 +71,7 @@ class DataDispatcher {
      * @return 是否成功。
      */
     bool update_yc(const std::string& id, double value, int quality, uint64_t timestamp);
+
     /**
      * @brief 写入遥信工程值。
      * @param[in] id 稳定点 ID。
@@ -71,6 +81,7 @@ class DataDispatcher {
      * @return 是否成功。
      */
     bool update_yx(const std::string& id, int value, int quality, uint64_t timestamp);
+
     /**
      * @brief 注册结果回调；须在启动通道前设置。
      * @param[in] callback 不执行设备控制的结果回调。

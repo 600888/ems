@@ -103,6 +103,7 @@ class PersistentIdentity : public testing::Test {
         // SQLite 浏览器夹具串行借用连接，避免模拟 MySQL 行锁时发生快照升级冲突。
         auto browser_gate =
             std::getenv("EMS_WEB_BROWSER_VERIFY") ? std::make_shared<std::mutex>() : nullptr;
+
         runtime = std::make_shared<detail::TransactionDatabase>(
             detail::TransactionOptions{},
             [file, web,
@@ -111,6 +112,7 @@ class PersistentIdentity : public testing::Test {
                 if (browser_gate)
                     c->browser_lease =
                         std::make_unique<std::unique_lock<std::mutex>>(*browser_gate);
+
                 if (!c->orm.connect("", "", "", file, {}, {}))
                     return core::make_error(core::ErrorCode::Unavailable,
                                             core::WriteEffect::NotApplied);
@@ -118,20 +120,26 @@ class PersistentIdentity : public testing::Test {
                     !c->orm.execute("PRAGMA foreign_keys=ON"))
                     return core::make_error(core::ErrorCode::Internal,
                                             core::WriteEffect::NotApplied);
+
                 c->orm.set_enable_transaction(false);
                 return detail::ConnectionLease{c, [](std::shared_ptr<detail::Connection>, bool) {}};
             });
+
         auto acquire = [runtime = runtime](
                            ITransaction& tx,
                            const core::CallContext& ctx) -> core::Result<IdentityConnection*> {
             auto c = runtime->connection(tx, ctx);
             if (!core::is_ok(c)) return core::error_of(c);
+
             return static_cast<IdentityConnection*>(core::value_of(c));
         };
+
         auto invalidate = [runtime = runtime](ITransaction& tx) { runtime->invalidate(tx); };
+
         auto failure = [](IdentityConnection&) {
             return core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::NotApplied);
         };
+
         auto repository = std::make_shared<detail::OrmIdentityRepository<IdentityConnection>>(
             acquire, invalidate, failure, false);
         db.database = runtime;
@@ -148,6 +156,7 @@ class PersistentIdentity : public testing::Test {
                 acquire, invalidate, failure, false);
         db.device_config = std::make_shared<detail::OrmDeviceConfigRepository<IdentityConnection>>(
             acquire, invalidate, failure);
+
         {
             auto ctx = call().context;
             auto tx = take(db.database->begin(ctx));
@@ -168,8 +177,10 @@ class PersistentIdentity : public testing::Test {
                 node.config_revision = 1;
                 take(db.device_management->put(*tx, node, ctx));
             }
+
             take(tx->commit(ctx));
         }
+
         auth = std::make_shared<AuthorizationService>(db, std::string(32, 'k'));
         sessions = std::make_unique<SessionService>(auth);
         users = std::make_unique<UserService>(auth);
@@ -298,10 +309,12 @@ TEST_F(WiringTest, LargeUnicodeDocumentSurvivesReadAndUpdate) {
     auto& nodes = body["document"]["nodes"];
     auto item = nodes.front();
     item["name"] = "储能单元母线电压测量";
+
     for (int i = 2; i < 1000; ++i) {
         item["id"] = "bus" + std::to_string(i);
         nodes.push_back(item);
     }
+
     ASSERT_GT(body.dump().size(), 65536u);
     auto created = run("save", body);
     auto fetched = run("detail", key);
@@ -318,6 +331,7 @@ TEST_F(WiringTest, LargeUnicodeDocumentSurvivesReadAndUpdate) {
 TEST_F(WiringTest, ScopeAndWritePermission) {
     run("save", body);
     auto user = create("observer1", "observer", "enabled");
+
     auto grant = [&](Json root) {
         change("set-access", detail(user),
                {{"role_code", "observer"},
@@ -325,6 +339,7 @@ TEST_F(WiringTest, ScopeAndWritePermission) {
                 {"scopes",
                  Json::array({{{"station_id", "station-main"}, {"device_root_id", root}}})}});
     };
+
     grant(nullptr);
     auto token = login_user("observer1");
     auto view = run("detail", key, token);
@@ -396,6 +411,7 @@ class AlarmRepository : public PersistentIdentity {
         event.station_id = station;
         event.device_id = core::DeviceId("device-a");
         event.event_time_us = 1794009600000000;
+
         event.change = AlarmOccurrence{"device-a:temp:high",
                                        "TEMP_HIGH",
                                        "电池温度高",
@@ -403,6 +419,7 @@ class AlarmRepository : public PersistentIdentity {
                                        "电池",
                                        "站 / 单元 / 电池",
                                        "温度超过上限"};
+
         return event;
     }
 
@@ -446,13 +463,16 @@ class AlarmSeriesFixture final : public ITimeSeriesDatabase {
             if (query.station_id != row.station_id || row.stream_seq > query.archived_seq ||
                 (!query.alarm_id.empty() && query.alarm_id != row.alarm_id))
                 continue;
+
             if (query.alarm_id.empty()) {
                 const auto time = Json::parse(row.state_json).at("occurred_at_us");
                 if (time < query.start_us || time > query.end_us) continue;
             }
+
             result.push_back({row.alarm_id, row.device_id, row.stream_seq,
                               query.events ? row.event_json : row.state_json});
         }
+
         return result;
     }
 
@@ -489,9 +509,11 @@ TEST_F(AlarmRepository, WebMergesArchiveBeforeFilteringAndPreservesFirstConfirma
         return std::unique_ptr<ITimeSeriesDatabase>(std::make_unique<AlarmSeriesFixture>(archived));
     });
     auto admin = sessions->get(admin_token, call()).principal;
+
     const auto operator_call = [&](const auto& path, const Json& body) {
         return service.execute(path, body, admin, call().context);
     };
+
     const Json ack = {{"alarm_ids", {"alarm-a", "missing"}}, {"remark", "　现场确认　"}};
     const auto receipt = operator_call("/api/alarms/acknowledge", ack).data.at("items");
     ASSERT_EQ(receipt.size(), 2u);
@@ -540,12 +562,14 @@ TEST_F(AlarmRepository, WebMergesArchiveBeforeFilteringAndPreservesFirstConfirma
     const auto authorized = service.execute("/api/alarms/export", filters, scoped, call().context);
     EXPECT_EQ(authorized.data.at("items").size(), 1u);
     EXPECT_FALSE(authorized.meta.contains("alarm_archive"));
+
     error(
         [&] {
             service.execute("/api/alarms/detail", {{"alarm_id", "alarm-b"}}, scoped,
                             call().context);
         },
         404, "alarm_not_found");
+
     error([&] { service.execute("/api/alarms/acknowledge", ack, scoped, call().context); }, 403,
           "permission_denied");
 }
@@ -586,6 +610,7 @@ TEST_F(AlarmRepository, PersistsIndependentLifecycleAndContiguousArchive) {
         ASSERT_TRUE(item);
         EXPECT_EQ(item->event_id, event_id);
         take(tx->rollback(ctx));
+
         if (item->stream_seq == 1) {
             auto bad_tx = take(db.database->begin(ctx));
             auto wrong = *item;
@@ -594,12 +619,14 @@ TEST_F(AlarmRepository, PersistsIndependentLifecycleAndContiguousArchive) {
                       core::ErrorCode::Conflict);
             EXPECT_FALSE(core::is_ok(bad_tx->commit(ctx)));
         }
+
         for (int retry = 0; retry < 2; ++retry) {
             auto mark_tx = take(db.database->begin(ctx));
             take(db.alarms->mark_archived(*mark_tx, *item, ctx));
             take(mark_tx->commit(ctx));
         }
     }
+
     EXPECT_EQ(progress().archived_seq, 3);
     EXPECT_EQ(apply(first), AlarmChangeResult::Duplicate);
 
@@ -629,12 +656,14 @@ TEST_F(AlarmRepository, AuditFailureRollsBackConfirmationAndOutbox) {
     EXPECT_FALSE(core::is_ok(db.alarms->apply(*tx, ack, ctx)));
     EXPECT_FALSE(core::is_ok(tx->commit(ctx)));
     EXPECT_EQ(progress().committed_seq, 1);
+
     {
         auto read = take(db.database->begin(ctx));
         const auto state = take(db.alarms->find(*read, station, first.alarm_id, ctx));
         ASSERT_TRUE(state);
         EXPECT_FALSE(state->acknowledged_at_us);
     }
+
     sql("DROP TRIGGER ems_web.reject_alarm_ack;");
     EXPECT_EQ(apply(ack), AlarmChangeResult::Applied);
     EXPECT_EQ(progress().committed_seq, 2);
@@ -654,6 +683,7 @@ TEST_F(AlarmRepository, ArchiveRetriesTheSameHeadAfterPartialTimeSeriesWrite) {
             if (attempts.size() == 1)
                 return core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::Unknown,
                                         "state row write failed");
+
             return core::ok_status();
         }
     } series;
@@ -666,6 +696,7 @@ TEST_F(AlarmRepository, ArchiveRetriesTheSameHeadAfterPartialTimeSeriesWrite) {
         return storage::archive_alarm_batch(*db.database, *db.alarms, series, station,
                                             call().context);
     };
+
     const auto failed = archive();
     ASSERT_FALSE(core::is_ok(failed));
     EXPECT_EQ(core::error_of(failed).effect, core::WriteEffect::Unknown);
@@ -686,6 +717,7 @@ TEST_F(AlarmRepository, ArchiveRetriesTheSameHeadAfterPartialTimeSeriesWrite) {
 TEST_F(AlarmRepository, RejectsConflictsWithoutConsumingArchiveSequence) {
     auto event = occurrence();
     ASSERT_EQ(apply(event), AlarmChangeResult::Applied);
+
     auto assert_conflict = [&](const AlarmChange& rejected) {
         const auto ctx = call().context;
         auto tx = take(db.database->begin(ctx));
@@ -694,10 +726,12 @@ TEST_F(AlarmRepository, RejectsConflictsWithoutConsumingArchiveSequence) {
         EXPECT_EQ(core::error_of(result).code, core::ErrorCode::Conflict);
         EXPECT_FALSE(core::is_ok(tx->commit(ctx)));
     };
+
     event.detail = "different payload";
     assert_conflict(event);
     event.event_id = core::EventId("second-occurrence");
     event.alarm_id = model::AlarmId("other-alarm");
+
     // 同一规则条件已有未恢复实例，数据库唯一键拒绝新发生。
     {
         const auto ctx = call().context;
@@ -705,15 +739,18 @@ TEST_F(AlarmRepository, RejectsConflictsWithoutConsumingArchiveSequence) {
         EXPECT_FALSE(core::is_ok(db.alarms->apply(*tx, event, ctx)));
         EXPECT_FALSE(core::is_ok(tx->commit(ctx)));
     }
+
     EXPECT_EQ(progress().committed_seq, 1);
 }
 
 TEST_F(PersistentIdentity, StrategyProcessReservesBeforeSendAndReconcilesAfterRestart) {
     using namespace strategy;
     Principal actor{"operator", {"monitor.read", "device.write", "command.yt"}, {"*"}, {"*"}};
+
     auto execute = [&](std::string kind, Json body) {
         return execute_strategy(db, "/api/strategy/" + kind, body, actor, call().context);
     };
+
     Json domain = {{"id", "station-main"},
                    {"label", "PCC"},
                    {"deadband", 0.1},
@@ -767,6 +804,7 @@ TEST_F(PersistentIdentity, StrategyProcessReservesBeforeSendAndReconcilesAfterRe
     ASSERT_EQ(sent.size(), 1u);
     EXPECT_DOUBLE_EQ(sent[0].value, 12);
     EXPECT_EQ(cycle(db, cfg, "b", plant, now + 7000, call().context), 0u);
+
     auto active = [&] {
         auto ctx = call().context;
         auto tx = take(db.database->begin(ctx));
@@ -774,6 +812,7 @@ TEST_F(PersistentIdentity, StrategyProcessReservesBeforeSendAndReconcilesAfterRe
         take(tx->commit(ctx));
         return rows.size();
     };
+
     EXPECT_EQ(active(), 1u);
     status = "Succeeded";
     measured = 12;
@@ -784,9 +823,11 @@ TEST_F(PersistentIdentity, StrategyProcessReservesBeforeSendAndReconcilesAfterRe
 
 TEST_F(PersistentIdentity, StrategyAtomicSaveReplayAndScope) {
     Principal actor{"operator", {"monitor.read", "device.write", "command.yt"}, {"*"}, {"*"}};
+
     auto execute = [&](std::string kind, Json body) {
         return execute_strategy(db, "/api/strategy/" + kind, body, actor, call().context);
     };
+
     auto first = execute("query", Json::object());
     EXPECT_EQ(first.data.at("domain"), "station-main");
     auto plan = first.data.at("settings").at("plan");
@@ -872,12 +913,14 @@ TEST_F(PersistentIdentity, RoleIsolationSelfRulesAndMassAssignment) {
     EXPECT_TRUE(state.principal.permissions.count("command.yk"));
     EXPECT_FALSE(state.principal.permissions.count("device.write"));
     error([&] { execute("/api/users/list", {}, token); }, 403, "permission_denied");
+
     error(
         [&] {
             execute("/api/profile/update", {{"display_name", "伪造"}, {"role_code", "admin"}},
                     token);
         },
         400, "unknown_field");
+
     auto profile = execute("/api/profile/update", {{"display_name", std::string(64, 'a')}}, token);
     EXPECT_EQ(profile.at("display_name"), std::string(64, 'a'));
     error([&] { change("set-status", detail({{"user_id", admin_id}}), {{"status", "disabled"}}); },
@@ -896,6 +939,7 @@ TEST_F(PersistentIdentity, FailureCountersCommitAndPolicyAppliesToExistingSessio
                                 call());
             },
             401, "invalid_credentials");
+
     auto locked = detail(user);
     EXPECT_FALSE(locked.at("locked_until").is_null());
     error([&] { sessions->login({{"username", "observer1"}, {"password", initial}}, call()); }, 401,
@@ -961,11 +1005,13 @@ TEST_F(PersistentIdentity, SessionLimitOwnershipIdempotenceAndPollingDoesNotRene
                       .at(0)
                       .at("last_interactive_at");
     sessions->get(token, call());
+
     EXPECT_EQ(execute("/api/profile/sessions/list", {}, token)
                   .at("items")
                   .at(0)
                   .at("last_interactive_at"),
               before);
+
     error(
         [&] {
             execute("/api/profile/sessions/revoke",
@@ -973,8 +1019,10 @@ TEST_F(PersistentIdentity, SessionLimitOwnershipIdempotenceAndPollingDoesNotRene
                     token);
         },
         404, "session_not_found");
+
     for (int i = 0; i < 3; ++i)
         sessions->login({{"username", "observer1"}, {"password", permanent}}, call());
+
     error([&] { sessions->get(token, call()); }, 401, "unauthenticated");
     auto list = execute("/api/users/sessions/list", {{"user_id", user.at("user_id")}});
     EXPECT_EQ(list.at("total"), 3);
@@ -992,11 +1040,13 @@ TEST_F(PersistentIdentity, AuditFailureRollsBackUserAndFailedLoginCounter) {
     error([&] { change("update", user, {{"display_name", "不应保存"}}); }, 503,
           "audit_unavailable");
     EXPECT_EQ(detail(user).at("display_name"), user.at("display_name"));
+
     error(
         [&] {
             sessions->login({{"username", "observer1"}, {"password", "WrongSafe!2026"}}, call());
         },
         503, "audit_unavailable");
+
     auto tx = take(db.database->begin(call().context));
     auto row =
         take(db.users->user(*tx, user.at("user_id"), false, IdentityLock::None, call().context));
@@ -1007,12 +1057,14 @@ TEST_F(PersistentIdentity, ScopeValidationAndCrossSchemaRollback) {
     auto capabilities = execute("/api/users/capabilities");
     EXPECT_FALSE(capabilities.at("scope_tree").empty());
     auto user = create();
+
     error(
         [&] {
             change("set-access", user,
                    {{"role_code", "observer"}, {"scope_mode", "all"}, {"scopes", Json::array()}});
         },
         422, "invalid_scope");
+
     error(
         [&] {
             change("set-access", user,
@@ -1037,6 +1089,7 @@ TEST_F(PersistentIdentity, StationClearRequiresAuditAndPreservesAccounts) {
         "RAISE(ABORT,'test'); END;");
     error([&] { service.execute("/api/device-management/clear", clear, actor, call().context); },
           503, "audit_unavailable");
+
     {
         auto ctx = call().context;
         auto tx = take(db.database->begin(ctx));
@@ -1046,6 +1099,7 @@ TEST_F(PersistentIdentity, StationClearRequiresAuditAndPreservesAccounts) {
         const auto root = take(db.device_management->query(*tx, q, ctx));
         EXPECT_EQ(std::get<CfgDeviceRow>(root.rows.front()).config_revision, 1);
     }
+
     sql("DROP TRIGGER ems_web.reject_clear_audit");
     const auto result =
         service.execute("/api/device-management/clear", clear, actor, call().context);
@@ -1082,6 +1136,7 @@ TEST_F(PersistentIdentity, SubtreePairingNormalizationAndRevocationBeforeDeviceW
         error([&] { request.device("station-main"); }, 404, "device_not_found");
         EXPECT_TRUE(request.navigation_visible("station-main"));
     }
+
     auto current = detail(user);
     auto whole = change(
         "set-access", current,
@@ -1116,6 +1171,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
 
         ~Segment() {
             if (!owner) return;
+
             writer.reset();
             owner.reset();
             rtdb::RealtimeClient::cleanup(config, core::make_call_context(std::chrono::seconds(2)));
@@ -1136,6 +1192,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
     if (with_dashboard) {
         options.realtime_scope_code = "station-main";
         segment.config = options.realtime_config = (dir / "dashboard.json").u8string();
+
         std::ofstream(dir / "dashboard.json") << Json{
             {"realtime",
              {{"backend",
@@ -1143,6 +1200,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
                 {"options",
                  {{"segment_name", "web_dashboard_" + random_token().substr(0, 24)},
                   {"segment_bytes", 1048576}}}}}}}}.dump();
+
         const auto ctx = call().context;
         auto tx = take(db.database->begin(ctx));
         CfgChannelRow channel;
@@ -1153,6 +1211,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
         binding.device_id = "device-a";
         binding.can_collect = 1;
         take(db.device_management->put(*tx, binding, ctx));
+
         for (const auto* id : {"pv_power", "grid_power", "storage_power", "load_power"}) {
             CfgPointYcRow point;
             point.point_id = point.code = point.name = id;
@@ -1162,6 +1221,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
             point.value_type = "double";
             take(db.device_management->put(*tx, point, ctx));
         }
+
         auto records = take(db.device_config->load_configuration(*tx, ctx));
         take(tx->commit(ctx));
         segment.owner = take(rtdb::RealtimeClient::initialize(segment.config, ctx));
@@ -1193,6 +1253,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
         options.port = 8080;
         options.allowed_origin = "http://127.0.0.1:8080";
         options.allowed_origins = {"http://127.0.0.1:5173"};
+
         options.document_root = (std::filesystem::path(EMS_WEB_SCHEMA_FILE)
                                      .parent_path()
                                      .parent_path()
@@ -1200,10 +1261,12 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
                                      .parent_path() /
                                  "frontend/dist")
                                     .u8string();
+
         drogon::app().getLoop()->runAfter(600, [] { drogon::app().quit(); });
         run_web_with_database(options, db, std::make_shared<SessionService>(auth));
         return;
     }
+
     auto identity = std::make_shared<SessionService>(auth);
     (void)drogon::app();
     std::thread client_thread([&] {
@@ -1213,12 +1276,14 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
         try {
             for (int i = 0; i < 200 && !drogon::app().isRunning(); ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
             ASSERT_TRUE(drogon::app().isRunning());
             auto client = drogon::HttpClient::newHttpClient(options.allowed_origin);
             struct Browser {
                 std::string cookie, csrf;
             };
             Browser admin, observer, anonymous;
+
             auto request = [&](const std::string& path, drogon::HttpMethod method, const Json& body,
                                const Browser& browser, bool csrf = true,
                                const std::string& origin = "") {
@@ -1226,43 +1291,54 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
                 req->setPath(path);
                 req->setMethod(method);
                 req->addHeader("Origin", origin.empty() ? options.allowed_origin : origin);
+
                 if (method == drogon::Post) {
                     req->setContentTypeCode(drogon::CT_APPLICATION_JSON);
                     req->setBody(body.dump());
                 }
+
                 if (!browser.cookie.empty()) req->addHeader("Cookie", browser.cookie);
                 if (csrf && !browser.csrf.empty()) req->addHeader("X-CSRF-Token", browser.csrf);
                 auto response = client->sendRequest(req, 10);
                 if (response.first != drogon::ReqResult::Ok)
                     throw std::runtime_error("HTTP transport failed");
+
                 return response.second;
             };
+
             auto data = [](const drogon::HttpResponsePtr& response) {
                 return Json::parse(response->body().begin(), response->body().end()).at("data");
             };
+
             auto login = [&](Browser& browser, const std::string& name,
                              const std::string& password) {
                 auto response = request("/api/auth/login", drogon::Post,
                                         {{"username", name}, {"password", password}}, anonymous);
                 if (response->statusCode() != 200) throw std::runtime_error("HTTP login failed");
+
                 auto cookie = response->getHeader("set-cookie");
                 browser.cookie = cookie.substr(0, cookie.find(';'));
+
                 if (browser.cookie.empty() && !response->cookies().empty()) {
                     auto saved = response->cookies().begin()->second;
                     browser.cookie = saved.key() + "=" + saved.value();
                 }
+
                 browser.csrf = data(response).at("csrf_token");
                 return response;
             };
+
             EXPECT_EQ(request("/health/ready", drogon::Get, {}, anonymous)->statusCode(), 200);
             EXPECT_EQ(request("/api/auth/login-options", drogon::Get, {}, anonymous)->statusCode(),
                       200);
             EXPECT_EQ(request("/api/auth/login", drogon::Get, {}, anonymous)->statusCode(), 405);
+
             EXPECT_EQ(request("/api/auth/login", drogon::Post,
                               {{"username", "supervisor"}, {"password", permanent}}, anonymous,
                               true, "https://invalid.example")
                           ->statusCode(),
                       403);
+
             auto signed_in = login(admin, "supervisor", permanent);
             EXPECT_EQ(data(signed_in).at("kind"), "full");
             EXPECT_EQ(admin.csrf.size(), 43u);
@@ -1335,6 +1411,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
             ASSERT_EQ(shell.first, drogon::ReqResult::Ok);
             EXPECT_EQ(shell.second->statusCode(), 200);
             EXPECT_NE(shell.second->body().find("EMS test shell"), std::string_view::npos);
+
             for (const auto* route : {"/alarms", "/history"}) {
                 page->setPath(route);
                 auto frontend = client->sendRequest(page, 10);
@@ -1342,6 +1419,7 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
                 EXPECT_EQ(frontend.second->statusCode(), 200);
                 EXPECT_NE(frontend.second->body().find("EMS test shell"), std::string_view::npos);
             }
+
             page->setPath("/api/unknown-route");
             auto unknown = client->sendRequest(page, 10);
             ASSERT_EQ(unknown.first, drogon::ReqResult::Ok);

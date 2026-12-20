@@ -34,8 +34,10 @@ const {
   save,
   submit,
 } = useStrategy()
+
 const dev = import.meta.env.DEV
 const dialog = ref<Source>()
+
 const help = {
   plan: '计划值受设备能力和 SOC 上下限约束。',
   manual: '提交新目标需确认控制范围、有效时长和功率。',
@@ -44,9 +46,11 @@ const help = {
   vpp: '保存平台参数不会转移控制权。',
   dispatch: '远程调度生效后，本地计划不参与控制。',
 }
+
 function mode(value: Mode) {
   if (value !== nav.value.mode) navigate({ mode: value, tab: sources[value][0] })
 }
+
 function selectDomain(event: Event) {
   const select = event.target as HTMLSelectElement
   const domain = select.value
@@ -54,13 +58,16 @@ function selectDomain(event: Event) {
   select.value = data.value!.domain
   navigate({ domain })
 }
+
 async function confirm(change: Change) {
   if (await submit(change)) {
     dialog.value = undefined
     if (change.kind === 'control') navigate({ mode: modeOf(change.source), tab: change.source })
   }
+
   if (blocked.value) dialog.value = undefined
 }
+
 watch([nav, data], () => {
   dialog.value = undefined
 })
@@ -91,8 +98,10 @@ watch([nav, data], () => {
           <span
             class="flex items-center gap-2 font-semibold"
             :class="data?.control ? 'text-ok' : 'text-muted'"
-            ><i class="dot" />{{ data ? controlName(data.control) : '—' }}</span
           >
+            <i class="dot" />
+            {{ data ? controlName(data.control) : '—' }}
+          </span>
           <ActionBtn
             size="sm"
             icon="arrow-left-right"
@@ -106,11 +115,13 @@ watch([nav, data], () => {
             "
             :disabled-reason="dirty ? '先保存或撤销修改' : '控制权限或服务不可用'"
             @click="dialog = nav.tab"
-            >切换控制权</ActionBtn
           >
+            切换控制权
+          </ActionBtn>
           <template v-if="data">
-            <label class="flex items-center gap-2 text-muted"
-              ><AppIcon name="network" />调度域
+            <label class="flex items-center gap-2 text-muted">
+              <AppIcon name="network" />
+              调度域
               <select
                 class="bg-panel text-ink rounded border border-line p-2 max-w-52"
                 :value="data.domain"
@@ -120,8 +131,8 @@ watch([nav, data], () => {
                 <option v-for="d in data.domains" :key="d.value" :value="d.value">
                   {{ d.label }}
                 </option>
-              </select></label
-            >
+              </select>
+            </label>
             <ActionBtn
               variant="ghost"
               size="sm"
@@ -144,7 +155,8 @@ watch([nav, data], () => {
             :aria-current="nav.tab === key ? 'page' : undefined"
             @click="navigate({ tab: key })"
           >
-            <AppIcon :name="tabInfo[key][1]" :size="17" />{{ tabInfo[key][0] }}
+            <AppIcon :name="tabInfo[key][1]" :size="17" />
+            {{ tabInfo[key][0] }}
           </button>
         </div>
       </nav>
@@ -159,10 +171,10 @@ watch([nav, data], () => {
       :min-height="340"
     >
       <div class="flex gap-2">
-        <ActionBtn icon="refresh-cw" @click="load">重新加载</ActionBtn
-        ><ActionBtn v-if="dev && !demo" variant="primary" @click="navigate({ demo: '1' })"
-          >打开开发演示</ActionBtn
-        >
+        <ActionBtn icon="refresh-cw" @click="load">重新加载</ActionBtn>
+        <ActionBtn v-if="dev && !demo" variant="primary" @click="navigate({ demo: '1' })">
+          打开开发演示
+        </ActionBtn>
       </div>
     </EmptyState>
     <template v-else>
@@ -201,39 +213,41 @@ watch([nav, data], () => {
 
       <footer class="panel flex flex-wrap items-center gap-3 min-h-[60px] px-4 py-2.5">
         <AppIcon :name="error || issue ? 'triangle-alert' : 'info'" class="text-accent" />
-        <span class="mr-auto" :class="error || issue ? 'text-warn' : 'text-muted'" role="status">{{
-          error || issue || help[nav.section]
-        }}</span>
+        <span class="mr-auto" :class="error || issue ? 'text-warn' : 'text-muted'" role="status">
+          {{ error || issue || help[nav.section] }}
+        </span>
         <ActionBtn v-if="blocked" @click="load">重新读取</ActionBtn>
         <template v-else-if="!writable && !saving"><StatusTag tone="mute" label="只读" /></template>
         <template v-else-if="nav.tab === 'manual'">
           <ActionBtn v-if="dirty" @click="reset">撤销修改</ActionBtn>
-          <ActionBtn v-if="data.control === 'manual'" :disabled="dirty" @click="dialog = 'plan'"
-            >退出手动模式</ActionBtn
-          >
+          <ActionBtn v-if="data.control === 'manual'" :disabled="dirty" @click="dialog = 'plan'">
+            退出手动模式
+          </ActionBtn>
           <ActionBtn
             variant="primary"
             icon="send"
             :disabled="!!issue || !data.ready.manual"
             @click="dialog = 'manual'"
-            >提交手动设定</ActionBtn
           >
+            提交手动设定
+          </ActionBtn>
         </template>
         <template v-else>
-          <span class="text-small text-muted">{{
-            demo ? '仅在本次演示中保存' : '保存后立即生效'
-          }}</span>
-          <ActionBtn icon="rotate-ccw" :disabled="!dirty || saving" @click="reset"
-            >撤销修改</ActionBtn
-          >
+          <span class="text-small text-muted">
+            {{ demo ? '仅在本次演示中保存' : '保存后立即生效' }}
+          </span>
+          <ActionBtn icon="rotate-ccw" :disabled="!dirty || saving" @click="reset">
+            撤销修改
+          </ActionBtn>
           <ActionBtn
             variant="primary"
             icon="save"
             :loading="saving"
             :disabled="!dirty || !!issue"
             @click="save()"
-            >保存配置</ActionBtn
           >
+            保存配置
+          </ActionBtn>
         </template>
       </footer>
       <ControlDialog

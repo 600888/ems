@@ -36,6 +36,7 @@ inline const char* to_string(HealthState s) noexcept {
         case HealthState::Failed:
             return "Failed";
     }
+
     return "Unknown";
 }
 

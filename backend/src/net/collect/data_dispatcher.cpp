@@ -4,6 +4,7 @@
 
 namespace ems::net::collect {
 DataDispatcher::DataDispatcher() = default;
+
 DataDispatcher::~DataDispatcher() = default;
 
 bool DataDispatcher::initialize(const DataDispatcherConfig& config) {
@@ -11,6 +12,7 @@ bool DataDispatcher::initialize(const DataDispatcherConfig& config) {
         config.rtdbConfigPath_,
         core::make_call_context(std::chrono::milliseconds(config.timeoutMs_)));
     if (!core::is_ok(opened)) return false;
+
     std::lock_guard lock(mutex_);
     config_ = config;
     initialized_ = true;
@@ -19,11 +21,14 @@ bool DataDispatcher::initialize(const DataDispatcherConfig& config) {
 
 bool DataDispatcher::configure(std::shared_ptr<const rtdb::RuntimeCatalog> catalog) {
     if (!catalog || catalog->scope().code != config_.rtdbScopeCode_) return false;
+
     const auto ctx = core::make_call_context(std::chrono::seconds(30));
     auto opened = rtdb::PointClient::open(config_.rtdbConfigPath_, std::move(catalog), ctx);
     if (!core::is_ok(opened)) return false;
+
     auto client = core::value_of(opened);
     if (!core::is_ok(client->installWriter(ctx))) return false;
+
     std::lock_guard lock(mutex_);
     client_ = std::move(client);
     return true;
@@ -50,6 +55,7 @@ bool DataDispatcher::is_connected() const { return point_client() != nullptr; }
 int DataDispatcher::batch_update(const std::vector<PointValue>& results) {
     auto client = point_client();
     if (!client) return -1;
+
     int count = 0;
     for (const auto& sample : results) {
         const auto quality = sample.quality == 0 ? model::Quality::Good : model::Quality::Invalid;
@@ -65,14 +71,17 @@ int DataDispatcher::batch_update(const std::vector<PointValue>& results) {
             ++stats_.totalUpdates;
             if (!ok) ++stats_.failedUpdates;
         }
+
         if (callback)
             callback((sample.details.is_object() ? sample.details.value("point_type", "yc") : "yc"),
                      sample.code, ok);
     }
+
     {
         std::lock_guard lock(mutex_);
         ++stats_.batchCount;
     }
+
     return count;
 }
 

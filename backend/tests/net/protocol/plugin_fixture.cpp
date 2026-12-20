@@ -48,6 +48,7 @@ EMS_PLUGIN_EXPORT const char* EMS_PLUGIN_CALL ems_plugin_last_error(void*) { ret
 EMS_PLUGIN_EXPORT int EMS_PLUGIN_CALL ems_plugin_read_batch(void*, const char*[], int, char* output,
                                                             int size) {
     if (!output || size < 3) return -1;
+
     std::snprintf(output, size, "[]");
     return 0;
 }

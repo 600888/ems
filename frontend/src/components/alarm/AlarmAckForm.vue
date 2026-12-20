@@ -12,12 +12,14 @@ defineProps<{
   needsResolution?: boolean
   label?: string
 }>()
+
 const remark = defineModel<string>({ default: '' })
 const emit = defineEmits<{ submit: [remark: string]; refresh: [] }>()
 const validation = ref('')
 watch(remark, () => {
   if (validation.value) validation.value = alarmRemarkError(remark.value)
 })
+
 function submit() {
   validation.value = alarmRemarkError(remark.value)
   if (!validation.value) emit('submit', remark.value.trim())
@@ -55,15 +57,17 @@ function submit() {
         :loading="busy"
         icon="refresh-cw"
         @click="emit('refresh')"
-        >刷新确认结果</ActionBtn
       >
+        刷新确认结果
+      </ActionBtn>
       <ActionBtn
         v-else-if="disabledReason && !busy"
         size="sm"
         icon="refresh-cw"
         @click="emit('refresh')"
-        >刷新状态</ActionBtn
       >
+        刷新状态
+      </ActionBtn>
       <ActionBtn
         type="submit"
         variant="primary"
@@ -72,8 +76,9 @@ function submit() {
         :loading="busy"
         :disabled="Boolean(disabledReason)"
         :disabled-reason="disabledReason"
-        >{{ label || '确认告警' }}</ActionBtn
       >
+        {{ label || '确认告警' }}
+      </ActionBtn>
     </div>
   </form>
 </template>

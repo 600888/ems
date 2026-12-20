@@ -38,10 +38,12 @@ class SharedMemoryMap {
         nodes = static_cast<SharedMemoryNode<Key, Value>*>(
             mmap(0, sizeof(SharedMemoryNode<Key, Value>) * MAX_ITEMS, PROT_READ | PROT_WRITE,
                  MAP_SHARED, shm_fd, 0));
+
         if (nodes == MAP_FAILED) {
             std::cerr << "mmap failed" << std::endl;
             exit(1);
         }
+
         // 初始化节点
         for (int i = 0; i < MAX_ITEMS; ++i) {
             nodes[i].is_occupied = false;
@@ -69,6 +71,7 @@ class SharedMemoryMap {
                 return;
             }
         }
+
         std::cerr << "Shared memory map is full" << std::endl;
     }
 
@@ -85,6 +88,7 @@ class SharedMemoryMap {
                 return true;
             }
         }
+
         return false;
     }
 
@@ -100,6 +104,7 @@ class SharedMemoryMap {
                 return true;
             }
         }
+
         return false;
     }
 };

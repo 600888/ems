@@ -2,6 +2,7 @@ import { request, requestResponse } from './http'
 import type { DashboardResult, Sources } from '@/domain/dashboard'
 import type { Point, PointType, Page } from '@/types/engineering'
 import { historyApi } from './history'
+
 export type { HistorySample } from './history'
 export const COMMAND_TIMEOUT_MS = 3000
 
@@ -12,6 +13,7 @@ export function commandReason(reason: string): string {
     return `IEC61850 设备拒绝命令（${reason.slice(18).trim()}）`
   if (reason.startsWith('IEC61850 not_sent:'))
     return `IEC61850 命令未发送，请检查写入权限、测点类型和剩余期限（${reason.slice(18).trim()}）`
+
   const messages: Record<string, string> = {
     expired_before_send: '命令在 3 秒内未发出，请检查设备连接后再操作',
     expired_before_acceptance: '命令已超过 3 秒有效期，未发往设备',
@@ -39,17 +41,21 @@ export function commandReason(reason: string): string {
     raw_value_out_of_range: '下发值不能转换为该测点的协议数值，请检查类型和系数',
     minimum_control_interval: '操作过于频繁，请等待测点最小控制间隔后再操作',
   }
+
   if (reason.startsWith('Command timeout/disconnection'))
     return '设备在 3 秒内未返回有效协议确认，执行结果未确认，请核对设备状态，勿重复下发'
   if (reason.startsWith('IEC104 activation confirmed; termination'))
     return '设备已返回激活确认，但未收到配置要求的结束确认，请检查 command_require_termination 设置'
+
   return messages[reason] ?? reason
 }
+
 export interface LivePoint {
   definition: Point
   sample: { value: number | string | boolean; timestamp: number; quality_code: number } | null
   quality: 'good' | 'stale' | 'missing' | 'disabled' | 'invalid'
 }
+
 function pointsResponse(device_id: string, point_type: PointType, page = 1, signal?: AbortSignal) {
   return requestResponse<Page<LivePoint>>(
     '/api/monitor/points',
@@ -62,12 +68,16 @@ function pointsResponse(device_id: string, point_type: PointType, page = 1, sign
     { signal },
   )
 }
+
 export const monitorApi = {
   dashboard: (device_id: string, bindings: Sources, signal?: AbortSignal) =>
     requestResponse<DashboardResult>('/api/monitor/dashboard', { device_id, bindings }, { signal }),
+
   pointsResponse,
+
   points: async (device_id: string, point_type: PointType, page = 1) =>
     (await pointsResponse(device_id, point_type, page)).data,
+
   history: (device_id: string, point_ids: string[], start_ms: number, end_ms: number) =>
     historyApi.query({
       device_id,
@@ -77,6 +87,7 @@ export const monitorApi = {
       end_ms,
       interval_ms: 0,
     }),
+
   submit: (
     body: {
       device_id: string
@@ -89,6 +100,7 @@ export const monitorApi = {
     },
     timeoutMs = COMMAND_TIMEOUT_MS,
   ) => request<{ intent_id: string; status: string }>('/api/commands/submit', body, { timeoutMs }),
+
   query: (device_id: string, intent_id: string, timeoutMs = COMMAND_TIMEOUT_MS) =>
     request<{ intent_id: string; status: string; reason: string; updated_at_ms: number }>(
       '/api/commands/query',

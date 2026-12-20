@@ -9,10 +9,12 @@ import StatusTag from '@/components/common/StatusTag.vue'
 import NewDeviceDrawer from '@/components/admin/NewDeviceDrawer.vue'
 import { adminNav } from '@/domain/navigation'
 import { useAuthStore } from '@/stores/auth'
+
 const route = useRoute(),
   router = useRouter(),
   auth = useAuthStore()
 const isUsers = computed(() => route.path.startsWith('/admin/users'))
+
 const activeKey = computed(() =>
   isUsers.value
     ? 'users'
@@ -26,6 +28,7 @@ const activeKey = computed(() =>
             ? 'system'
             : 'devices',
 )
+
 const activeNav = computed(() => adminNav.find((item) => item.key === activeKey.value))
 const pageTitle = computed(() =>
   typeof route.meta.title === 'string' ? route.meta.title : (activeNav.value?.label ?? '后台管理'),
@@ -33,6 +36,7 @@ const pageTitle = computed(() =>
 const pageDescription = computed(() =>
   typeof route.meta.description === 'string' ? route.meta.description : '管理站端设备与运行配置。',
 )
+
 const visibleNav = computed(() =>
   adminNav.filter((item) =>
     item.key === 'users'
@@ -44,6 +48,7 @@ const visibleNav = computed(() =>
           : auth.can('device.write'),
   ),
 )
+
 function go(item: (typeof adminNav)[number]) {
   if (item.to) void router.push(item.to)
   else ElMessage.info(`「${item.label}」尚未接入`)

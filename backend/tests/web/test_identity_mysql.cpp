@@ -15,6 +15,7 @@ TEST(StationMySql, FieldPackageCreatesAllImportRowsWithinRequestBudget) {
     const auto package = std::getenv("EMS_STATION_IMPORT_TEST_PACKAGE");
     if (!config || !package)
         GTEST_SKIP() << "Requires an isolated ems_station_import_perf_test schema and field ZIP";
+
     auto loaded = database::load_mysql_options(config);
     ASSERT_TRUE(core::is_ok(loaded));
     auto options = core::value_of(loaded);
@@ -35,15 +36,19 @@ TEST(StationMySql, FieldPackageCreatesAllImportRowsWithinRequestBudget) {
     const auto started = std::chrono::steady_clock::now();
     const auto result =
         service.execute("/api/station-imports/create", Json::object(), actor, context, upload);
+
     std::cout << "MySQL station create: "
               << std::chrono::duration_cast<std::chrono::milliseconds>(
                      std::chrono::steady_clock::now() - started)
                      .count()
               << " ms\n";
+
     EXPECT_EQ(result.data.at("devices_created"), 64);
     EXPECT_EQ(result.data.at("import_jobs").size(), 59);
+
     for (const auto& job : result.data.at("import_jobs"))
         EXPECT_EQ(job.at("status"), "applied") << job;
+
     EXPECT_EQ(result.data.at("points_created"), 15617);
     auto tx = take(db.database->begin(context));
     database::DeviceQuery query;
@@ -56,6 +61,7 @@ TEST(StationMySql, FieldPackageCreatesAllImportRowsWithinRequestBudget) {
         query.table = kind;
         points += take(db.device_management->query(*tx, query, context)).total;
     }
+
     EXPECT_EQ(points, 15617);
     take(tx->commit(context));
     const auto replay = service.execute("/api/station-imports/create", Json::object(), actor,
@@ -70,10 +76,12 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
     const auto config = std::getenv("EMS_WEB_TEST_MYSQL_CONFIG");
     if (!config)
         GTEST_SKIP() << "Set EMS_WEB_TEST_MYSQL_CONFIG to an empty isolated MySQL instance";
+
     auto call = [] {
         return IdentityCall{core::make_call_context(std::chrono::seconds(30), random_token()),
                             "127.0.0.1", "test"};
     };
+
     auto loaded = database::load_mysql_options(config);
     ASSERT_TRUE(core::is_ok(loaded));
     auto options = core::value_of(loaded);
@@ -86,6 +94,7 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
     auth->check_schema(call().context);
     UserService users(auth);
     SessionService sessions(auth);
+
     auto initialize = [&] {
         try {
             users.provision("supervisor", "管理员", "InitialSafe!2026", false, call());
@@ -94,6 +103,7 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
             return e.status;
         }
     };
+
     auto initialization = std::async(std::launch::async, initialize);
     auto other_initialization = initialize();
     auto first_initialization = initialization.get();
@@ -105,6 +115,7 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
     sessions.execute("/api/auth/password/complete", restricted.first,
                      {{"old_password", "InitialSafe!2026"}, {"new_password", "ChangedSafe!2026"}},
                      call());
+
     {
         auto tx = take(db.database->begin(call().context));
         auto row = take(
@@ -115,12 +126,15 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
         EXPECT_TRUE(verify_password("ChangedSafe!2026", row->password_hash));
         take(tx->rollback(call().context));
     }
+
     auto token =
         sessions.login({{"username", "supervisor"}, {"password", "ChangedSafe!2026"}}, call())
             .first;
+
     auto execute = [&](const std::string& path, const Json& body) {
         return users.execute(path, token, body, call());
     };
+
     auto created = execute("/api/users/create", {{"username", "operator1"},
                                                  {"display_name", "操作员"},
                                                  {"role_code", "operator"},
@@ -151,6 +165,7 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
     take(tx->commit(call().context));
     EXPECT_EQ(revoke.get().at("status"), "disabled");
     EXPECT_THROW(restarted.get(operator_token, call()), ApiError);
+
     {
         auto list_tx = take(db.database->begin(call().context));
         database::UserQuery q;
@@ -160,9 +175,11 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
             << (core::is_ok(listing) ? "" : core::error_of(listing).message);
         take(list_tx->rollback(call().context));
     }
+
     auto page = execute("/api/users/list", {{"keyword", "操作"}});
     EXPECT_EQ(page.at("total"), 1);
     EXPECT_EQ(page.at("stats").at("total"), 2);
+
     // 工程写入与 ems_web 审计通过同一个公共事务一起提交或回滚。
     {
         auto setup = take(db.database->begin(call().context));
@@ -238,8 +255,10 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
     auto second_detail = execute("/api/users/detail", {{"user_id", admin.at("user_id")}});
     std::promise<void> start;
     auto started = start.get_future().share();
+
     auto disable = [&](const std::string& own_token, const Json& target) {
         started.wait();
+
         try {
             users.execute("/api/users/set-status", own_token,
                           {{"user_id", target.at("user_id")},
@@ -251,6 +270,7 @@ TEST(IdentityMySql, PersistentStoreAndConcurrentRevocation) {
             return e.status;
         }
     };
+
     auto disable_first =
         std::async(std::launch::async, [&] { return disable(second_admin_token, first_detail); });
     auto disable_second =

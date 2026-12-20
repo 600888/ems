@@ -65,6 +65,7 @@ class BackendContract : public ::testing::TestWithParam<std::string> {
     void SetUp() override {
         scope = "t" + take(detail::token());
         redis = GetParam() == "redis";
+
         if (redis) {
 #ifdef EMS_REALTIME_TEST_REDIS
             auto port = std::getenv("EMS_TEST_REDIS_PORT");
@@ -105,6 +106,7 @@ class BackendContract : public ::testing::TestWithParam<std::string> {
                 auto r = peer->read(k(n), ctx());
                 if (core::is_ok(r)) peer->erase({k(n), core::value_of(r).revision}, ctx());
             }
+
         peer.reset();
         store.reset();
         if (!redis && !shm.segment_name.empty()) SharedMemoryStore::remove(shm.segment_name);
@@ -152,6 +154,7 @@ TEST_P(BackendContract, ConcurrentCASHasOneWinner) {
             else if (core::error_of(r).code == ErrorCode::Conflict)
                 ++conflicts;
         });
+
     start.set_value();
     for (auto& t : threads) t.join();
     EXPECT_EQ(wins, 1);
@@ -170,12 +173,14 @@ TEST_P(BackendContract, CommandEnumerationIsIndependentAndScoped) {
     auto keys = take(peer->listCommandStates(first.scope, ctx()));
     ASSERT_EQ(keys.size(), 2u);
     EXPECT_NE(keys[0].name, keys[1].name);
+
     for (const auto& item : keys) {
         EXPECT_EQ(item.kind, RecordKind::CommandState);
         EXPECT_EQ(item.scope.kind, ScopeKind::Station);
         EXPECT_EQ(item.scope.code, scope);
         EXPECT_TRUE(item.device_path.empty());
     }
+
     take(store->erase({first, one.revision}, ctx()));
     take(store->erase({second, two.revision}, ctx()));
     take(store->erase({other, unrelated.revision}, ctx()));
@@ -215,6 +220,7 @@ TEST_P(BackendContract, BatchOrderPartialFailureAndNoOversizeEffects) {
     std::vector<WriteRequest> oversized(5, WriteRequest{k("third"), {}, {}});
     for (auto& r : store->writeMany(oversized, ctx()))
         expect_error(r, ErrorCode::InvalidArgument, WriteEffect::NotApplied);
+
     expect_error(peer->read(k("third"), ctx()), ErrorCode::NotFound, WriteEffect::NotApplicable);
     EXPECT_TRUE(store->readMany({}, ctx()).empty());
     EXPECT_TRUE(store->writeMany({}, ctx()).empty());
@@ -275,6 +281,7 @@ struct ShmTest : ::testing::Test {
     WriteReceipt seed() {
         auto old = owner->read(key(), ctx());
         if (core::is_ok(old)) return {core::value_of(old).revision};
+
         return take(owner->compareExchange({key(), {{"v", "old"}}, {}}, ctx()));
     }
 
@@ -319,6 +326,7 @@ TEST_F(ShmTest, FactoryRejectsUnknownOptions) {
 // Boost named locks do not promise robust owner-death recovery. Never silently clear one.
 TEST_F(ShmTest, AbandonedBoostLockTimesOutUntilManagedRebuild) {
     seed();
+
     ASSERT_EXIT(
         {
             boost::interprocess::named_mutex lock(
@@ -328,6 +336,7 @@ TEST_F(ShmTest, AbandonedBoostLockTimesOutUntilManagedRebuild) {
             crash_exit(42);
         },
         ::testing::ExitedWithCode(42), "");
+
     expect_error(owner->read(key(), ctx(50)), ErrorCode::DeadlineExceeded,
                  WriteEffect::NotApplicable);
     owner.reset();
@@ -337,8 +346,10 @@ TEST_F(ShmTest, AbandonedBoostLockTimesOutUntilManagedRebuild) {
         config << "{\"realtime\":{\"backend\":{\"type\":\"shm\",\"options\":{\"segment_name\":\""
                << options.segment_name << "\"}}}}";
     }
+
     EXPECT_TRUE(take(RealtimeClient::cleanup(path.u8string(), ctx(50))));
     EXPECT_FALSE(take(RealtimeClient::cleanup(path.u8string(), ctx(50))));
+
     EXPECT_THROW(
         {
             boost::interprocess::named_mutex lock(
@@ -346,6 +357,7 @@ TEST_F(ShmTest, AbandonedBoostLockTimesOutUntilManagedRebuild) {
                 ("ems_rtdb_boost_" + options.segment_name + "_mutex").c_str());
         },
         boost::interprocess::interprocess_exception);
+
     owner = take(SharedMemoryStore::open(options, ctx()));
     EXPECT_TRUE(core::is_ok(owner->compareExchange({key(), {{"v", "recovered"}}, {}}, ctx())));
     std::filesystem::remove(path);
@@ -353,6 +365,7 @@ TEST_F(ShmTest, AbandonedBoostLockTimesOutUntilManagedRebuild) {
 
 TEST_F(ShmTest, IndependentProcessPublishesThroughSharedLibrary) {
     auto initial = seed();
+
     ASSERT_EXIT(
         {
             auto other = take(SharedMemoryStore::open(options, ctx()));
@@ -360,6 +373,7 @@ TEST_F(ShmTest, IndependentProcessPublishesThroughSharedLibrary) {
             crash_exit(core::is_ok(result) ? 42 : 1);
         },
         ::testing::ExitedWithCode(42), "");
+
     EXPECT_EQ(take(owner->read(key(), ctx())).fields.at("v"), "new");
     expect_error(owner->compareExchange({key(), {}, initial.revision}, ctx()), ErrorCode::Conflict,
                  WriteEffect::NotApplied);
@@ -385,6 +399,7 @@ TEST(SharedClient, ConfigDrivesLibraryAndClientsCannotCreateSegments) {
         file << "{\"realtime\":{\"backend\":{\"type\":\"" << backend
              << "\",\"options\":{\"segment_name\":\"" << name << "\"" << extra << "}}}}";
     };
+
     write_config("shm", "");
     expect_error(RealtimeClient::open(path.u8string(), ctx()), ErrorCode::NotFound,
                  WriteEffect::NotApplied);
@@ -447,12 +462,14 @@ int main(int argc, char** argv) {
         return 2;
 #endif
     }
+
     if (argc == 3 && std::string(argv[1]) == "--probe-managed-config") {
         return ems::core::is_ok(ems::rtdb::RealtimeClient::open(
                    argv[2], ems::core::make_call_context(std::chrono::milliseconds(100))))
                    ? 0
                    : 1;
     }
+
     if (argc == 3 && std::string(argv[1]) == "--abandon-managed-lock") {
 #ifdef EMS_REALTIME_TEST_SHM
         if (std::string(argv[2]).rfind("daemon_test_", 0) != 0) return 2;
@@ -465,6 +482,7 @@ int main(int argc, char** argv) {
         return 2;
 #endif
     }
+
     if (argc == 3 && std::string(argv[1]) == "--cleanup-package-smoke") {
 #ifdef EMS_REALTIME_TEST_SHM
         const std::string name = argv[2];
@@ -474,9 +492,11 @@ int main(int argc, char** argv) {
         return 2;
 #endif
     }
+
     if (!std::getenv("EMS_TEST_RUN_ID")) {
         auto id = ems::rtdb::detail::token();
         if (!ems::core::is_ok(id)) return 2;
+
         const auto value = ems::core::value_of(id).substr(0, 12);
 #ifdef _WIN32
         _putenv_s("EMS_TEST_RUN_ID", value.c_str());
@@ -484,6 +504,7 @@ int main(int argc, char** argv) {
         setenv("EMS_TEST_RUN_ID", value.c_str(), 1);
 #endif
     }
+
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

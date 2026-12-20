@@ -28,6 +28,7 @@ database::ValueType value_type(const std::string& type) {
     if (type == "int64") return database::ValueType::Integer;
     if (type == "bool") return database::ValueType::Boolean;
     if (type == "string" || type == "uint64") return database::ValueType::Text;
+
     throw std::invalid_argument("unsupported archive value type");
 }
 
@@ -55,10 +56,12 @@ database::Sample capture(const ArchivePoint& point, const ArchiveDirectory& dire
     sample.time_origin = 1;
     sample.time_reason = "periodic_snapshot";
     sample.event_id = codec::sha256(sample.point_id + "|" + std::to_string(slot_us));
+
     if (!point.enabled) {
         bad(sample, model::Quality::Disabled, "configuration_disabled");
         return sample;
     }
+
     auto result = reader(point.point_type, point.series.point_id, ctx);
     if (!core::is_ok(result)) {
         bad(sample, model::Quality::CommFailure,
@@ -66,26 +69,32 @@ database::Sample capture(const ArchivePoint& point, const ArchiveDirectory& dire
                                                                      : "realtime_unavailable");
         return sample;
     }
+
     try {
         const auto json = Json::parse(core::value_of(result));
         if (json.at("code") != sample.point_id || !json.at("timestamp").is_number_integer() ||
             !json.at("quality").is_number_integer())
             throw std::invalid_argument("sample identity or type");
+
         const auto& timestamp = json.at("timestamp");
         if (timestamp <= 0 || timestamp > std::numeric_limits<std::int64_t>::max() / 1000)
             throw std::invalid_argument("sample time");
+
         sample.measurement_time_us = timestamp.get<std::int64_t>() * 1000;
         if (sample.measurement_time_us > sample.ingest_time_us + 300000000)
             throw std::invalid_argument("future sample time");
+
         if (json.at("quality") != 0) {
             bad(sample, model::Quality::Invalid, "source_quality_invalid");
             return sample;
         }
+
         if (point.stale_after_ms > 0 &&
             (sample.ingest_time_us - sample.measurement_time_us) / 1000 > point.stale_after_ms) {
             bad(sample, model::Quality::Stale, "sample_stale");
             return sample;
         }
+
         const auto& value = json.at("value");
         switch (sample.value_type) {
             case database::ValueType::Numeric:
@@ -100,6 +109,7 @@ database::Sample capture(const ArchivePoint& point, const ArchiveDirectory& dire
                     if (!std::isfinite(number) || std::trunc(number) != number ||
                         std::abs(number) > 9007199254740991.0)
                         throw std::invalid_argument("inexact integer sample");
+
                     sample.value = static_cast<std::int64_t>(number);
                 } else if (value.is_number_integer() &&
                            (!value.is_number_unsigned() ||
@@ -108,6 +118,7 @@ database::Sample capture(const ArchivePoint& point, const ArchiveDirectory& dire
                 } else {
                     throw std::invalid_argument("integer sample");
                 }
+
                 break;
             }
             case database::ValueType::Boolean:
@@ -126,21 +137,26 @@ database::Sample capture(const ArchivePoint& point, const ArchiveDirectory& dire
                     if (!std::isfinite(number) || number < 0 || std::trunc(number) != number ||
                         number > 9007199254740991.0)
                         throw std::invalid_argument("inexact unsigned sample");
+
                     text = std::to_string(static_cast<std::uint64_t>(number));
                 } else if (value.is_string() || value.is_number_integer()) {
                     text = value.is_string() ? value.get<std::string>() : value.dump();
                 } else {
                     throw std::invalid_argument("text sample");
                 }
+
                 if (point.unsigned_integer) {
                     if (text.empty() || text.size() > 20 ||
                         text.find_first_not_of("0123456789") != std::string::npos)
                         throw std::invalid_argument("unsigned sample");
+
                     std::size_t consumed = 0;
                     (void)std::stoull(text, &consumed);
                     if (consumed != text.size()) throw std::invalid_argument("unsigned sample");
                 }
+
                 if (text.size() > 1024) throw std::invalid_argument("text sample length");
+
                 sample.value = text;
                 break;
             }
@@ -148,6 +164,7 @@ database::Sample capture(const ArchivePoint& point, const ArchiveDirectory& dire
     } catch (const std::exception&) {
         bad(sample, model::Quality::Invalid, "invalid_realtime_sample");
     }
+
     return sample;
 }
 }  // namespace
@@ -163,24 +180,30 @@ core::Result<ArchiveDirectory> build_archive_directory(
         if (!database::valid_series_code(device.code) ||
             !siblings.insert(device.parent_device_id + "\n" + device.code).second)
             return invalid("invalid or duplicate device code");
+
         if (device.node_kind == "station") {
             if (station || !device.parent_device_id.empty())
                 return invalid("unique station required");
             station = &device;
         }
     }
+
     if (!station || station->config_revision < 0) return invalid("station configuration missing");
+
     ArchiveDirectory directory{station->device_id, station->config_revision, {}};
     std::set<std::string> identities;
     std::set<std::string> series_keys;
+
     const auto append = [&](const auto& points, const char* kind) {
         for (const auto& point : points) {
             if (point.point_id.empty() || point.point_id.size() > 64 ||
                 !identities.insert(point.point_id).second)
                 throw std::invalid_argument("duplicate point identity");
+
             ArchivePoint item;
             if (!database::valid_series_code(point.code))
                 throw std::invalid_argument("invalid point code");
+
             item.series = {point.point_id, value_type(point.value_type), point.code};
             item.point_type = kind;
             item.unsigned_integer = point.value_type == "uint64";
@@ -195,20 +218,25 @@ core::Result<ArchiveDirectory> build_archive_directory(
                 const auto found = devices.find(id);
                 if (found == devices.end() || !seen.insert(id).second || seen.size() > 9)
                     throw std::invalid_argument("invalid device hierarchy");
+
                 const auto& device = *found->second;
                 item.series.series_key = device.code + ":" + item.series.series_key;
                 item.enabled = item.enabled && device.enabled != 0;
+
                 if (device.node_kind == "unit" && item.scope_kind == "station") {
                     item.scope_kind = "unit";
                     item.scope_id = device.device_id;
                 }
+
                 if (device.node_kind == "station") {
                     if (device.device_id != station->device_id)
                         throw std::invalid_argument("station mismatch");
                     break;
                 }
+
                 id = device.parent_device_id;
             }
+
             auto key = item.series.series_key;
             // MySQL 映射的唯一索引不区分 ASCII 大小写，提前拒绝这类路径碰撞。
             std::transform(key.begin(), key.end(), key.begin(), [](char ch) {
@@ -217,9 +245,11 @@ core::Result<ArchiveDirectory> build_archive_directory(
             if (!database::valid_series_key(item.series.series_key) ||
                 !series_keys.insert(key).second)
                 throw std::invalid_argument("invalid or duplicate series path");
+
             directory.points.push_back(std::move(item));
         }
     };
+
     try {
         append(records.points_yc, "yc");
         append(records.points_yx, "yx");
@@ -228,6 +258,7 @@ core::Result<ArchiveDirectory> build_archive_directory(
     } catch (const std::exception& error) {
         return invalid(error.what());
     }
+
     return directory;
 }
 
@@ -238,8 +269,10 @@ core::Result<ArchiveDirectory> ArchiveDirectorySource::refresh(const core::CallC
     if (!database_.database || !database_.device_management || !database_.device_config ||
         !database_.history_catalog)
         return invalid("archive dependencies missing");
+
     auto begun = database_.database->begin(ctx);
     if (!core::is_ok(begun)) return core::error_of(begun);
+
     auto transaction = std::move(std::get<0>(begun));
     database::DeviceQuery query;
     query.filters = {{"node_kind", "station"}};
@@ -247,23 +280,31 @@ core::Result<ArchiveDirectory> ArchiveDirectorySource::refresh(const core::CallC
     query.for_share = true;
     auto roots = database_.device_management->query(*transaction, query, ctx);
     if (!core::is_ok(roots)) return core::error_of(roots);
+
     const auto& rows = core::value_of(roots).rows;
     if (rows.size() != 1 || !std::holds_alternative<database::CfgDeviceRow>(rows[0]))
         return invalid("unique station required");
+
     const auto& station = std::get<database::CfgDeviceRow>(rows[0]);
     if (directory_ && directory_->station_id == station.device_id &&
         directory_->config_revision == station.config_revision) {
         auto committed = transaction->commit(ctx);
         if (!core::is_ok(committed)) return core::error_of(committed);
+
         return *directory_;
     }
+
     auto records = database_.device_config->load_configuration(*transaction, ctx);
     if (!core::is_ok(records)) return core::error_of(records);
+
     auto built = build_archive_directory(core::value_of(records));
     if (!core::is_ok(built)) return core::error_of(built);
+
     auto catalog = rtdb::configuration_catalog(core::value_of(records));
     if (!core::is_ok(catalog)) return core::error_of(catalog);
+
     std::get<0>(built).runtime_catalog = core::value_of(catalog);
+
     for (auto& point : std::get<0>(built).points) {
         auto existing =
             database_.history_catalog->find_series(*transaction, point.series.point_id, ctx);
@@ -275,16 +316,21 @@ core::Result<ArchiveDirectory> ArchiveDirectorySource::refresh(const core::CallC
                 return core::make_error(
                     core::ErrorCode::Conflict, core::WriteEffect::NotApplied,
                     "point series type or code path changed; rebuild history mapping");
+
             point.series = saved;
             continue;
         }
+
         if (core::error_of(existing).code != core::ErrorCode::NotFound)
             return core::error_of(existing);
+
         auto registered = database_.history_catalog->ensure_series(*transaction, point.series, ctx);
         if (!core::is_ok(registered)) return core::error_of(registered);
     }
+
     auto committed = transaction->commit(ctx);
     if (!core::is_ok(committed)) return core::error_of(committed);
+
     directory_ = std::move(std::get<0>(built));
     return *directory_;
 }
@@ -299,11 +345,14 @@ ArchiveReport PeriodicArchiveSampler::sample(const ArchiveDirectory& directory,
         report.duplicate_slot = true;
         return report;
     }
+
     last_slot_us_ = slot_us;
     std::vector<database::Sample> pending;
     pending.reserve(256);
+
     const auto flush = [&] {
         if (pending.empty()) return;
+
         const auto statuses = series_.write_batch(pending, ctx);
         if (statuses.size() != pending.size())
             report.failed += pending.size();
@@ -314,22 +363,27 @@ ArchiveReport PeriodicArchiveSampler::sample(const ArchiveDirectory& directory,
                 else
                     ++report.failed;
             }
+
         pending.clear();
     };
+
     for (const auto& point : directory.points) {
         if (core::has_expired(ctx)) {
             flush();
             report.failed = directory.points.size() - report.written;
             break;
         }
+
         auto sample = capture(point, directory, slot_us, reader_, ctx);
         Json value;
+
         std::visit(
             [&](const auto& v) {
                 using T = std::decay_t<decltype(v)>;
                 if constexpr (!std::is_same_v<T, std::monostate>) value = v;
             },
             sample.value);
+
         sample.payload_sha256 = codec::sha256(Json{
             {"point_id", sample.point_id},
             {"slot_us", slot_us},
@@ -337,10 +391,12 @@ ArchiveReport PeriodicArchiveSampler::sample(const ArchiveDirectory& directory,
             {"value", value},
             {"quality", sample.quality},
             {"revision", sample.config_revision}}.dump());
+
         if (sample.quality != 0) ++report.invalid;
         pending.push_back(std::move(sample));
         if (pending.size() == 256) flush();
     }
+
     flush();
     return report;
 }

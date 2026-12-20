@@ -5,10 +5,13 @@ import { errorMessage } from '@/api/http'
 export function useAsyncTask() {
   const busy = ref(false)
   const error = ref('')
+
   async function run<T>(operation: () => Promise<T>): Promise<T | undefined> {
     if (busy.value) return
+
     busy.value = true
     error.value = ''
+
     try {
       return await operation()
     } catch (cause) {
@@ -18,5 +21,6 @@ export function useAsyncTask() {
       busy.value = false
     }
   }
+
   return { busy, error, run }
 }

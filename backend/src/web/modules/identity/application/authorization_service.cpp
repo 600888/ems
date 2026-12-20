@@ -49,8 +49,10 @@ std::string identity_add(const std::string& time, int seconds) {
 
 Json identity_iso(const std::optional<std::string>& time) {
     if (!time) return nullptr;
+
     auto value = *time;
     if (value.size() < 19) throw ApiError(503, "CorruptData", "identity_unavailable");
+
     value[10] = 'T';
     return value + 'Z';
 }
@@ -69,6 +71,7 @@ void AuthorizationService::check_schema(const core::CallContext& ctx) {
     identity_value(db.users->sessions(*tx, "schema-check", false, ctx));
     identity_value(db.audit->list(*tx, 0, 1, ctx));
     if (!db.wiring) throw ApiError(503, "NotReady", "wiring_unavailable");
+
     identity_value(db.wiring->find(*tx, "", "", false, ctx));
     identity_value(tx->rollback(ctx));
 }
@@ -76,13 +79,16 @@ void AuthorizationService::check_schema(const core::CallContext& ctx) {
 std::set<std::string> AuthorizationService::permissions(const std::string& role) {
     if (role != "admin" && role != "operator" && role != "observer")
         throw ApiError(503, "CorruptData", "identity_unavailable");
+
     std::set<std::string> result{"monitor.read", "history.read", "alarm.read", "device.read"};
     if (role != "observer")
         result.insert({"alarm.ack", "command.yk", "command.yt", "channel.read"});
+
     if (role == "admin")
         result.insert({"device.write", "channel.write", "binding.write", "point.write",
                        "import.write", "user.read", "user.write", "user.grant", "user.security",
                        "session.manage", "audit.read", "system.read"});
+
     return result;
 }
 
@@ -94,9 +100,12 @@ Principal AuthorizationService::principal(const AuthState& state) {
     p.role_code = state.user.role_code;
     p.scope_mode = state.user.scope_mode;
     if (p.kind != "full") return p;
+
     p.permissions = permissions(p.role_code);
+
     if (p.scope_mode == "all") {
         if (p.role_code != "admin") throw ApiError(503, "CorruptData", "identity_unavailable");
+
         p.station_ids.insert("*");
         p.device_roots.insert("*");
     } else if (p.scope_mode == "selected") {
@@ -108,6 +117,7 @@ Principal AuthorizationService::principal(const AuthState& state) {
         }
     } else
         throw ApiError(503, "CorruptData", "identity_unavailable");
+
     return p;
 }
 
@@ -140,12 +150,15 @@ AuthState AuthorizationService::authenticate(ITransaction& tx, const std::string
                                              IdentityLock lock, const IdentityCall& call) {
     if (token.size() != 64 || token.find_first_not_of("0123456789abcdef") != std::string::npos)
         throw ApiError(401, "Unauthenticated", "unauthenticated");
+
     auto s = identity_value(db.users->session(tx, digest_bytes(sha256(token)), call.context));
     if (!s) throw ApiError(401, "Unauthenticated", "unauthenticated");
+
     AuthState state;
     state.policy = identity_value(db.users->policy(tx, false, call.context));
     auto u = identity_value(db.users->user(tx, s->user_id, false, lock, call.context));
     if (!u) throw ApiError(401, "Unauthenticated", "unauthenticated");
+
     state.user = *u;
     auto sessions = identity_value(
         db.users->sessions(tx, u->user_id, lock == IdentityLock::Update, call.context));
@@ -156,7 +169,9 @@ AuthState AuthorizationService::authenticate(ITransaction& tx, const std::string
             found = true;
             break;
         }
+
     if (!found) throw ApiError(401, "Unauthenticated", "unauthenticated");
+
     state.scopes = identity_value(db.users->scopes(tx, u->user_id, call.context));
     valid(state);
     state.principal = principal(state);
@@ -166,10 +181,12 @@ AuthState AuthorizationService::authenticate(ITransaction& tx, const std::string
 Principal AuthorizationService::recheck(MySqlDatabaseContext& db, ITransaction& tx,
                                         const Principal& actor, const core::CallContext& ctx) {
     if (actor.session_id.empty()) return actor;
+
     AuthState state;
     state.policy = identity_value(db.users->policy(tx, false, ctx));
     auto u = identity_value(db.users->user(tx, actor.subject_id, false, IdentityLock::Share, ctx));
     if (!u) throw ApiError(401, "Unauthenticated", "unauthenticated");
+
     state.user = *u;
     bool found = false;
     for (const auto& s : identity_value(db.users->sessions(tx, u->user_id, false, ctx)))
@@ -178,7 +195,9 @@ Principal AuthorizationService::recheck(MySqlDatabaseContext& db, ITransaction& 
             found = true;
             break;
         }
+
     if (!found) throw ApiError(401, "Unauthenticated", "unauthenticated");
+
     state.scopes = identity_value(db.users->scopes(tx, u->user_id, ctx));
     valid(state);
     full(state);
@@ -208,11 +227,13 @@ Json AuthorizationService::session_json(const AuthState& state) const {
                 {{"station_id", scope.station_id},
                  {"device_root_id",
                   scope.device_root_id.empty() ? Json(nullptr) : Json(scope.device_root_id)}});
+
         result["permissions"] = p.permissions;
         result["scopes"] = scopes;
         result["scope_mode"] = p.scope_mode;
         result["auth_time"] = identity_iso(state.session.auth_time);
     }
+
     return result;
 }
 

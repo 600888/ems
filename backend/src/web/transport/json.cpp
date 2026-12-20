@@ -19,6 +19,7 @@ void fields(const Json& j, std::initializer_list<const char*> allowed) {
         bool ok = false;
         for (auto name : allowed)
             if (it.key() == name) ok = true;
+
         if (!ok)
             throw ApiError(400, "InvalidArgument", "unknown_field", "NotApplied",
                            Json::array({{{"field", it.key()}}}));
@@ -29,9 +30,11 @@ std::string text(const Json& j, const char* key, std::size_t max) {
     if (!j.count(key) || !j.at(key).is_string())
         throw ApiError(400, "InvalidArgument", "string_required", "NotApplied",
                        Json::array({{{"field", key}}}));
+
     auto value = j.at(key).get<std::string>();
     if (value.empty() || value.size() > max || value.find('\0') != std::string::npos)
         throw ApiError(400, "InvalidArgument", "invalid_string");
+
     return value;
 }
 
@@ -65,6 +68,7 @@ void fail(const core::Error& e) {
         default:
             break;
     }
+
     throw ApiError(status, core::to_string(e.code), "database_operation_failed",
                    core::to_string(e.effect));
 }

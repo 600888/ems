@@ -273,7 +273,7 @@ python -m pre_commit install
 
 ### 手动格式化
 
-在仓库根目录运行 `python scripts/format.py`，即可就地格式化自有 C/C++、CMake、前端和 Python 文件，包括未暂存的改动。建议先用 `--check` 检查，或用 `--diff` 预览。Windows PowerShell、Linux 和 macOS 使用同一入口，需要 Python 3.9+ 和前端所需的 Node.js/npm。
+在仓库根目录运行 `python scripts/format.py`，即可就地格式化自有 C/C++、CMake、前端和 Python 文件，包括未暂存的改动。建议先用 `--check` 检查，或用 `--diff` 预览。Windows PowerShell、Linux 和 macOS 使用同一入口，需要 Python 3.10+ 和前端所需的 Node.js/npm。
 
 ```bash
 # 首次使用或更新工具时安装，已按上节安装可跳过
@@ -308,7 +308,7 @@ python scripts/format.py --check frontend/src
 
 工具会跳过第三方依赖、构建产物、`node_modules` 和缓存，即使显式指定这些目录也不会格式化其中的源码。SQL、业务 JSON、Markdown 文档及图片不在自动格式化范围内。格式化保留逻辑间的空行与中文注释，不替代关键逻辑注释和头文件 Doxygen 要求。
 
-仅处理前端也可以运行 `npm --prefix frontend run format` 或 `npm --prefix frontend run format:check`。
+手动脚本和提交门禁使用 Tree-sitter 识别 C/C++、JS/TS 和 Vue 脚本中的函数及逻辑块，自动补空行。已有开发环境更新时，请先重新运行上面的 pip 安装命令。仅处理前端并应用空行规则可运行 `python scripts/format.py --scope web`。前端的 npm 格式化命令只运行 Prettier。
 既有 `./scripts/format.sh` 与 CMake 的 `format` / `format-check` 目标仍仅处理 C/C++，需自行准备匹配版本的 clang-format；全项目格式化推荐使用上面的 Python 入口。详细规则见 [代码格式化规范](website/docs/reference/code-format.md)。
 
 ## 头文件目录

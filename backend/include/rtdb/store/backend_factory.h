@@ -43,14 +43,17 @@ class BackendFactory {
             return core::make_error(ErrorCode::Conflict, core::WriteEffect::NotApplied,
                                     "backend registry already frozen");
         }
+
         if (type.empty() || !creator) {
             return core::make_error(ErrorCode::InvalidArgument, core::WriteEffect::NotApplied,
                                     "backend type/creator is empty");
         }
+
         if (!creators_.emplace(std::move(type), std::move(creator)).second) {
             return core::make_error(ErrorCode::Conflict, core::WriteEffect::NotApplied,
                                     "backend already registered: " + type);
         }
+
         return true;
     }
 
@@ -76,6 +79,7 @@ class BackendFactory {
             return core::make_error(ErrorCode::Unsupported, core::WriteEffect::NotApplicable,
                                     "unknown realtime backend: " + spec.type);
         }
+
         return it->second(spec, ctx);
     }
 

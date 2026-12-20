@@ -39,6 +39,7 @@ Tables load_tables(const std::string& file, const char* digest) {
     const auto path = utf8_path(dataPath()) / "mysql" / file;
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("无法读取 data/mysql/" + file);
+
     const std::string sql(std::istreambuf_iterator<char>{input}, {});
     if (codec::sha256(sql) != digest)
         throw std::runtime_error("data/mysql/" + file + " 与守护进程构建时的 SQL 不一致");
@@ -53,11 +54,14 @@ Tables load_tables(const std::string& file, const char* digest) {
         if (!remaining.starts_with(prefix) || end == remaining.npos || name_end >= end ||
             name_end <= prefix.size())
             throw std::runtime_error("建表 SQL 格式错误: " + file);
+
         tables.push_back({std::string(remaining.substr(prefix.size(), name_end - prefix.size())),
                           std::string(remaining.substr(0, end))});
         remaining.remove_prefix(end + 2);
     }
+
     if (tables.empty()) throw std::runtime_error("建表 SQL 为空: " + file);
+
     return tables;
 }
 
@@ -79,27 +83,32 @@ Tables missing_tables(MYSQL* db, const std::string& schema, const Tables& expect
         existing.emplace(row[0]);
         if (std::string_view(row[1]) != "BASE TABLE") views.emplace(row[0]);
     }
+
     for (const auto& table : other) {
         if (existing.contains(table.name))
             throw std::runtime_error("工程库与 Web 库表混用: " + schema + "." + table.name);
     }
+
     Tables missing;
     for (const auto& table : expected) {
         if (views.contains(table.name))
             throw std::runtime_error("同名对象并非业务表: " + schema + "." + table.name);
         if (!existing.contains(table.name)) missing.push_back(table);
     }
+
     return missing;
 }
 
 void create_missing(MYSQL* db, const std::string& schema, const Tables& missing) {
     if (!missing.empty())
         check_mysql(db, mysql_select_db(db, schema.c_str()) == 0, "选择数据库 " + schema);
+
     for (const auto& table : missing) {
         check_mysql(db, mysql_query(db, table.ddl.c_str()) == 0,
                     "补建表 " + schema + "." + table.name);
         LOG_INFO("已补建表 {}.{}", schema, table.name);
     }
+
     LOG_INFO("数据库 {} 检查完成，补建 {} 张表", schema, missing.size());
 }
 
@@ -110,8 +119,10 @@ void prepare_schema(const database::MySqlConnectionOptions& options) {
     std::unique_ptr<MYSQL, decltype(&mysql_close)> handle(mysql_init(nullptr), mysql_close);
     MYSQL* db = handle.get();
     if (!db) throw std::runtime_error("初始化 MySQL 客户端失败");
+
     for (auto option : {MYSQL_OPT_CONNECT_TIMEOUT, MYSQL_OPT_READ_TIMEOUT, MYSQL_OPT_WRITE_TIMEOUT})
         check_mysql(db, mysql_options(db, option, &options.io_timeout_seconds) == 0, "设置超时");
+
     check_mysql(db,
                 mysql_real_connect(db, options.host.c_str(), options.user.c_str(),
                                    options.password.c_str(), nullptr, options.port, nullptr, 0),
@@ -138,6 +149,7 @@ bool ensure_startup_schema(const std::string& config_path, std::string& error) {
         const auto utf8 = path.u8string();
         auto options = database::load_mysql_options(std::string(utf8.begin(), utf8.end()));
         if (!core::is_ok(options)) throw std::runtime_error("无法加载数据库配置 " + config_path);
+
         const auto& config = core::value_of(options);
         auto name = config.database;
         std::transform(name.begin(), name.end(), name.begin(),
@@ -145,6 +157,7 @@ bool ensure_startup_schema(const std::string& config_path, std::string& error) {
         if (name == "ems_web" || name == "mysql" || name == "sys" || name == "information_schema" ||
             name == "performance_schema" || name.find('\0') != std::string::npos)
             throw std::runtime_error("工程库不能指向 Web 库或系统库");
+
         prepare_schema(config);
         return true;
     } catch (const std::exception& exception) {

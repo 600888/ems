@@ -25,6 +25,7 @@ class Task {
     /** @brief 停止任务并等待线程结束。 */
     virtual ~Task() {
         stop();
+
         // 等待线程结束，防止线程对象被销毁时线程仍在运行
         if (_thread.joinable()) {
             _thread.join();
@@ -43,6 +44,7 @@ class Task {
     virtual void stop() {
         if (_running) {
             _running = false;
+
             if (_thread.joinable()) {
                 _thread.join();
             }

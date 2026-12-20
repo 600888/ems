@@ -16,6 +16,7 @@ import StrategyField from './StrategyField.vue'
 import ModePicker from './ModePicker.vue'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
+
 const plan = defineModel<Schedule>({ required: true })
 const props = defineProps<{ editable: boolean; time: number; zone: string; active: boolean }>()
 const ess = computed(() => plan.value.target === 'ess')
@@ -24,15 +25,20 @@ const peak = computed(() =>
   Math.max(100, ...segments.value.map((s) => Math.ceil(Math.abs(s.power) / 100) * 100)),
 )
 const hours = computed(() => segments.value.reduce((n, s) => n + s.end - s.start, 0) / 60)
+
 const total = (key: 'positive' | 'negative') =>
   segments.value
     .reduce((n, s) => n + s[key], 0)
     .toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+
 const current = computed(() => minute(stationClock(props.time, props.zone).slice(0, 5)))
+
 const direction = (v: number) =>
   !v ? '待机' : v > 0 ? (ess.value ? '放电' : '购电') : ess.value ? '充电' : '上网'
+
 const tone = (v: number) =>
   v === 0 ? 'var(--c-muted)' : v > 0 ? 'var(--c-ok)' : 'var(--power-negative)'
+
 const editor = ref<{
   index: number
   start: string
@@ -40,6 +46,7 @@ const editor = ref<{
   direction: string
   power: number
 }>()
+
 const candidate = computed<Period>(() => {
   const e = editor.value!
   return {
@@ -48,12 +55,15 @@ const candidate = computed<Period>(() => {
     power: e.direction === '0' ? 0 : e.power * Number(e.direction),
   }
 })
+
 const other = computed(() => plan.value.periods.filter((_, i) => i !== editor.value?.index))
+
 const conflict = computed(
   () =>
     editor.value &&
     other.value.find((s) => s.start < candidate.value.end && s.end > candidate.value.start),
 )
+
 const issue = computed(() =>
   editor.value
     ? editor.value.direction !== '0' && !(editor.value.power > 0)
@@ -61,14 +71,18 @@ const issue = computed(() =>
       : periodError(candidate.value, other.value)
     : '',
 )
+
 function edit(index = -1) {
   const p = plan.value.periods[index]
   let start = 0
+
   for (const s of plan.value.periods) {
     if (s.start > start) break
     start = s.end
   }
+
   const end = plan.value.periods.find((s) => s.start > start)?.start ?? 1440
+
   editor.value = {
     index,
     start: clock(p?.start ?? (start === 1440 ? 0 : start)),
@@ -77,13 +91,17 @@ function edit(index = -1) {
     power: Math.abs(p?.power ?? 0),
   }
 }
+
 function confirm() {
   if (issue.value || !props.editable) return
+
   plan.value.periods = [...other.value, candidate.value].sort((a, b) => a.start - b.start)
   editor.value = undefined
 }
+
 async function remove(index: number) {
   const old = plan.value.periods
+
   try {
     await ElMessageBox.confirm('删除后该时段将按缺段规则处理。', '删除时段', {
       confirmButtonText: '删除',
@@ -92,17 +110,22 @@ async function remove(index: number) {
   } catch {
     return
   }
+
   if (plan.value.periods === old && props.editable) old.splice(index, 1)
 }
+
 const upload = ref<HTMLInputElement>()
+
 async function importFile() {
   const el = upload.value!,
     file = el.files?.[0],
     target = plan.value
   el.value = ''
   if (!file) return
+
   try {
     if (file.size > 256 * 1024) throw Error('文件不能超过 256 KB')
+
     const rows = parsePeriods(await file.text())
     if (
       !(await ElMessageBox.confirm(
@@ -124,9 +147,10 @@ async function importFile() {
 <template>
   <div class="flex min-w-0 flex-1 flex-col gap-3">
     <fieldset class="panel plan-fields" :disabled="!editable" :inert="!editable">
-      <label class="flex flex-col gap-2 text-muted text-small"
-        >策略启用<el-switch v-model="plan.enabled" aria-label="策略启用"
-      /></label>
+      <label class="flex flex-col gap-2 text-muted text-small">
+        策略启用
+        <el-switch v-model="plan.enabled" aria-label="策略启用" />
+      </label>
       <StrategyField label="计划名称" v-model="plan.name" />
       <StrategyField
         label="控制目标"
@@ -136,11 +160,8 @@ async function importFile() {
           { value: 'pcc', label: '并网点有功功率' },
         ]"
       />
-      <StrategyField label="生效日期" v-model="plan.from" type="date" /><StrategyField
-        label="结束日期"
-        v-model="plan.to"
-        type="date"
-      />
+      <StrategyField label="生效日期" v-model="plan.from" type="date" />
+      <StrategyField label="结束日期" v-model="plan.to" type="date" />
       <StrategyField
         label="重复周期"
         v-model="plan.repeat"
@@ -159,10 +180,10 @@ async function importFile() {
     <StrategyPanel title="全天功率曲线" icon="chart-no-axes-combined" flush>
       <template #actions>
         <span class="text-small text-muted">kW</span>
-        <span v-for="v in [-1, 1]" :key="v" :style="{ color: tone(v) }"
-          >{{ direction(v) }} ({{ v > 0 ? '+' : '−' }})
-          {{ total(v === 1 ? 'positive' : 'negative') }} kWh</span
-        >
+        <span v-for="v in [-1, 1]" :key="v" :style="{ color: tone(v) }">
+          {{ direction(v) }} ({{ v > 0 ? '+' : '−' }})
+          {{ total(v === 1 ? 'positive' : 'negative') }} kWh
+        </span>
         <span class="text-muted text-small">{{ zone }}</span>
       </template>
       <div class="overflow-x-auto">
@@ -178,9 +199,9 @@ async function importFile() {
             :class="v ? 'border-line' : 'border-subtle'"
             :style="{ top: (1 - v) * 50 + '%' }"
           >
-            <span class="absolute right-full mr-3 text-muted text-caption -translate-y-1/2">{{
-              signed(v * peak)
-            }}</span>
+            <span class="absolute right-full mr-3 text-muted text-caption -translate-y-1/2">
+              {{ signed(v * peak) }}
+            </span>
           </div>
           <div
             v-for="(_, i) in 13"
@@ -229,19 +250,20 @@ async function importFile() {
               v-if="s.end - s.start >= 100"
               class="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 text-small whitespace-nowrap"
               :style="{ top: (s.power ? 50 - (s.power / peak) * 25 : 40) + '%' }"
-              >{{ s.power ? signed(s.power) : '待机' }}</span
             >
+              {{ s.power ? signed(s.power) : '待机' }}
+            </span>
           </button>
         </div>
       </div>
     </StrategyPanel>
     <StrategyPanel title="时段设置" icon="list-ordered" flush class="flex-1">
       <template #actions>
-        <span :class="hours === 24 ? 'text-ok' : 'text-warn'" class="mr-auto text-small"
-          >{{ segments.length }} 段 · 已覆盖 {{ Number(hours.toFixed(2)) }} 小时{{
+        <span :class="hours === 24 ? 'text-ok' : 'text-warn'" class="mr-auto text-small">
+          {{ segments.length }} 段 · 已覆盖 {{ Number(hours.toFixed(2)) }} 小时{{
             hours === 24 ? '，无重叠' : '，空档按储能零功率处理'
-          }}</span
-        >
+          }}
+        </span>
         <input ref="upload" hidden type="file" accept=".csv,text/csv" @change="importFile" />
         <ActionBtn
           size="sm"
@@ -249,8 +271,9 @@ async function importFile() {
           :disabled="!editable"
           title="CSV 格式：开始时间,结束时间,功率(kW)"
           @click="upload?.click()"
-          >导入曲线</ActionBtn
         >
+          导入曲线
+        </ActionBtn>
         <ActionBtn size="sm" icon="plus" :disabled="!editable" @click="edit()">添加时段</ActionBtn>
       </template>
       <div class="overflow-x-auto">
@@ -286,22 +309,23 @@ async function importFile() {
                 <small
                   v-if="active && s.start <= current && current < s.end"
                   class="ml-1 text-accent"
-                  >当前时段</small
                 >
+                  当前时段
+                </small>
               </td>
               <td>{{ clock(s.end) }}</td>
               <td>{{ Number(((s.end - s.start) / 60).toFixed(2)) }} 小时</td>
               <td :style="{ color: tone(s.power) }">● {{ direction(s.power) }}</td>
               <td :style="{ color: tone(s.power) }">
-                {{ signed(s.power)
-                }}<template v-if="s.power !== s.endPower"> → {{ signed(s.endPower) }}</template>
+                {{ signed(s.power) }}
+                <template v-if="s.power !== s.endPower">→ {{ signed(s.endPower) }}</template>
               </td>
               <td>
                 {{ Math.abs(s.energy).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) }}
               </td>
               <td>
-                <button class="link-action" :disabled="!editable" @click="edit(i)">编辑</button
-                ><button
+                <button class="link-action" :disabled="!editable" @click="edit(i)">编辑</button>
+                <button
                   class="ml-4 text-muted hover:text-danger"
                   :disabled="!editable"
                   @click="remove(i)"
@@ -329,22 +353,19 @@ async function importFile() {
       <div class="grid gap-5">
         <p>{{ plan.name }} · {{ plan.repeat }} · {{ zone }}</p>
         <div class="field-pair">
-          <StrategyField
-            v-model="editor.start"
-            label="开始时间"
-            placeholder="00:00"
-          /><StrategyField v-model="editor.end" label="结束时间" placeholder="24:00" />
+          <StrategyField v-model="editor.start" label="开始时间" placeholder="00:00" />
+          <StrategyField v-model="editor.end" label="结束时间" placeholder="24:00" />
         </div>
-        <InfoBar v-if="issue" tone="danger" :text="issue"
-          >{{ issue }}
+        <InfoBar v-if="issue" tone="danger" :text="issue">
+          {{ issue }}
           <button
             v-if="conflict && conflict.start > candidate.start"
             class="link-action ml-3"
             @click="editor.end = clock(conflict.start)"
           >
             改为 {{ clock(conflict.start) }}
-          </button></InfoBar
-        >
+          </button>
+        </InfoBar>
         <ModePicker
           label="运行方式"
           v-model="editor.direction"
@@ -365,12 +386,12 @@ async function importFile() {
           "
         />
       </div>
-      <template #footer
-        ><div class="flex gap-3 justify-end">
-          <ActionBtn @click="editor = undefined">取消</ActionBtn
-          ><ActionBtn variant="primary" :disabled="!!issue" @click="confirm">确认修改</ActionBtn>
-        </div></template
-      >
+      <template #footer>
+        <div class="flex gap-3 justify-end">
+          <ActionBtn @click="editor = undefined">取消</ActionBtn>
+          <ActionBtn variant="primary" :disabled="!!issue" @click="confirm">确认修改</ActionBtn>
+        </div>
+      </template>
     </el-dialog>
   </div>
 </template>

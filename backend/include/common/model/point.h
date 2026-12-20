@@ -71,6 +71,7 @@ inline const char* to_string(PointType t) noexcept {
         case PointType::YT:
             return "YT";
     }
+
     return "Unknown";
 }
 
@@ -88,6 +89,7 @@ inline const char* to_string(WriteMode mode) noexcept {
         case WriteMode::Scaled:
             return "Scaled";
     }
+
     return "Unknown";
 }
 
@@ -106,6 +108,7 @@ constexpr PointKind to_point_kind(PointType t) noexcept {
         case PointType::YT:
             return PointKind::Command;
     }
+
     return PointKind::Telemetry;
 }
 
@@ -158,6 +161,7 @@ constexpr PointType derive_point_type(PointKind kind) noexcept {
         case PointKind::Command:
             return PointType::YK;
     }
+
     return PointType::YC;
 }
 
@@ -212,6 +216,7 @@ inline const char* to_string(Quality q) noexcept {
         case Quality::Disabled:
             return "Disabled";
     }
+
     return "Unknown";
 }
 
@@ -233,6 +238,7 @@ inline const char* to_string(ValueType t) noexcept {
         case ValueType::String:
             return "String";
     }
+
     return "Unknown";
 }
 
@@ -252,6 +258,7 @@ inline const char* to_string(PointKind k) noexcept {
         case PointKind::Command:
             return "Command";
     }
+
     return "Unknown";
 }
 
@@ -363,6 +370,7 @@ inline AnyPoint make_point(PointType type) {
         case PointType::YT:
             return YtPoint{};
     }
+
     return YcPoint{};
 }
 
@@ -378,6 +386,7 @@ inline AnyPoint make_standard_point(const StandardPointDefinition& definition,
                                     core::PointId point_id, core::DeviceId owner_device_id,
                                     std::string code) {
     AnyPoint point = make_point(definition.point_type);
+
     std::visit(
         [&](auto& p) {
             p.point_id = std::move(point_id);
@@ -389,6 +398,7 @@ inline AnyPoint make_standard_point(const StandardPointDefinition& definition,
             p.kind = to_point_kind(definition.point_type);
         },
         point);
+
     return point;
 }
 

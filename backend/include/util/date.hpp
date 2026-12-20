@@ -34,10 +34,12 @@ class Date {
         if (y < 1900 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) {
             throw std::runtime_error("Invalid date");
         }
+
         // 是否符合月份特性
         if ((m == 4 || m == 6 || m == 9 || m == 11) && d > 30) {
             throw std::runtime_error("Invalid date");
         }
+
         // 是否符合闰年特性
         if (m == 2) {
             bool isLeapYear = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
@@ -47,6 +49,7 @@ class Date {
                 throw std::runtime_error("Invalid date");
             }
         }
+
         _day = d;
         _month = m;
         _year = y;
@@ -250,6 +253,7 @@ class Date {
                 y += m / 12;
                 m %= 12;
             }
+
             if (m == 2) {
                 bool isLeapYear = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
                 d = (isLeapYear && d > 29) ? 29 : (d > 28 ? 28 : d);
@@ -262,6 +266,7 @@ class Date {
                 y += m / 12 - 1;
                 m = 12 + m % 12;
             }
+
             if (m == 2) {
                 bool isLeapYear = (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
                 d = (isLeapYear && d > 29) ? 29 : (d > 28 ? 28 : d);
@@ -316,19 +321,23 @@ class Date {
         std::regex pattern(R"(yyyy)");
         res = std::regex_replace(res, pattern, std::to_string(_year));
         pattern = R"(mm)";
+
         // 单位数月份前面补0
         if (_month < 10) {
             res = std::regex_replace(res, pattern, "0" + std::to_string(_month));
         } else {
             res = std::regex_replace(res, pattern, std::to_string(_month));
         }
+
         pattern = R"(dd)";
+
         // 单位数日期前面补0
         if (_day < 10) {
             res = std::regex_replace(res, pattern, "0" + std::to_string(_day));
         } else {
             res = std::regex_replace(res, pattern, std::to_string(_day));
         }
+
         return res;
     }
 
@@ -344,6 +353,7 @@ class Date {
         if (!isMatch) {
             return false;
         }
+
         return true;
     }
 

@@ -3,8 +3,10 @@ import { watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMonitorStore } from '@/stores/monitor'
 import ActionBtn from '@/components/common/ActionBtn.vue'
+
 const monitor = useMonitorStore(),
   router = useRouter()
+
 watch(
   () => monitor.pages.yc,
   () => {
@@ -15,12 +17,13 @@ watch(
 <template>
   <section class="panel flex min-h-0 flex-1 flex-col overflow-hidden">
     <div class="flex items-center justify-between p-4">
-      <span class="font-semibold">遥测 · {{ monitor.totals.yc }} 项</span
-      ><ActionBtn
+      <span class="font-semibold">遥测 · {{ monitor.totals.yc }} 项</span>
+      <ActionBtn
         :disabled="!monitor.selectedYcCodes.length"
         @click="router.push('/monitor/curves')"
-        >查看选中点历史曲线</ActionBtn
       >
+        查看选中点历史曲线
+      </ActionBtn>
     </div>
     <div class="min-h-0 flex-1 overflow-x-auto">
       <table class="identity-table identity-table-compact">

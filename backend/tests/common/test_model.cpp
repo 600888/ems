@@ -147,6 +147,7 @@ bool has_code(const ValidationReport& r, const char* code) {
     for (const auto& i : r.issues) {
         if (i.code == code) return true;
     }
+
     return false;
 }
 

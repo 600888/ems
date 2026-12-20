@@ -43,6 +43,7 @@ ChannelThread::ChannelThread(const ChannelConfig& channelConfig,
       dispatcher_(std::move(dispatcher)),
       handler_factory_(std::move(factory)) {
     logical_channels_ = channelConfig.logical_channel_ids;
+
     if (logical_channels_.empty() && !channelConfig.channel_id.empty())
         logical_channels_[channelConfig.id_] = channelConfig.channel_id;
 }
@@ -59,14 +60,17 @@ ChannelThread::~ChannelThread() {
 bool ChannelThread::start(PluginManager& plugin_manager) {
     if (state_.load() != ChannelState::Created && state_.load() != ChannelState::Stopped)
         return false;
+
     join();
     set_state(ChannelState::Starting);
+
     try {
         handler_ = handler_factory_
                        ? handler_factory_(plugin_manager)
                        : handler::create_handler(
                              plugin_manager, net::protocolTypeToString(channel_config_.protocol_));
         if (!handler_) throw std::runtime_error("Handler factory returned no instance");
+
         json config = {{"channel_id", channel_config_.id_},
                        {"name", channel_config_.name_},
                        {"protocol", net::protocolTypeToString(channel_config_.protocol_)},
@@ -77,8 +81,10 @@ bool ChannelThread::start(PluginManager& plugin_manager) {
                        {"stop_bits", channel_config_.stopBits_},
                        {"parity", channel_config_.parity_}};
         if (!handler_->initialize(config)) throw std::runtime_error(handler_->last_error());
+
         // 只有服务端角色可能收到上级控制；客户端不轮询，避免每周期无效调用。
         relay_peer_controls_ = false;
+
         try {
             const auto settings = channel_config_.settings_.empty()
                                       ? json::object()
@@ -89,7 +95,9 @@ bool ChannelThread::start(PluginManager& plugin_manager) {
         } catch (const std::exception&) {
             relay_peer_controls_ = false;
         }
+
         last_err_.clear();
+
         thread_ = std::make_shared<std::thread>([this]() {
             try {
                 run();
@@ -101,6 +109,7 @@ bool ChannelThread::start(PluginManager& plugin_manager) {
                 set_state(ChannelState::Error);
             }
         });
+
         return true;
     } catch (const std::exception& error) {
         last_err_ = error.what();
@@ -124,6 +133,7 @@ void ChannelThread::join() {
     if (thread_ && thread_->joinable()) {
         thread_->join();
     }
+
     if (state_.load() == ChannelState::Stopping) set_state(ChannelState::Stopped);
 }
 
@@ -163,6 +173,7 @@ void ChannelThread::remove_devices(int64_t channel_id) {
                 client->reportChannel(found->second, rtdb::ChannelRunState::Disconnected,
                                       "logical_channel_stopped",
                                       core::make_call_context(std::chrono::seconds(2)));
+
         logical_channels_.erase(found);
     }
 }
@@ -179,8 +190,10 @@ std::vector<DeviceContext> ChannelThread::devices() const {
 bool ChannelThread::enqueue_command(PointCommand command, BeforeCommand before_send,
                                     CommandCompletion completion) {
     if (!before_send || !completion) return false;
+
     const auto device_id = command_device(command.point_id);
     if (device_id.empty()) return false;
+
     const auto remaining =
         command.verify_only
             ? 5000
@@ -195,12 +208,14 @@ bool ChannelThread::enqueue_command(PointCommand command, BeforeCommand before_s
         if ((state != ChannelState::Starting && state != ChannelState::Running) ||
             queued_commands_ >= 4096)
             return false;
+
         auto& queue = device_commands_[device_id];
         if (queue.size() >= 128) return false;
         if (queue.empty()) ready_devices_.push_back(device_id);
         queue.push_back(std::move(task));
         ++queued_commands_;
     }
+
     cmd_cv_.notify_one();
     return true;
 }
@@ -212,6 +227,7 @@ std::string ChannelThread::command_device(const std::string& point_id) const {
                 if (route.point_id == point_id)
                     return route.control_device_id.empty() ? device.deviceKey_
                                                            : route.control_device_id;
+
     return {};
 }
 
@@ -220,6 +236,7 @@ std::optional<device::PointRoute> ChannelThread::command_route(const std::string
         for (const auto* routes : {&device.ykPoints_, &device.ytPoints_})
             for (const auto& route : *routes)
                 if (route.point_id == point_id) return route;
+
     return std::nullopt;
 }
 
@@ -234,21 +251,27 @@ void ChannelThread::set_peer_control_sink(PeerControlSink sink) {
 
 void ChannelThread::relay_peer_controls() {
     if (!relay_peer_controls_) return;
+
     PeerControlSink sink;
     {
         std::lock_guard lock(peer_sink_mutex_);
         sink = peer_sink_;
     }
+
     if (!sink || !handler_) return;
+
     std::string text;
     if (handler_->peer_controls(text) <= 0) return;
+
     json items;
     try {
         items = json::parse(text);
     } catch (...) {
         return;
     }
+
     if (!items.is_array()) return;
+
     auto state = peer_state_;
     for (const auto& item : items) {
         try {
@@ -259,8 +282,10 @@ void ChannelThread::relay_peer_controls() {
             control.value = item.at("value").get<double>();
             control.expires_at_ms = item.at("expires_at_ms").get<std::int64_t>();
             const auto id = control.control_id;
+
             sink(control, [state, id](bool accepted, const std::string& reason) {
                 if (!state || !state->alive.load()) return;
+
                 std::lock_guard lock(state->mutex);
                 state->outcomes.emplace_back(id, std::make_pair(accepted, reason));
             });
@@ -272,11 +297,13 @@ void ChannelThread::relay_peer_controls() {
 
 void ChannelThread::flush_peer_outcomes() {
     if (!handler_) return;
+
     std::deque<std::pair<std::int64_t, std::pair<bool, std::string>>> outcomes;
     {
         std::lock_guard lock(peer_state_->mutex);
         outcomes.swap(peer_state_->outcomes);
     }
+
     for (const auto& [id, result] : outcomes)
         handler_->resolve_peer_control(id, result.first, result.second);
 }
@@ -293,17 +320,20 @@ void ChannelThread::run() {
         cancel_commands();
         handler_.reset();
     };
+
     std::unique_ptr<void, decltype(release_handler)> lease(handler_.get(), release_handler);
     auto expected = ChannelState::Starting;
     if (!state_.compare_exchange_strong(expected, ChannelState::Running)) {
         set_state(ChannelState::Stopped);
         return;
     }
+
     CHANNEL_LOG_INFO(
         this, fmt::format("开始运行, 名称={}, 协议={}, 连接={}, 周期={}ms", channel_config_.name_,
                           ems::net::protocolTypeToString(channel_config_.protocol_),
                           channel_config_.connection_, poll_interval_ms_.load())
                   .c_str());
+
     // 2. 连接设备
     if (!check_connection()) {
         // 连接失败，进入重试
@@ -312,6 +342,7 @@ void ChannelThread::run() {
                 set_state(ChannelState::Stopped);
                 return;
             }
+
             last_err_ = "Failed to connect channel " + std::to_string(channel_config_.id_);
             CHANNEL_LOG_ERROR(this, fmt::format("连接最终失败: {}", last_err_).c_str());
             set_state(ChannelState::Error);
@@ -319,6 +350,7 @@ void ChannelThread::run() {
             return;
         }
     }
+
     CHANNEL_LOG_INFO(this, "连接成功, 采集线程开始工作");
 
     // 3. 主采集循环
@@ -354,12 +386,14 @@ void ChannelThread::run() {
         for (auto& device : currentDevices) {
             // 检查是否仍在运行（可能被外部停止）
             if (state_.load() != ChannelState::Running) break;
+
             const auto identity = device.deviceKey_.empty()
                                       ? std::to_string(&device - currentDevices.data())
                                       : device.deviceKey_;
             const auto key = std::make_pair(device.channelId_, identity);
             const auto now = Clock::now();
             if (next_poll[key] > now) continue;
+
             const int interval =
                 device.pollIntervalMs_ > 0 ? device.pollIntervalMs_ : poll_interval_ms_.load();
             next_poll[key] = now + std::chrono::milliseconds(interval);
@@ -406,6 +440,7 @@ bool ChannelThread::reconnect() {
         int delay = backoff_delay();
 
         CHANNEL_LOG_DEBUG(this, fmt::format("重连第{}次, 等待{}ms...", retries + 1, delay).c_str());
+
         {
             std::unique_lock<std::mutex> lock(cmd_mutex_);
             if (cmd_cv_.wait_for(lock, std::chrono::milliseconds(delay),
@@ -428,6 +463,7 @@ bool ChannelThread::reconnect() {
     }
 
     CHANNEL_LOG_ERROR(this, fmt::format("重连达到最大次数({}), 放弃重连", max_retries_).c_str());
+
     if (error_cb_) {
         error_cb_(channel_config_.id_, "Max retries (" + std::to_string(max_retries_) +
                                            ") exceeded for channel " +
@@ -446,17 +482,20 @@ void ChannelThread::process_command_queue() {
     {
         std::lock_guard lock(cmd_mutex_);
         if (ready_devices_.empty() || state_.load() != ChannelState::Running) return;
+
         auto device_id = std::move(ready_devices_.front());
         ready_devices_.pop_front();
         auto& queue = device_commands_.at(device_id);
         task = std::move(queue.front());
         queue.pop_front();
         --queued_commands_;
+
         if (queue.empty())
             device_commands_.erase(device_id);
         else
             ready_devices_.push_back(std::move(device_id));
     }
+
     PointCommandResult result;
     try {
         result = execute_command(task);
@@ -465,6 +504,7 @@ void ChannelThread::process_command_queue() {
     } catch (...) {
         result = {"Unknown", "unexpected command exception"};
     }
+
     try {
         task.completion(result);
     } catch (...) {
@@ -478,12 +518,15 @@ PointCommandResult ChannelThread::execute_command(const CommandTask& task) {
                                  static_cast<std::int64_t>(now_ms()) >= command.expires_at_ms))
         return {"Expired", "expired_before_send"};
     if (state_.load() != ChannelState::Running) return {"Rejected", "channel_stopping"};
+
     const auto route = command_route(command.point_id);
     if (!route) return {"Rejected", "control_point_not_found"};
+
     if (command.verify_only) {
         if (!task.before_send()) return {"Deferred", "verification_not_ready"};
         return verify_command(command, *route);
     }
+
     if (!std::isfinite(command.value)) return {"Rejected", "non_finite_value"};
     if (route->pulse_width_ms != 0) return {"Rejected", "pulse_control_not_supported"};
     if (route->write_mode != "fixed" && route->write_mode != "direct" &&
@@ -492,14 +535,18 @@ PointCommandResult ChannelThread::execute_command(const CommandTask& task) {
     if (route->write_mode == "scaled" &&
         (command.value < route->range_min || command.value > route->range_max))
         return {"Rejected", "engineering_value_out_of_range"};
+
     double raw = command.value;
     if (route->write_mode == "fixed") raw = route->fixed_raw_value;
+
     if (route->write_mode == "scaled") {
         if (!std::isfinite(route->scale_factor) || route->scale_factor == 0)
             return {"Rejected", "invalid_scale"};
         raw = (raw - route->offset_value) / route->scale_factor;
     }
+
     if (!std::isfinite(raw)) return {"Rejected", "non_finite_raw_value"};
+
     const auto& wire = route->wire_type;
     if ((wire == "bool" && raw != 0 && raw != 1) ||
         ((wire == "u16" || wire == "i16" || wire == "u32" || wire == "i32") &&
@@ -509,6 +556,7 @@ PointCommandResult ChannelThread::execute_command(const CommandTask& task) {
         (wire == "u32" && (raw < 0 || raw > 4294967295.0)) ||
         (wire == "i32" && (raw < -2147483648.0 || raw > 2147483647.0)))
         return {"Rejected", "raw_value_out_of_range"};
+
     const auto group = route->write_group_key.empty() ? route->point_id : route->write_group_key;
     const auto last = last_command_.find(group);
     if (last != last_command_.end() && std::chrono::steady_clock::now() - last->second <
@@ -521,6 +569,7 @@ PointCommandResult ChannelThread::execute_command(const CommandTask& task) {
     if (std::chrono::steady_clock::now() >= task.deadline ||
         static_cast<std::int64_t>(now_ms()) >= command.expires_at_ms)
         return {"Expired", "expired_before_send"};
+
     last_command_[group] = std::chrono::steady_clock::now();
     const auto sent_at = static_cast<std::int64_t>(now_ms());
     const auto remaining_ms =
@@ -534,9 +583,11 @@ PointCommandResult ChannelThread::execute_command(const CommandTask& task) {
             (reason.rfind("IEC61850 not_sent:", 0) == 0 ||
              reason.rfind("IEC61850 rejected:", 0) == 0))
             return {"Rejected", reason};
+
         // 其他插件尚未给出可证明的失败阶段，保守记为 Unknown。
         return {"Unknown", reason, sent_at};
     }
+
     return {"Acked", route->feedback_json.empty() ? "protocol_acknowledged" : "feedback_pending",
             sent_at};
 }
@@ -545,48 +596,59 @@ PointCommandResult ChannelThread::verify_command(const PointCommand& command,
                                                  const device::PointRoute& route) {
     if (command.sent_at_ms <= 0) return {"Unknown", "send_time_missing"};
     if (route.feedback_json.empty()) return {"Unknown", "feedback_not_configured"};
+
     const auto rules = json::parse(route.feedback_json);
     if (!rules.is_array() || rules.empty() || rules.size() > 32)
         return {"Unknown", "invalid_feedback_rules"};
+
     const auto current = devices();
     std::string owner;
     for (const auto& device : current)
         for (const auto* points : {&device.ykPoints_, &device.ytPoints_})
             for (const auto& point : *points)
                 if (point.point_id == command.point_id) owner = device.deviceKey_;
+
     bool required = false;
     for (const auto& rule : rules) {
         if (!rule.value("required", true)) continue;
+
         required = true;
         const auto code = rule.at("point_code").get<std::string>();
         const device::PointRoute* feedback = nullptr;
         bool discrete = false;
         for (const auto& device : current) {
             if (device.deviceKey_ != owner) continue;
+
             for (const auto& point : device.ycPoints_)
                 if (point.point_code == code) feedback = &point;
+
             for (const auto& point : device.yxPoints_)
                 if (point.point_code == code) {
                     feedback = &point;
                     discrete = true;
                 }
         }
+
         if (!feedback) return {"Unknown", "feedback_requires_same_connection"};
+
         std::vector<PointValue> values;
         if (!handler_ || handler_->read_batch({feedback->protocol_code}, values) != 1 ||
             values.size() != 1 || values[0].quality != enum_value(protocol::SampleQuality::Good))
             return {"Unknown", "feedback_unavailable"};
+
         const auto& sample = values[0];
         if (channel_config_.protocol_ == ems::model::ProtocolType::IEC104 &&
             (!sample.details.is_object() || !sample.details.contains("received_at_ms") ||
              !sample.details.at("received_at_ms").is_number_integer()))
             return {"Unknown", "feedback_receive_time_unavailable"};
+
         const auto received =
             sample.details.is_object()
                 ? sample.details.value("received_at_ms",
                                        static_cast<std::int64_t>(sample.timestamp))
                 : static_cast<std::int64_t>(sample.timestamp);
         if (received <= command.sent_at_ms) return {"Unknown", "feedback_not_newer_than_send"};
+
         const double observed =
             discrete ? static_cast<double>((sample.value != 0) != feedback->invert)
                      : sample.value * feedback->scale_factor + feedback->offset_value;
@@ -600,6 +662,7 @@ PointCommandResult ChannelThread::verify_command(const PointCommand& command,
         } else {
             return {"Unknown", "feedback_realtime_unavailable"};
         }
+
         const auto expected_value = rule.find("expected");
         const double expected = expected_value == rule.end() ? command.value
                                 : expected_value->is_boolean()
@@ -613,6 +676,7 @@ PointCommandResult ChannelThread::verify_command(const PointCommand& command,
         if (!std::isfinite(observed) || std::abs(observed - expected) > tolerance)
             return {"Unknown", "feedback_mismatch"};
     }
+
     return required ? PointCommandResult{"Succeeded", "fresh_feedback_verified"}
                     : PointCommandResult{"Unknown", "required_feedback_missing"};
 }
@@ -626,10 +690,12 @@ void ChannelThread::cancel_commands() {
                 pending.push_back(std::move(queue.front()));
                 queue.pop_front();
             }
+
         device_commands_.clear();
         ready_devices_.clear();
         queued_commands_ = 0;
     }
+
     for (auto& task : pending) {
         try {
             task.completion({"Rejected", "channel_stopped_before_send"});
@@ -651,6 +717,7 @@ void ChannelThread::collect_device(const DeviceContext& device) {
 void ChannelThread::collect_points(const std::vector<device::PointRoute>& routes,
                                    const char* point_type) {
     if (routes.empty() || !handler_) return;
+
     using Route = device::PointRoute;
     std::vector<std::vector<const Route*>> batches;
     const auto protocol = channel_config_.protocol_;
@@ -669,6 +736,7 @@ void ChannelThread::collect_points(const std::vector<device::PointRoute>& routes
                 std::vector<int> fields;
                 while (std::getline(parts, part, ':')) fields.push_back(std::stoi(part));
                 if (fields.size() < 3) throw std::invalid_argument("address");
+
                 const int decode = fields.size() > 3 ? fields[3] : 0;
                 const int width = decode == 5 ? 4 : (decode >= 2 && decode <= 4 ? 2 : 1);
                 reads.push_back({&route, fields[0], fields[1], fields[2], width});
@@ -676,10 +744,12 @@ void ChannelThread::collect_points(const std::vector<device::PointRoute>& routes
                 batches.push_back({&route});
             }
         }
+
         std::sort(reads.begin(), reads.end(), [](const auto& a, const auto& b) {
             return std::tie(a.slave, a.function, a.address) <
                    std::tie(b.slave, b.function, b.address);
         });
+
         for (std::size_t first = 0; first < reads.size();) {
             const auto& begin = reads[first];
             int end = begin.address + begin.width;
@@ -692,10 +762,12 @@ void ChannelThread::collect_points(const std::vector<device::PointRoute>& routes
                 if (read.slave != begin.slave || read.function != begin.function ||
                     read.address > end || extended - begin.address > maximum)
                     break;
+
                 batch.push_back(read.route);
                 end = extended;
                 ++next;
             }
+
             batches.push_back(std::move(batch));
             first = next;
         }
@@ -707,13 +779,17 @@ void ChannelThread::collect_points(const std::vector<device::PointRoute>& routes
             std::vector<const Route*> batch;
             for (std::size_t j = i; j < std::min(i + maximum, routes.size()); ++j)
                 batch.push_back(&routes[j]);
+
             batches.push_back(std::move(batch));
         }
     }
+
     for (const auto& batch : batches) {
         if (state_.load() != ChannelState::Running || !handler_) return;
+
         process_command_queue();
         if (state_.load() != ChannelState::Running || !handler_) return;
+
         std::vector<std::string> codes;
         for (const auto* route : batch) codes.push_back(route->protocol_code);
         std::vector<PointValue> values;
@@ -721,17 +797,21 @@ void ChannelThread::collect_points(const std::vector<device::PointRoute>& routes
             last_err_ = "read_batch failed: " + handler_->last_error();
             continue;
         }
+
         for (std::size_t i = 0; i < values.size(); ++i) {
             auto& value = values[i];
             const auto& route = *batch[i];
             value.code = route.point_id;
+
             if (std::string(point_type) == "yc")
                 value.value = value.value * route.scale_factor + route.offset_value;
             else
                 value.value = (value.value != 0) != route.invert ? 1.0 : 0.0;
+
             if (!value.details.is_object()) value.details = json::object();
             value.details["point_type"] = point_type;
         }
+
         if (dispatcher_) dispatcher_->batch_update(values);
     }
 }
@@ -747,8 +827,10 @@ void ChannelThread::set_state(ChannelState new_state) {
 
 void ChannelThread::publish_state() {
     if (!dispatcher_) return;
+
     auto client = dispatcher_->point_client();
     if (!client) return;
+
     const auto new_state = state_.load();
     const auto connected =
         new_state == ChannelState::Running && handler_ && handler_->is_connected();

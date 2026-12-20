@@ -80,6 +80,7 @@ struct Point {
 int integer(const std::string& text, int maximum) {
     if (text.empty() || text.front() == '-' || text.front() == '+')
         throw std::invalid_argument("Invalid unsigned point field");
+
     std::size_t used = 0;
     const auto value = std::stoul(text, &used,
                                   (text.rfind("0x", 0) == 0 || text.rfind("0X", 0) == 0)
@@ -87,6 +88,7 @@ int integer(const std::string& text, int maximum) {
                                       : enum_value(NumberBase::Decimal));
     if (used != text.size() || value > static_cast<unsigned long>(maximum))
         throw std::invalid_argument("Point field is out of range");
+
     return static_cast<int>(value);
 }
 
@@ -98,12 +100,15 @@ Point parse(const std::string& code, bool write) {
     if (fields.size() < enum_value(Limits::MinPointFields) ||
         fields.size() > enum_value(Limits::MaxPointFields) || code.back() == ':')
         throw std::invalid_argument("Expected slave:function:offset[:decode[:endian[:bit]]]");
+
     Point point;
     point.slave = integer(fields[enum_value(PointField::Slave)], enum_value(Limits::MaxSlaveId));
     if (!point.slave) throw std::invalid_argument("Broadcast point access is not supported");
+
     point.function =
         static_cast<FunctionCode>(integer(fields[enum_value(PointField::Function)],
                                           enum_value(FunctionCode::WriteMultipleRegisters)));
+
     if (write) {
         if (point.function != FunctionCode::ReadCoils &&
             point.function != FunctionCode::ReadDiscreteInputs &&
@@ -118,8 +123,10 @@ Point parse(const std::string& code, bool write) {
                point.function > FunctionCode::ReadInputRegisters) {
         throw std::invalid_argument("Read function must be 1, 2, 3 or 4");
     }
+
     point.address =
         integer(fields[enum_value(PointField::Address)], enum_value(Limits::MaxAddress));
+
     if (fields.size() > enum_value(PointField::Decode)) {
         static const std::map<std::string, std::pair<DecodeCode, EndianCode>> names = {
             {"UINT16", {DecodeCode::UINT16, EndianCode::BigEndian}},
@@ -143,19 +150,23 @@ Point parse(const std::string& code, bool write) {
                 integer(fields[enum_value(PointField::Decode)], enum_value(DecodeCode::BIT)));
         }
     }
+
     if (fields.size() > enum_value(PointField::Endian))
         point.endian = static_cast<EndianCode>(integer(
             fields[enum_value(PointField::Endian)], enum_value(EndianCode::LittleEndianByteSwap)));
+
     if (fields.size() == enum_value(Limits::MaxPointFields)) {
         if (point.decode != DecodeCode::BIT)
             throw std::invalid_argument("Bit offset requires BIT type");
         point.bit = integer(fields[enum_value(PointField::Bit)], enum_value(Limits::MaxBitOffset));
     }
+
     point.width = point.decode == DecodeCode::DOUBLE
                       ? enum_value(Layout::QuadRegisters)
                       : (point.decode >= DecodeCode::UINT32 && point.decode <= DecodeCode::FLOAT
                              ? enum_value(Layout::DoubleRegisters)
                              : enum_value(Layout::SingleRegisters));
+
     if ((point.function == FunctionCode::ReadCoils ||
          point.function == FunctionCode::ReadDiscreteInputs ||
          point.function == FunctionCode::WriteSingleCoil ||
@@ -164,6 +175,7 @@ Point parse(const std::string& code, bool write) {
         throw std::invalid_argument("Coil/discrete point must occupy one bit");
     if (point.address + point.width > enum_value(Limits::AddressCount))
         throw std::invalid_argument("Point crosses the Modbus address limit");
+
     return point;
 }
 
@@ -178,8 +190,10 @@ Json decode(const Point& point, const std::uint16_t* registers) {
         if (point.endian >= EndianCode::BigEndianByteSwap)
             word = static_cast<std::uint16_t>((word >> enum_value(Layout::BitsPerByte)) |
                                               (word << enum_value(Layout::BitsPerByte)));
+
         bits = (bits << enum_value(Layout::BitsPerRegister)) | word;
     }
+
     switch (point.decode) {
         case DecodeCode::INT16:
             return static_cast<std::int16_t>(bits);
@@ -192,12 +206,14 @@ Json decode(const Point& point, const std::uint16_t* registers) {
             float value;
             std::memcpy(&value, &raw, sizeof(value));
             if (!std::isfinite(value)) throw std::runtime_error("Non-finite FLOAT sample");
+
             return value;
         }
         case DecodeCode::DOUBLE: {
             double value;
             std::memcpy(&value, &bits, sizeof(value));
             if (!std::isfinite(value)) throw std::runtime_error("Non-finite DOUBLE sample");
+
             return value;
         }
         case DecodeCode::UINT8:
@@ -216,10 +232,12 @@ Json decode(const Point& point, const std::uint16_t* registers) {
 std::array<std::uint16_t, enum_value(Layout::QuadRegisters)> encode(const Point& point,
                                                                     double value) {
     if (!std::isfinite(value)) throw std::invalid_argument("Write value must be finite");
+
     std::uint64_t bits = 0;
     if (point.decode == DecodeCode::FLOAT) {
         const float real = static_cast<float>(value);
         if (!std::isfinite(real)) throw std::invalid_argument("FLOAT write value overflows");
+
         std::uint32_t raw;
         std::memcpy(&raw, &real, sizeof(raw));
         bits = raw;
@@ -244,8 +262,10 @@ std::array<std::uint16_t, enum_value(Layout::QuadRegisters)> encode(const Point&
         if (std::trunc(value) != value || value < minimum[enum_value(point.decode)] ||
             value > maximum[enum_value(point.decode)])
             throw std::invalid_argument("Integer write is out of range");
+
         bits = static_cast<std::uint64_t>(static_cast<std::int64_t>(value));
     }
+
     std::array<std::uint16_t, enum_value(Layout::QuadRegisters)> registers{};
     for (int i = 0; i < point.width; ++i) {
         auto word = static_cast<std::uint16_t>(
@@ -253,12 +273,14 @@ std::array<std::uint16_t, enum_value(Layout::QuadRegisters)> encode(const Point&
         if (point.endian >= EndianCode::BigEndianByteSwap)
             word = static_cast<std::uint16_t>((word >> enum_value(Layout::BitsPerByte)) |
                                               (word << enum_value(Layout::BitsPerByte)));
+
         const int index = (point.endian == EndianCode::LittleEndian ||
                            point.endian == EndianCode::LittleEndianByteSwap)
                               ? point.width - i - 1
                               : i;
         registers[index] = word;
     }
+
     return registers;
 }
 
@@ -318,12 +340,14 @@ class ModbusProtocol::Impl {
     void respond(modbus_t* peer, const std::uint8_t* request, int length) {
         const int header = modbus_get_header_length(peer);
         if (length <= header) return;
+
         const auto function = static_cast<FunctionCode>(request[header]);
         if (function < FunctionCode::ReadCoils || function > FunctionCode::ReadInputRegisters) {
             // 首期上送服务端只读，外部写不能绕过持久意图与策略仲裁。
             modbus_reply_exception(peer, request, MODBUS_EXCEPTION_ILLEGAL_FUNCTION);
             return;
         }
+
         const int unit = request[header - 1];
         std::lock_guard<std::mutex> lock(mutex);
         const auto mapping = mappings.find(unit);
@@ -331,6 +355,7 @@ class ModbusProtocol::Impl {
             modbus_reply_exception(peer, request, MODBUS_EXCEPTION_GATEWAY_TARGET);
             return;
         }
+
         modbus_reply(peer, request, length, mapping->second.get());
     }
 
@@ -344,6 +369,7 @@ class ModbusProtocol::Impl {
                     if (length > 0) respond(context.get(), request.data(), length);
                     continue;
                 }
+
                 fd_set readers;
                 FD_ZERO(&readers);
                 FD_SET(listener, &readers);
@@ -353,12 +379,15 @@ class ModbusProtocol::Impl {
                     FD_SET(socket, &readers);
                     highest = std::max(highest, socket);
                 }
+
                 timeval wait{0, enum_value(Defaults::IoWaitUs)};
                 if (select(highest + 1, &readers, nullptr, nullptr, &wait) <= 0) continue;
+
                 if (FD_ISSET(listener, &readers)) {
                     const int socket = modbus_tcp_accept(context.get(), &listener);
                     if (socket >= 0) {
                         modbus_set_socket(context.get(), -1);
+
                         if (peers.size() >= static_cast<std::size_t>(max_sessions)
 #ifndef _WIN32
                             || socket >= FD_SETSIZE
@@ -373,17 +402,20 @@ class ModbusProtocol::Impl {
                                 close_socket(socket);
                                 throw;
                             }
+
                             modbus_set_socket(peer.get(), socket);
                             peers.push_back(std::move(peer));
                         }
                     }
                 }
+
                 for (auto it = peers.begin(); it != peers.end();) {
                     const int socket = modbus_get_socket(it->get());
                     if (!FD_ISSET(socket, &readers)) {
                         ++it;
                         continue;
                     }
+
                     const int length = modbus_receive(it->get(), request.data());
                     if (length > 0) {
                         respond(it->get(), request.data(), length);
@@ -399,6 +431,7 @@ class ModbusProtocol::Impl {
             std::lock_guard<std::mutex> lock(mutex);
             error = "Unknown server worker error";
         }
+
         running.store(false);
     }
 
@@ -407,6 +440,7 @@ class ModbusProtocol::Impl {
             const auto it = mappings.find(point.slave);
             if (it == mappings.end() || point.address + count > image_size)
                 return enum_value(OperationResult::Failure);
+
             const auto* mapping = it->second.get();
             for (int i = 0; i < count; ++i) {
                 switch (point.function) {
@@ -424,9 +458,12 @@ class ModbusProtocol::Impl {
                         break;
                 }
             }
+
             return count;
         }
+
         modbus_set_slave(context.get(), point.slave);
+
         if (point.function <= FunctionCode::ReadDiscreteInputs) {
             std::array<std::uint8_t, enum_value(Limits::MaxReadCoils)> bits{};
             const int result =
@@ -435,8 +472,10 @@ class ModbusProtocol::Impl {
                     : modbus_read_input_bits(context.get(), point.address, count, bits.data());
             if (result == count)
                 for (int i = 0; i < count; ++i) registers[i] = bits[i];
+
             return result;
         }
+
         return point.function == FunctionCode::ReadHoldingRegisters
                    ? modbus_read_registers(context.get(), point.address, count, registers)
                    : modbus_read_input_registers(context.get(), point.address, count, registers);
@@ -457,7 +496,9 @@ int ModbusProtocol::initialize(const std::string& text) {
         impl_->error = "Disconnect before reconfiguring an instance";
         return enum_value(OperationResult::Failure);
     }
+
     impl_->initialized = false;
+
     try {
         auto config = Json::parse(text);
         if (config.contains("settings") && config["settings"].is_string() &&
@@ -465,34 +506,43 @@ int ModbusProtocol::initialize(const std::string& text) {
             const auto settings = Json::parse(config["settings"].get<std::string>());
             if (!settings.is_object())
                 throw std::invalid_argument("Settings must be a JSON object");
+
             for (auto it = settings.begin(); it != settings.end(); ++it)
                 if (!config.contains(it.key())) config[it.key()] = it.value();
         }
+
         if (!config.contains("slave_id") && config.contains("rtu_addr"))
             config["slave_id"] =
                 config["rtu_addr"].is_string()
                     ? integer(config["rtu_addr"].get<std::string>(), enum_value(Limits::MaxSlaveId))
                     : config["rtu_addr"].get<int>();
+
         if (!config.contains("timeout_ms") && config.contains("timeout")) {
             const auto seconds = config["timeout"].get<std::int64_t>();
             if (seconds < 1 || seconds > enum_value(Limits::MaxLegacyTimeoutSeconds))
                 throw std::invalid_argument("Legacy timeout seconds out of range");
+
             config["timeout_ms"] = seconds * enum_value(TimeUnits::MillisecondsPerSecond);
         }
+
         const auto role = config.value("local_role", std::string("client"));
         if (role != "client" && role != "server")
             throw std::invalid_argument("Unsupported Modbus role");
+
         impl_->server = role == "server";
         const auto transport =
             config.value("transport", config.value("protocol", std::string("tcp")));
         if (transport != "tcp" && transport != "rtu" && transport != "ModbusTCP" &&
             transport != "ModbusRTU")
             throw std::invalid_argument("Unsupported Modbus transport");
+
         impl_->rtu = transport == "rtu" || transport == "ModbusRTU";
         impl_->port = config.value("port", enum_value(Defaults::TcpPort));
         impl_->endpoint = config.value("host", config.value("ip", std::string("127.0.0.1")));
+
         if (config.contains("connection") && !config.contains("host") && !config.contains("ip")) {
             impl_->endpoint = config.at("connection").get<std::string>();
+
             if (!impl_->rtu) {
                 const auto colon = impl_->endpoint.rfind(':');
                 if (colon != std::string::npos) {
@@ -502,24 +552,30 @@ int ModbusProtocol::initialize(const std::string& text) {
                 }
             }
         }
+
         if (impl_->rtu) impl_->endpoint = config.value("serial_port", impl_->endpoint);
+
         impl_->baud =
             impl_->rtu
                 ? config.value("baudrate",
                                config.value("baud_rate", enum_value(SerialDefaults::BaudRate)))
                 : enum_value(SerialDefaults::BaudRate);
+
         impl_->data_bits = impl_->rtu
                                ? config.value("data_bits", enum_value(SerialDefaults::DataBits))
                                : enum_value(SerialDefaults::DataBits);
+
         impl_->stop_bits =
             impl_->rtu
                 ? config.value("stopbits",
                                config.value("stop_bits", enum_value(SerialDefaults::StopBits)))
                 : enum_value(SerialDefaults::StopBits);
+
         const auto parity =
             impl_->rtu ? config.value("parity", std::string("N")) : std::string("N");
         if (parity.size() != 1 || std::string("NEO").find(parity[0]) == std::string::npos)
             throw std::invalid_argument("Parity must be N, E or O");
+
         impl_->parity = parity[0];
         impl_->slave = config.value("slave_id", enum_value(Defaults::SlaveId));
         impl_->timeout = config.value("timeout_ms", enum_value(Defaults::ResponseTimeoutMs));
@@ -537,13 +593,16 @@ int ModbusProtocol::initialize(const std::string& text) {
             impl_->max_sessions > FD_SETSIZE - 1 || impl_->slaves.empty() ||
             impl_->slaves.size() > enum_value(Limits::MaxSlaveId))
             throw std::invalid_argument("Modbus configuration is out of range");
+
         for (int unit : impl_->slaves)
             if (unit < 1 || unit > enum_value(Limits::MaxSlaveId))
                 throw std::invalid_argument("Slave is out of range");
+
         if (impl_->rtu && impl_->server &&
             (impl_->slaves.size() != 1 || impl_->slaves[0] != impl_->slave))
             throw std::invalid_argument(
                 "RTU server supports one configured slave per serial resource");
+
         impl_->initialized = true;
         impl_->error.clear();
         return enum_value(OperationResult::Success);
@@ -556,22 +615,28 @@ int ModbusProtocol::initialize(const std::string& text) {
 int ModbusProtocol::connect() {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     if (impl_->running) return enum_value(OperationResult::Success);
+
     if (!impl_->initialized || impl_->worker.joinable()) {
         impl_->error = "Initialize (or disconnect stopped worker) before connecting";
         return enum_value(OperationResult::Failure);
     }
+
     try {
         impl_->context = impl_->make_context();
+
         if (impl_->server) {
             impl_->mappings.clear();
+
             for (int unit : impl_->slaves) {
                 Mapping mapping(modbus_mapping_new(impl_->image_size, impl_->image_size,
                                                    impl_->image_size, impl_->image_size),
                                 &modbus_mapping_free);
                 if (!mapping) throw std::bad_alloc();
+
                 impl_->mappings.emplace(unit, std::move(mapping));
             }
         }
+
         if (impl_->server && !impl_->rtu) {
             impl_->listener = modbus_tcp_listen(impl_->context.get(), impl_->max_sessions);
             if (impl_->listener < 0) throw std::runtime_error(modbus_strerror(errno));
@@ -582,6 +647,7 @@ int ModbusProtocol::connect() {
         } else if (modbus_connect(impl_->context.get()) < 0) {
             throw std::runtime_error(modbus_strerror(errno));
         }
+
         impl_->running.store(true);
         if (impl_->server) impl_->worker = std::thread([this] { impl_->serve(); });
         impl_->error.clear();
@@ -616,24 +682,28 @@ int ModbusProtocol::read_batch(const std::vector<std::string>& codes, std::strin
         if (!impl_->running) throw std::runtime_error("Modbus instance is disconnected");
         if (codes.size() > enum_value(PluginLimits::MaxBatchPoints))
             throw std::invalid_argument("Batch exceeds point budget");
+
         std::vector<Point> points;
         Json results = Json::array();
         for (std::size_t i = 0; i < codes.size(); ++i) {
             auto point = parse(codes[i], false);
             point.index = i;
             points.push_back(point);
+
             results.push_back({{"code", codes[i]},
                                {"value", nullptr},
                                {"raw_value", nullptr},
                                {"quality", enum_value(SampleQuality::Error)},
                                {"timestamp", 0}});
         }
+
         std::sort(points.begin(), points.end(), [](const Point& a, const Point& b) {
             return std::tie(a.slave, a.function, a.address) <
                    std::tie(b.slave, b.function, b.address);
         });
         int success = 0;
         impl_->error.clear();
+
         for (std::size_t first = 0; first < points.size();) {
             const auto& begin = points[first];
             const int limit = begin.function <= FunctionCode::ReadDiscreteInputs
@@ -647,9 +717,11 @@ int ModbusProtocol::read_batch(const std::vector<std::string>& codes, std::strin
                 if (point.slave != begin.slave || point.function != begin.function ||
                     point.address > end || extended - begin.address > limit)
                     break;
+
                 end = extended;
                 ++next;
             }
+
             std::array<std::uint16_t, enum_value(Limits::MaxReadCoils)> registers{};
             const int count = end - begin.address;
             const int received = (!impl_->server && !impl_->running)
@@ -661,12 +733,14 @@ int ModbusProtocol::read_batch(const std::vector<std::string>& codes, std::strin
             for (std::size_t i = first; i < next; ++i) {
                 const auto& point = points[i];
                 results[point.index]["timestamp"] = timestamp;
+
                 if (received != count) {
                     impl_->error =
                         impl_->server ? "Point outside server image" : modbus_strerror(errno);
                     if (!impl_->server && errno < MODBUS_ENOBASE) impl_->running = false;
                     continue;
                 }
+
                 try {
                     const auto* data = registers.data() + point.address - begin.address;
                     const Json value = point.function <= FunctionCode::ReadDiscreteInputs
@@ -680,8 +754,10 @@ int ModbusProtocol::read_batch(const std::vector<std::string>& codes, std::strin
                     impl_->error = error.what();
                 }
             }
+
             first = next;
         }
+
         output = results.dump();
         return success;
     } catch (const std::exception& error) {
@@ -695,12 +771,14 @@ int ModbusProtocol::write(const std::string& code, double value) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     try {
         if (!impl_->running) throw std::runtime_error("Modbus instance is disconnected");
+
         auto point = parse(code, true);
         if (!impl_->server && (point.function == FunctionCode::ReadDiscreteInputs ||
                                point.function == FunctionCode::ReadInputRegisters))
             throw std::invalid_argument("Cannot write a read-only client address space");
         if (point.decode == DecodeCode::BIT)
             throw std::invalid_argument("Register bit writes require a dedicated policy");
+
         const bool coil = point.function == FunctionCode::ReadCoils ||
                           point.function == FunctionCode::ReadDiscreteInputs ||
                           point.function == FunctionCode::WriteSingleCoil ||
@@ -710,11 +788,13 @@ int ModbusProtocol::write(const std::string& code, double value) {
         if (!impl_->server && point.function == FunctionCode::WriteSingleRegister &&
             point.width != 1)
             throw std::invalid_argument("Function 6 accepts one register");
+
         const auto data = encode(point, value);
         if (impl_->server) {
             const auto it = impl_->mappings.find(point.slave);
             if (it == impl_->mappings.end() || point.address + point.width > impl_->image_size)
                 throw std::invalid_argument("Point outside server image");
+
             auto* mapping = it->second.get();
             if (coil) {
                 auto* bits = point.function == FunctionCode::ReadDiscreteInputs
@@ -743,6 +823,7 @@ int ModbusProtocol::write(const std::string& code, double value) {
                 throw std::runtime_error(modbus_strerror(errno));
             }
         }
+
         impl_->error.clear();
         return enum_value(OperationResult::Success);
     } catch (const std::exception& error) {

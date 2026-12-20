@@ -62,6 +62,7 @@ inline const char* to_string(AlarmSeverity s) noexcept {
         case AlarmSeverity::Critical:
             return "Critical";
     }
+
     return "Unknown";
 }
 
@@ -79,6 +80,7 @@ inline const char* to_string(AlarmLifecycle l) noexcept {
         case AlarmLifecycle::Acknowledged:
             return "Acknowledged";
     }
+
     return "Unknown";
 }
 

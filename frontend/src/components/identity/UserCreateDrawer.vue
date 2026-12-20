@@ -15,12 +15,15 @@ import { passwordError, roles, scopeLabels } from '@/domain/identity'
 import type { CreateUser } from '@/types/identity'
 
 const props = defineProps<{ modelValue: boolean }>()
+
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   created: []
   resolve: [username: string]
 }>()
+
 const users = useUsersStore()
+
 const form = reactive<CreateUser>({
   username: '',
   display_name: '',
@@ -30,6 +33,7 @@ const form = reactive<CreateUser>({
   scopes: [],
   temporary_password: '',
 })
+
 const errors = reactive<Record<string, string>>({})
 const error = ref(''),
   busy = ref(false),
@@ -38,6 +42,7 @@ const error = ref(''),
 const security = useSecurityAction()
 const loading = computed(() => busy.value || security.state.busy)
 const minimum = computed(() => users.capabilities?.password_min_length ?? 12)
+
 watch(
   () => props.modelValue,
   async (open) => {
@@ -45,6 +50,7 @@ watch(
       form.temporary_password = ''
       return
     }
+
     Object.assign(form, {
       username: '',
       display_name: '',
@@ -54,6 +60,7 @@ watch(
       scopes: [],
       temporary_password: '',
     })
+
     for (const key of Object.keys(errors)) delete errors[key]
     error.value = ''
     unknown.value = false
@@ -61,6 +68,7 @@ watch(
     await users.loadCapabilities().catch(() => undefined)
   },
 )
+
 watch(
   () => form.role_code,
   (role) => {
@@ -70,16 +78,20 @@ watch(
     }
   },
 )
+
 function close() {
   if (!loading.value) emit('update:modelValue', false)
 }
+
 function resolveCreated() {
   emit('resolve', form.username.trim().toLowerCase())
   close()
 }
+
 async function create(payload: CreateUser) {
   busy.value = true
   error.value = ''
+
   try {
     await usersApi.create(payload)
     ElMessage.success('用户已创建，首次登录需修改临时密码')
@@ -95,8 +107,10 @@ async function create(payload: CreateUser) {
     form.temporary_password = ''
   }
 }
+
 async function submit() {
   if (loading.value || unknown.value || !users.capabilities) return
+
   const username = form.username.trim().toLowerCase()
   errors.username = /^[a-z][a-z0-9_.-]{3,63}$/.test(username)
     ? ''
@@ -107,12 +121,14 @@ async function submit() {
       : '姓名应为 1–64 个字符'
   errors.password = passwordError(form.temporary_password, username, minimum.value)
   if (Object.values(errors).some(Boolean)) return
+
   const payload: CreateUser = {
     ...form,
     username,
     display_name: form.display_name.trim(),
     scopes: form.scopes.map((s) => ({ ...s })),
   }
+
   if (payload.role_code === 'admin' || payload.status === 'enabled') {
     security.request(
       {
@@ -162,11 +178,13 @@ async function submit() {
           tone="danger"
           :text="users.capabilityError"
           size="md"
-        /><ActionBtn
+        />
+        <ActionBtn
           v-if="users.capabilityError"
           @click="users.loadCapabilities(true).catch(() => undefined)"
-          >重新读取权限选项</ActionBtn
         >
+          重新读取权限选项
+        </ActionBtn>
         <div class="grid gap-5 sm:grid-cols-2">
           <FormField
             label="用户名"
@@ -174,45 +192,52 @@ async function submit() {
             :error="errors.username"
             required
             v-slot="field"
-            ><el-input
+          >
+            <el-input
               :id="field.id"
               v-model="form.username"
               autocomplete="off"
               placeholder="例如：chenxiao"
-              :disabled="loading" /></FormField
-          ><FormField label="姓名" :error="errors.name" required v-slot="field"
-            ><el-input
+              :disabled="loading"
+            />
+          </FormField>
+          <FormField label="姓名" :error="errors.name" required v-slot="field">
+            <el-input
               :id="field.id"
               v-model="form.display_name"
               placeholder="输入姓名"
               :disabled="loading"
-          /></FormField>
+            />
+          </FormField>
         </div>
         <FormField
           label="用户角色"
           required
           :hint="roles.find((role) => role.code === form.role_code)?.description"
           v-slot="field"
-          ><el-select :id="field.id" v-model="form.role_code" :disabled="loading"
-            ><el-option
+        >
+          <el-select :id="field.id" v-model="form.role_code" :disabled="loading">
+            <el-option
               v-for="role in roles"
               :key="role.code"
               :label="role.label"
-              :value="role.code" /></el-select
-        ></FormField>
-        <router-link class="self-end text-body text-accent" :to="{ name: 'roles' }" @click="close"
-          >查看三类角色权限 ↗</router-link
-        >
+              :value="role.code"
+            />
+          </el-select>
+        </FormField>
+        <router-link class="self-end text-body text-accent" :to="{ name: 'roles' }" @click="close">
+          查看三类角色权限 ↗
+        </router-link>
         <div class="flex items-center justify-between gap-3 border-y border-line py-4">
           <div>
             <h3 class="text-body">账号状态</h3>
             <p class="mt-1 text-small text-muted">初始为停用，分配范围后可手动启用。</p>
           </div>
           <div class="flex items-center gap-3">
-            <span class="text-body text-muted">{{
-              form.status === 'enabled' ? '已启用' : '已停用'
-            }}</span
-            ><el-switch
+            <span class="text-body text-muted">
+              {{ form.status === 'enabled' ? '已启用' : '已停用' }}
+            </span>
+            <el-switch
               v-model="form.status"
               active-value="enabled"
               inactive-value="disabled"
@@ -267,7 +292,8 @@ async function submit() {
           :error="errors.password"
           required
           v-slot="field"
-          ><el-input
+        >
+          <el-input
             :id="field.id"
             v-model="form.temporary_password"
             type="password"
@@ -275,27 +301,26 @@ async function submit() {
             autocomplete="new-password"
             placeholder="设置临时密码"
             :disabled="loading || unknown"
-        /></FormField>
+          />
+        </FormField>
         <InfoBar
           title="首次登录必须修改密码"
           text="临时密码有效期 24 小时，请通过站内受控渠道告知用户。"
           size="md"
         />
-        <InfoBar v-if="error" :text="error" tone="danger" size="md" /><ActionBtn
-          v-if="unknown"
-          @click="resolveCreated"
-          >按用户名查询创建结果</ActionBtn
-        >
+        <InfoBar v-if="error" :text="error" tone="danger" size="md" />
+        <ActionBtn v-if="unknown" @click="resolveCreated">按用户名查询创建结果</ActionBtn>
       </div>
       <footer class="flex shrink-0 justify-end gap-3 border-t border-line px-8 py-5">
-        <ActionBtn :disabled="loading" @click="close">取消</ActionBtn
-        ><ActionBtn
+        <ActionBtn :disabled="loading" @click="close">取消</ActionBtn>
+        <ActionBtn
           type="submit"
           variant="primary"
           :loading="loading"
           :disabled="!users.capabilities || unknown"
-          >创建用户</ActionBtn
         >
+          创建用户
+        </ActionBtn>
       </footer>
     </form>
   </el-drawer>

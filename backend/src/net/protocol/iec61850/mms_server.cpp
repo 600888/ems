@@ -25,12 +25,14 @@ void check(bool condition, const std::string& error) {
 
 void fields(const Json& object, const std::set<std::string>& names) {
     check(object.is_object(), "server configuration must be an object");
+
     for (auto it = object.begin(); it != object.end(); ++it)
         check(names.count(it.key()) != 0, "unsupported server field: " + it.key());
 }
 
 int setting(const Json& object, const char* name, int fallback, int minimum, int maximum) {
     if (!object.contains(name)) return fallback;
+
     check(object.at(name).is_number_integer(), std::string(name) + " must be an integer");
     const auto value = object.at(name).get<std::int64_t>();
     check(value >= minimum && value <= maximum, std::string(name) + " out of range");
@@ -57,6 +59,7 @@ std::vector<std::string> parts(const std::string& text, char separator) {
         const auto end = text.find(separator, start);
         result.push_back(text.substr(start, end == std::string::npos ? end : end - start));
         if (end == std::string::npos) return result;
+
         start = end + 1;
     } while (true);
 }
@@ -116,12 +119,15 @@ double numeric(const Json& json) {
 void validate_value(const std::string& name, double value) {
     check(std::isfinite(value), "non_finite_value");
     if (name == "boolean") check(value == 0 || value == 1, "boolean requires 0 or 1");
+
     if (name == "integer")
         check(std::trunc(value) == value && value >= INT32_MIN && value <= INT32_MAX,
               "integer value out of range");
+
     if (name == "unsigned")
         check(std::trunc(value) == value && value >= 0 && value <= UINT32_MAX,
               "unsigned value out of range");
+
     if (name == "float32")
         check(std::abs(value) <= std::numeric_limits<float>::max(), "float32 value out of range");
 }
@@ -178,6 +184,7 @@ class MmsReadOnlyServer::Impl {
             IedServer_destroy(server);
             server = nullptr;
         }
+
         if (model) {
             IedModel_destroy(model);
             model = nullptr;
@@ -198,6 +205,7 @@ class MmsReadOnlyServer::Impl {
             check(created, "cannot create logical device");
             device = devices.emplace(ref.ld, created).first;
         }
+
         const auto key = ref.ld + "/" + ref.path[0];
         auto found = nodes.find(key);
         if (found == nodes.end()) {
@@ -206,6 +214,7 @@ class MmsReadOnlyServer::Impl {
             check(created, "cannot create logical node");
             found = nodes.emplace(key, created).first;
         }
+
         return found->second;
     }
 
@@ -220,6 +229,7 @@ class MmsReadOnlyServer::Impl {
             const bool leaf = i + 1 == parsed.path.size();
             if (!child) {
                 count(i + 2);
+
                 if (i == 1)
                     child = reinterpret_cast<ModelNode*>(
                         DataObject_create(parsed.path[i].c_str(), parent, 0));
@@ -229,8 +239,10 @@ class MmsReadOnlyServer::Impl {
                         constraint,
                         TRG_OPT_DATA_CHANGED | TRG_OPT_DATA_UPDATE | TRG_OPT_QUALITY_CHANGED, 0,
                         0));
+
                 check(child, "cannot create model node");
             }
+
             if (i == 1)
                 check(child->modelType == DataObjectModelType, "model path conflict");
             else {
@@ -239,8 +251,10 @@ class MmsReadOnlyServer::Impl {
                 check(attr->type == (leaf ? native : IEC61850_CONSTRUCTED),
                       "model attribute type conflict: " + text);
             }
+
             parent = child;
         }
+
         auto* result = reinterpret_cast<DataAttribute*>(parent);
         attributes[std::string(FunctionalConstraint_toString(constraint)) + ":" + text] = result;
         return result;
@@ -263,7 +277,9 @@ class MmsReadOnlyServer::Impl {
             check(data != nullptr, "cannot allocate double value");
             IedServer_updateAttributeValue(server, point.value, data.get());
         }
+
         if (point.quality) IedServer_updateQuality(server, point.quality, quality);
+
         if (point.timestamp)
             IedServer_updateUTCTimeAttributeValue(server, point.timestamp, timestamp);
     }
@@ -301,17 +317,22 @@ class MmsReadOnlyServer::Impl {
             point.value = attribute(point.ref, point.constraint, type(point.name).native);
             point.quality_ref = item.value("quality_ref", std::string());
             point.timestamp_ref = item.value("timestamp_ref", std::string());
+
             if (!point.quality_ref.empty())
                 point.quality = attribute(point.quality_ref, point.constraint, IEC61850_QUALITY);
+
             if (!point.timestamp_ref.empty())
                 point.timestamp =
                     attribute(point.timestamp_ref, point.constraint, IEC61850_TIMESTAMP);
+
             point.quality_code = item.value("quality_code", std::string());
+
             check(point.quality_code.empty() ||
                       (point.quality && point.quality_code.size() <= 256 &&
                        point.quality_code.find('\0') == std::string::npos &&
                        quality_codes.emplace(point.quality_code, point.code).second),
                   "invalid quality_code");
+
             check(item.contains("value") || point.quality,
                   "uninitialized server point requires quality_ref");
             if (item.contains("value")) point.initial = numeric(item.at("value"));
@@ -322,19 +343,23 @@ class MmsReadOnlyServer::Impl {
             check(item.contains("value") || (point.initial_quality & 0x1fff) != 0,
                   "uninitialized server point must have invalid quality");
             point.initial_time = now_ms();
+
             if (item.contains("timestamp")) {
                 const auto number = numeric(item.at("timestamp"));
                 check(number >= 0 && number <= 9007199254740991.0 && std::trunc(number) == number,
                       "invalid timestamp");
                 point.initial_time = static_cast<std::uint64_t>(number);
             }
+
             if (item.contains("invalid_values")) {
                 check(
                     item.at("invalid_values").is_array() && item.at("invalid_values").size() <= 256,
                     "invalid invalid_values");
+
                 for (const auto& invalid : item.at("invalid_values"))
                     point.invalid.insert(numeric(invalid));
             }
+
             const auto physical_key =
                 std::string(FunctionalConstraint_toString(point.constraint)) + ":" + point.ref;
             auto definition = item;
@@ -343,22 +368,28 @@ class MmsReadOnlyServer::Impl {
             const auto inserted = physical.emplace(physical_key, definition);
             check(inserted.second || inserted.first->second == definition,
                   "conflicting physical server point");
+
             for (const auto& metadata : {point.quality_ref, point.timestamp_ref}) {
                 if (metadata.empty()) continue;
+
                 const auto inserted = metadata_owners.emplace(
                     std::string(FunctionalConstraint_toString(point.constraint)) + ":" + metadata,
                     physical_key);
                 check(inserted.second || inserted.first->second == physical_key,
                       "metadata cannot be shared by distinct generated value points");
             }
+
             points.emplace(point.code, std::move(point));
         }
+
         for (const auto& [code, _] : quality_codes)
             check(!points.count(code), "quality_code conflicts with point code");
+
         std::set<std::string> datasets;
         const auto configured_sets = options.value("datasets", Json::array());
         check(configured_sets.is_array() && configured_sets.size() <= 4096,
               "invalid server datasets");
+
         for (const auto& dataset : configured_sets) {
             fields(dataset, {"dataset_ref", "members"});
             const auto text = ds_ref(dataset.at("dataset_ref").get<std::string>());
@@ -373,6 +404,7 @@ class MmsReadOnlyServer::Impl {
             check(members.is_array() && !members.empty() &&
                       members.size() <= static_cast<std::size_t>(max_points),
                   "invalid DataSet members");
+
             for (const auto& member : members) {
                 count(4);
                 fields(member, {"object_ref", "fc"});
@@ -381,6 +413,7 @@ class MmsReadOnlyServer::Impl {
                 const auto constraint = fc(member.at("fc").get<std::string>());
                 auto* node = IedModel_getModelNodeByObjectReference(model, text.c_str());
                 check(node, "DataSet member absent from fixed model: " + text);
+
                 if (node->modelType == DataAttributeModelType)
                     check(reinterpret_cast<DataAttribute*>(node)->fc == constraint,
                           "DataSet member FC mismatch");
@@ -392,14 +425,17 @@ class MmsReadOnlyServer::Impl {
                               found->first.compare(0, prefix.size(), prefix) == 0,
                           "DataSet FCD has no matching FC");
                 }
+
                 std::string variable = parsed_member.ld + "/" + parsed_member.path[0] + "$" +
                                        FunctionalConstraint_toString(constraint);
                 for (std::size_t i = 1; i < parsed_member.path.size(); ++i)
                     variable += "$" + parsed_member.path[i];
+
                 check(DataSetEntry_create(target, variable.c_str(), -1, nullptr),
                       "cannot create DataSet member");
             }
         }
+
         const auto reports = options.value("reports", Json::array());
         check(reports.is_array() && reports.size() <= 128, "invalid server reports");
         std::set<std::string> report_refs, report_ids;
@@ -433,11 +469,13 @@ class MmsReadOnlyServer::Impl {
                 check(found != trigger_bits.end(), "invalid trigger option");
                 triggers |= found->second;
             }
+
             const int optional =
                 RPT_OPT_SEQ_NUM | RPT_OPT_TIME_STAMP | RPT_OPT_REASON_FOR_INCLUSION |
                 RPT_OPT_DATA_SET | RPT_OPT_CONF_REV |
                 (parsed.path[1] == "BR" ? RPT_OPT_BUFFER_OVERFLOW | RPT_OPT_ENTRY_ID : 0);
             count(3);
+
             check(ReportControlBlock_create(
                       parsed.path[2].c_str(), ln(parsed), id.c_str(), parsed.path[1] == "BR",
                       dataset.substr(prefix.size()).c_str(),
@@ -446,6 +484,7 @@ class MmsReadOnlyServer::Impl {
                       setting(report, "integrity_period_ms", 10000, 1000, 86400000)),
                   "cannot create RCB");
         }
+
         std::unique_ptr<sIedServerConfig, decltype(&IedServerConfig_destroy)> config(
             IedServerConfig_create(), IedServerConfig_destroy);
         check(config != nullptr, "cannot allocate server config");
@@ -467,16 +506,19 @@ class MmsReadOnlyServer::Impl {
         server = IedServer_createWithConfig(model, nullptr, config.get());
         check(server, "cannot allocate MMS server");
         IedServer_setLocalIpAddress(server, host.c_str());
+
         for (const auto constraint :
              {IEC61850_FC_ST, IEC61850_FC_MX, IEC61850_FC_SP, IEC61850_FC_SV, IEC61850_FC_CF,
               IEC61850_FC_DC, IEC61850_FC_SG, IEC61850_FC_SE, IEC61850_FC_CO})
             IedServer_setWriteAccessPolicy(server, constraint, ACCESS_POLICY_DENY);
+
         IedServer_handleWriteAccessGlobally(
             server,
             [](DataAttribute*, MmsValue*, ClientConnection, void*) -> MmsDataAccessError {
                 return DATA_ACCESS_ERROR_OBJECT_ACCESS_DENIED;
             },
             nullptr);
+
         Lock lock(server);
         for (const auto& [_, point] : points)
             update(point, point.initial,
@@ -496,6 +538,7 @@ MmsReadOnlyServer::~MmsReadOnlyServer() = default;
 
 int MmsReadOnlyServer::connect() {
     if (is_connected()) return 0;
+
     if (impl_->observer)
         ems_mms_set_traffic(
             IedServer_getMmsServer(impl_->server),
@@ -504,12 +547,15 @@ int MmsReadOnlyServer::connect() {
                                                           bytes, size, connection);
             },
             impl_->observer.get());
+
     IedServer_start(impl_->server, impl_->port);
+
     if (!MmsServer_isRunning(IedServer_getMmsServer(impl_->server))) {
         IedServer_stop(impl_->server);
         impl_->error = "MMS server listen failed";
         return -1;
     }
+
     impl_->error.clear();
     return 0;
 }
@@ -536,6 +582,7 @@ int MmsReadOnlyServer::write(const std::string& code, double value) {
             const auto& point = impl_->points.at(quality->second);
             Lock lock(impl_->server);
             IedServer_updateQuality(impl_->server, point.quality, static_cast<Quality>(value));
+
             if (point.timestamp)
                 IedServer_updateUTCTimeAttributeValue(impl_->server, point.timestamp, now_ms());
         } else {
@@ -549,6 +596,7 @@ int MmsReadOnlyServer::write(const std::string& code, double value) {
                 point.invalid.count(value) ? QUALITY_VALIDITY_INVALID : QUALITY_VALIDITY_GOOD,
                 now_ms());
         }
+
         impl_->error.clear();
         return 0;
     } catch (const std::exception& error) {
@@ -594,6 +642,7 @@ int MmsReadOnlyServer::update_image(const std::string& samples_json) {
                     raw.is_boolean() ? (raw.get<bool>() ? 1.0 : 0.0) : raw.get<double>();
                 validate_value(point.name, value);
                 if (point.invalid.count(value)) update.quality |= QUALITY_VALIDITY_INVALID;
+
                 if (point.name == "boolean")
                     update.value.reset(MmsValue_newBoolean(value != 0));
                 else if (point.name == "integer")
@@ -606,22 +655,27 @@ int MmsReadOnlyServer::update_image(const std::string& samples_json) {
                     update.value.reset(MmsValue_newFloat(static_cast<float>(value)));
                 else
                     update.value.reset(MmsValue_newDouble(value));
+
                 check(update.value != nullptr, "cannot allocate image value");
             } else {
                 check((quality & 3) != QUALITY_VALIDITY_GOOD,
                       "missing value cannot have good quality");
             }
+
             updates.push_back(std::move(update));
         }
+
         Lock lock(impl_->server);
         for (const auto& update : updates) {
             if (update.value)
                 IedServer_updateAttributeValue(impl_->server, update.point->value,
                                                update.value.get());
+
             IedServer_updateQuality(impl_->server, update.point->quality, update.quality);
             IedServer_updateUTCTimeAttributeValue(impl_->server, update.point->timestamp,
                                                   update.timestamp);
         }
+
         impl_->error.clear();
         return 0;
     } catch (const std::exception& error) {
@@ -665,12 +719,15 @@ int MmsReadOnlyServer::read_batch(const std::vector<std::string>& codes, std::st
                     value = MmsValue_toUint32(raw);
                 else
                     value = MmsValue_toDouble(raw);
+
                 item["object_ref"] = read_quality ? point.quality_ref : point.ref;
                 item["fc"] = FunctionalConstraint_toString(point.constraint);
                 item["mms_type"] = read_quality ? "quality" : point.name;
+
                 if (point.timestamp)
                     item["timestamp"] = MmsValue_getUtcTimeInMs(
                         IedServer_getAttributeValue(impl_->server, point.timestamp));
+
                 const auto quality =
                     point.quality ? MmsValue_getBitStringAsInteger(
                                         IedServer_getAttributeValue(impl_->server, point.quality))
@@ -685,11 +742,13 @@ int MmsReadOnlyServer::read_batch(const std::vector<std::string>& codes, std::st
             } catch (const std::exception& error) {
                 item["error"] = error.what();
             }
+
             bytes += item.dump().size() + 1;
             check(bytes <= static_cast<std::size_t>(enum_value(PluginLimits::MaxResultBytes)),
                   "result size exceeds 8 MiB");
             result.push_back(std::move(item));
         }
+
         output = result.dump();
         impl_->error.clear();
         return valid;

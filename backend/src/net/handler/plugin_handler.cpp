@@ -25,30 +25,39 @@ std::uint64_t now_ms() {
 
 json normalized_config(json config, const std::string& protocol) {
     if (!config.is_object()) throw std::invalid_argument("Config must be a JSON object");
+
     if (config.contains("settings")) {
         auto settings = config.at("settings");
         if (settings.is_string())
             settings = settings.get<std::string>().empty()
                            ? json::object()
                            : json::parse(settings.get<std::string>());
+
         if (!settings.is_object()) throw std::invalid_argument("settings must be a JSON object");
+
         for (auto it = settings.begin(); it != settings.end(); ++it)
             if (!config.contains(it.key())) config[it.key()] = it.value();
     }
+
     if (config.contains("protocol") && config.at("protocol") != protocol)
         throw std::invalid_argument("Config protocol does not match handler");
+
     config["protocol"] = protocol;
     const auto role = config.value("local_role", config.value("role", std::string("client")));
     if (role != "client" && role != "server" && role != "server_readonly")
         throw std::invalid_argument("Invalid handler role");
+
     config["local_role"] = role == "client" ? "client" : "server";
     config["role"] = role == "client" ? "client" : "server_readonly";
+
     if (protocol == "ModbusTCP" || protocol == "ModbusRTU") {
         const std::string transport = protocol == "ModbusTCP" ? "tcp" : "rtu";
         if (config.contains("transport") && config.at("transport") != transport)
             throw std::invalid_argument("Modbus transport does not match handler");
+
         config["transport"] = transport;
     }
+
     return config;
 }
 }  // namespace
@@ -73,6 +82,7 @@ class PluginHandler::Impl {
         if (instance) {
             if (functions.set_traffic_handler_fn)
                 functions.set_traffic_handler_fn(instance, nullptr, nullptr);
+
             manager.release(instance);
         }
     }
@@ -94,40 +104,50 @@ bool PluginHandler::initialize(const json& config) {
         if (impl_->instance && impl_->functions.is_connected_fn(impl_->instance) ==
                                    enum_value(ConnectionState::Connected))
             throw std::invalid_argument("Disconnect before reconfiguring handler");
+
         const auto text = normalized_config(config, impl_->protocol).dump();
         auto channel = config.value("name", std::string{});
         if (channel.empty()) channel = config.value("channel_id", json(0)).dump();
         auto traffic = std::make_unique<ChannelTrafficLog>(channel, impl_->protocol);
+
         // 新配置使用临时实例验证；失败不破坏之前已校验的配置。
         auto release = [&](void* instance) {
             const auto functions = impl_->manager.get_instance_functions(instance);
             if (functions.set_traffic_handler_fn)
                 functions.set_traffic_handler_fn(instance, nullptr, nullptr);
+
             impl_->manager.release(instance);
         };
+
         std::unique_ptr<void, decltype(release)> candidate(impl_->manager.load(impl_->protocol),
                                                            release);
         if (!candidate) throw std::runtime_error(impl_->manager.last_error());
+
         const auto functions = impl_->manager.get_instance_functions(candidate.get());
         if (functions.init_fn(candidate.get(), text.c_str()) !=
             enum_value(OperationResult::Success)) {
             const char* error = functions.last_error_fn(candidate.get());
             throw std::runtime_error(error ? error : "Plugin initialization failed");
         }
+
         if (functions.set_traffic_handler_fn &&
             functions.set_traffic_handler_fn(candidate.get(), ChannelTrafficLog::callback,
                                              traffic.get()) != 0)
             throw std::runtime_error("Cannot attach channel traffic observer");
+
         if (impl_->instance) {
             if (impl_->functions.set_traffic_handler_fn)
                 impl_->functions.set_traffic_handler_fn(impl_->instance, nullptr, nullptr);
+
             if (!impl_->manager.release(impl_->instance)) {
                 if (impl_->functions.set_traffic_handler_fn && impl_->traffic_context)
                     impl_->functions.set_traffic_handler_fn(
                         impl_->instance, ChannelTrafficLog::callback, impl_->traffic_context.get());
+
                 throw std::runtime_error(impl_->manager.last_error());
             }
         }
+
         impl_->instance = candidate.release();
         impl_->functions = functions;
         impl_->traffic_context = std::move(traffic);
@@ -145,10 +165,12 @@ bool PluginHandler::connect() {
         impl_->error = "Initialize handler before connecting";
         return false;
     }
+
     if (impl_->functions.connect_fn(impl_->instance) != enum_value(OperationResult::Success)) {
         impl_->plugin_error();
         return false;
     }
+
     impl_->error.clear();
     return true;
 }
@@ -160,6 +182,7 @@ bool PluginHandler::disconnect() {
         impl_->plugin_error();
         return false;
     }
+
     impl_->error.clear();
     return true;
 }
@@ -174,10 +197,12 @@ int PluginHandler::read_batch(const std::vector<std::string>& codes,
                               std::vector<PointValue>& results) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     results.clear();
+
     try {
         if (!impl_->instance) throw std::runtime_error("Handler has not been initialized");
         if (codes.size() > enum_value(PluginLimits::MaxBatchPoints))
             throw std::invalid_argument("Batch too large");
+
         std::vector<const char*> pointers;
         pointers.reserve(codes.size());
         for (const auto& code : codes) pointers.push_back(code.c_str());
@@ -190,26 +215,33 @@ int PluginHandler::read_batch(const std::vector<std::string>& codes,
                                                    static_cast<int>(output.size()));
             if (count != enum_value(OperationResult::BufferTooSmall) || output.size() == max_bytes)
                 break;
+
             output.resize(
                 std::min(output.size() * enum_value(PluginLimits::BufferGrowthFactor), max_bytes));
         } while (true);
+
         if (count < 0) {
             impl_->plugin_error();
             return enum_value(OperationResult::Failure);
         }
+
         const auto terminator = std::find(output.begin(), output.end(), '\0');
         if (terminator == output.end())
             throw std::runtime_error("Plugin result is not NUL terminated");
+
         const auto samples = json::parse(output.begin(), terminator);
         if (!samples.is_array() || samples.size() != codes.size())
             throw std::runtime_error("Plugin result size does not match batch");
+
         int valid = 0;
         std::vector<PointValue> parsed;
         parsed.reserve(codes.size());
+
         for (std::size_t i = 0; i < samples.size(); ++i) {
             const auto& item = samples[i];
             if (!item.is_object() || item.value("code", std::string()) != codes[i])
                 throw std::runtime_error("Plugin result order does not match batch");
+
             PointValue point;
             point.code = codes[i];
             point.quality = item.value("quality", enum_value(SampleQuality::Invalid));
@@ -220,10 +252,12 @@ int PluginHandler::read_batch(const std::vector<std::string>& codes,
                 point.value = value->get<bool>() ? 1 : 0;
             else if (point.quality == enum_value(SampleQuality::Good))
                 point.quality = enum_value(SampleQuality::Error);
+
             if (!std::isfinite(point.value)) {
                 point.value = 0;
                 point.quality = enum_value(SampleQuality::Error);
             }
+
             if (point.quality < 0) point.quality = enum_value(SampleQuality::Invalid);
             point.timestamp = item.value("timestamp", now_ms());
             point.rawValue = item.value("rawValue", std::int64_t{0});
@@ -231,7 +265,9 @@ int PluginHandler::read_batch(const std::vector<std::string>& codes,
             if (point.quality == enum_value(SampleQuality::Good)) ++valid;
             parsed.push_back(std::move(point));
         }
+
         if (valid != count) throw std::runtime_error("Plugin result count does not match quality");
+
         results = std::move(parsed);
         impl_->error.clear();
         return valid;
@@ -252,6 +288,7 @@ bool PluginHandler::write_value_until(const std::string& code, double value,
         impl_->error = "Handler has not been initialized";
         return false;
     }
+
     const int result =
         impl_->functions.write_until_fn
             ? impl_->functions.write_until_fn(impl_->instance, code.c_str(), value, expires_at_ms)
@@ -260,6 +297,7 @@ bool PluginHandler::write_value_until(const std::string& code, double value,
         impl_->plugin_error();
         return false;
     }
+
     impl_->error.clear();
     return true;
 }
@@ -268,6 +306,7 @@ int PluginHandler::peer_controls(std::string& result_json) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     result_json.clear();
     if (!impl_->instance || !impl_->functions.take_controls_fn) return -1;
+
     std::vector<char> output(enum_value(PluginLimits::InitialResultBytes));
     constexpr std::size_t max_bytes = 1024 * 1024;  // 一条控制请求约 200 字节，1 MiB 足够
     int count;
@@ -276,13 +315,16 @@ int PluginHandler::peer_controls(std::string& result_json) {
                                                   static_cast<int>(output.size()));
         if (count != enum_value(OperationResult::BufferTooSmall) || output.size() >= max_bytes)
             break;
+
         output.resize(
             std::min(output.size() * enum_value(PluginLimits::BufferGrowthFactor), max_bytes));
     } while (true);
+
     if (count < 0) {
         impl_->plugin_error();
         return enum_value(OperationResult::Failure);
     }
+
     const auto terminator = std::find(output.begin(), output.end(), '\0');
     result_json.assign(output.begin(), terminator);
     impl_->error.clear();
@@ -296,12 +338,14 @@ bool PluginHandler::resolve_peer_control(std::int64_t control_id, bool accepted,
         impl_->error = "Plugin does not support northbound control results";
         return false;
     }
+
     if (impl_->functions.resolve_control_fn(impl_->instance, control_id, accepted ? 1 : 0,
                                             reason.c_str()) !=
         enum_value(OperationResult::Success)) {
         impl_->plugin_error();
         return false;
     }
+
     impl_->error.clear();
     return true;
 }

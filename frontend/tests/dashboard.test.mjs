@@ -4,11 +4,13 @@ import { createServer } from 'vite'
 import { createPinia } from 'pinia'
 
 let server, dashboard, preview
+
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' })
   dashboard = await server.ssrLoadModule('/src/domain/dashboard.ts')
   ;({ preview } = await server.ssrLoadModule('/src/mocks/dashboard.ts'))
 })
+
 after(async () => server?.close())
 
 test('整站权限进入概览，设备子树用户进入设备监视，无资源用户进入个人资料', async () => {
@@ -17,11 +19,13 @@ test('整站权限进入概览，设备子树用户进入设备监视，无资�
   const base = { kind: 'full', permissions: ['monitor.read'], scope_mode: 'selected' }
   auth.apply({ ...base, scope_mode: 'all' })
   assert.equal(auth.landing, '/monitor/dashboard')
+
   for (const root of [null, 'station', 'device']) {
     auth.apply({ ...base, scopes: [{ station_id: 'station', device_root_id: root }] })
     assert.equal(auth.canDashboard, root !== 'device')
     assert.equal(auth.landing, root === 'device' ? '/monitor/overview' : '/monitor/dashboard')
   }
+
   auth.apply({ ...base, scopes: [] })
   assert.equal(auth.landing, '/profile')
   auth.apply({ ...base, scope_mode: 'all', permissions: [] })
@@ -42,6 +46,7 @@ test('正负功率决定相对交流母线的流向，功率越大箭头移动�
     assert.equal(a.direction, key === 'load' ? 'out' : 'in')
     assert.notEqual(a.direction, b.direction)
     assert.ok(a.duration > b.duration && b.duration > 0)
+
     for (const invalid of [undefined, NaN, Infinity, 0, -0]) {
       const idle = dashboard.flowState(key, invalid)
       assert.equal(idle.direction, 'idle')
@@ -75,6 +80,7 @@ test('首页只接受当前站点返回的有效工程值，零功率保留，�
       soc: { quality: 'invalid', unit: '%', value: 101 },
     },
   }
+
   const { readings, powers, status } = dashboard.resolveReadings('station', data)
   assert.deepEqual(readings, { pv: 8.6, grid: -1.6, storage: 0, charge: 16 })
   assert.equal(status, '部分功率无数据')
@@ -92,6 +98,7 @@ test('多个候选、失效绑定与错误单位不能生成箭头，首页提�
       queried_at_ms: 123,
       metrics: { grid: { unit: 'MW', value: null, quality } },
     }
+
     const result = dashboard.resolveReadings('station', data)
     assert.deepEqual(result.readings, {})
     assert.deepEqual(result.powers, [])
@@ -104,8 +111,10 @@ test('首页请求只发送站点和手动来源，取消信号可中断读取',
   const originalFetch = globalThis.fetch,
     originalWindow = globalThis.window
   const bindings = { grid: { device: 'meter', point: 'total', reverse: true } }
+
   try {
     globalThis.window = globalThis
+
     globalThis.fetch = async (path, options) => {
       assert.equal(path, '/api/monitor/dashboard')
       assert.equal(options.method, 'POST')
@@ -113,6 +122,7 @@ test('首页请求只发送站点和手动来源，取消信号可中断读取',
       assert.ok(options.signal.aborted)
       throw new DOMException('Aborted', 'AbortError')
     }
+
     const controller = new AbortController()
     controller.abort()
     await assert.rejects(
@@ -124,6 +134,7 @@ test('首页请求只发送站点和手动来源，取消信号可中断读取',
     globalThis.fetch = originalFetch
   }
 })
+
 test('两种演示场景实时功率、累计电量平衡，历史曲线末值与潮流一致', () => {
   for (const mode of ['noon', 'evening'])
     for (const hours of [1, 6, 12, 24]) {
@@ -133,6 +144,7 @@ test('两种演示场景实时功率、累计电量平衡，历史曲线末值�
         Math.abs(r.generation + r.purchase + r.discharge - r.consumption - r.feed - r.charge) <
           1e-8,
       )
+
       series.forEach((s, i) => {
         assert.equal(s.timestamps[0], end - hours * 3600000)
         assert.equal(s.timestamps.at(-1), end)

@@ -68,6 +68,7 @@ struct CommandTask {
 class ChannelThread {
    public:
     using HandlerFactory = std::function<std::unique_ptr<handler::ProtocolHandler>(PluginManager&)>;
+
     /**
      * @param[in] channelConfig 通道配置
      * @param[in] dispatcher    数据分发器（共享引用）
@@ -75,6 +76,7 @@ class ChannelThread {
      */
     explicit ChannelThread(const ChannelConfig& channelConfig,
                            std::shared_ptr<DataDispatcher> dispatcher, HandlerFactory factory = {});
+
     /** @brief 释放 ChannelThread 持有的资源。 */
     ~ChannelThread();
 
@@ -83,16 +85,19 @@ class ChannelThread {
      * @param[in] other 待复制或移动的源对象。
      */
     ChannelThread(const ChannelThread& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 待赋值的源对象。
      */
     ChannelThread& operator=(const ChannelThread& other) = delete;
+
     /**
      * @brief 禁止复制或移动该对象。
      * @param[in] other 待复制或移动的源对象。
      */
     ChannelThread(ChannelThread&& other) noexcept = delete;
+
     /**
      * @brief 禁止复制或移动赋值。
      * @param[in] other 待赋值的源对象。
@@ -275,6 +280,7 @@ class ChannelThread {
 
    private:
     friend class CommandService;
+
     /**
      * @brief 有界入队，唤醒空闲线程；不直接调用协议，停止后拒绝入队。
      * @param[in] command 稳定命令及截止时间。
@@ -295,19 +301,23 @@ class ChannelThread {
      * @return true 表示条件成立；false 表示不成立。
      */
     bool check_connection();
+
     /**
      * @brief 重新建立连接。
      * @return true 表示操作成功；false 表示失败。
      */
     bool reconnect();
+
     /** @brief 每个调度点最多执行一个命令，使采集与其他控制获得执行机会。 */
     void process_command_queue();
+
     /**
      * @brief 在通道线程执行单个任务，异常及发送不确定性返回 Unknown。
      * @param[in] task 当前命令。
      * @return 执行状态和诊断。
      */
     PointCommandResult execute_command(const CommandTask& task);
+
     /**
      * @brief 只读核验当前连接上的新反馈，绝不重发原命令。
      * @param[in] command 原命令身份、目标值及发送时间。
@@ -315,13 +325,16 @@ class ChannelThread {
      * @return Succeeded 或 Unknown。
      */
     PointCommandResult verify_command(const PointCommand& command, const device::PointRoute& route);
+
     /** @brief 收尾全部未发送任务，保证 future 不悬挂。 */
     void cancel_commands();
+
     /**
      * @brief 采集指定设备的测点。
      * @param[in] device 设备对象。
      */
     void collect_device(const DeviceContext& device);
+
     /**
      * @brief 批量采集指定测点。
      * @param[in] routes 稳定测点 ID 与协议地址路由。
@@ -331,6 +344,7 @@ class ChannelThread {
 
     /** @brief 取出服务端插件已受理的北向控制，转交上层命令管线。 */
     void relay_peer_controls();
+
     /** @brief 把上层回执交回协议，向上级发送结束确认。 */
     void flush_peer_outcomes();
 

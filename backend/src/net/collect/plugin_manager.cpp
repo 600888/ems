@@ -27,11 +27,13 @@ struct LibraryEntry {
                 error = library.last_error();
                 return;
             }
+
             auto resolve = [&](auto& function, const char* name) {
                 function = reinterpret_cast<std::decay_t<decltype(function)>>(library.symbol(name));
                 if (!function) error = library.last_error();
                 return function != nullptr;
             };
+
             if (!resolve(functions.info_fn, EMS_PLUGIN_INFO_SYMBOL) ||
                 !resolve(functions.create_fn, EMS_PLUGIN_CREATE_SYMBOL) ||
                 !resolve(functions.destroy_fn, EMS_PLUGIN_DESTROY_SYMBOL) ||
@@ -43,11 +45,13 @@ struct LibraryEntry {
                 !resolve(functions.is_connected_fn, EMS_PLUGIN_IS_CONNECTED_SYMBOL) ||
                 !resolve(functions.last_error_fn, EMS_PLUGIN_LAST_ERROR_SYMBOL))
                 return;
+
             const auto* info = functions.info_fn();
             if (!info || info->api_version != EMS_PLUGIN_API_VERSION) {
                 error = "Plugin API version mismatch";
                 return;
             }
+
             functions.update_image_fn = reinterpret_cast<ems_plugin_update_image_fn>(
                 library.symbol(EMS_PLUGIN_UPDATE_IMAGE_SYMBOL));
             functions.write_until_fn = reinterpret_cast<ems_plugin_write_until_fn>(
@@ -109,6 +113,7 @@ PluginManager::~PluginManager() {
     std::vector<void*> instances;
     for (const auto& item : impl_->instances) instances.push_back(item.first);
     for (void* instance : instances) release(instance);
+
     for (auto& item : impl_->instances) {
         auto* pinned = new InstanceRecord(std::move(item.second));
         (void)pinned;
@@ -143,6 +148,7 @@ void* PluginManager::load(const std::string& name) {
                 impl_->error = "Unknown protocol: " + name;
                 return nullptr;
             }
+
             const auto& file = custom != impl_->mappings.end() ? custom->second : fallback->second;
             const auto root = fs::weakly_canonical(fs::u8path(impl_->directory));
             const auto library_path = fs::weakly_canonical(root / fs::u8path(file));
@@ -151,6 +157,7 @@ void* PluginManager::load(const std::string& name) {
                 impl_->error = "Plugin path is outside the plugin directory";
                 return nullptr;
             }
+
             path = library_path.u8string();
 #ifdef _WIN32
             auto key = library_path.native();
@@ -160,21 +167,26 @@ void* PluginManager::load(const std::string& name) {
             const auto& cache_key = path;
 #endif
             lease = impl_->libraries[cache_key].lock();
+
             if (!lease) {
                 lease = std::make_shared<LibraryEntry>();
                 impl_->libraries[cache_key] = lease;
             }
         }
+
         lease->initialize(path);
+
         if (!lease->ready) {
             impl_->set_error("Cannot load " + path + ": " + lease->error);
             return nullptr;
         }
+
         void* instance = lease->functions.create_fn();
         if (!instance) {
             impl_->set_error("Plugin create returned null: " + name);
             return nullptr;
         }
+
         try {
             std::lock_guard<std::mutex> lock(impl_->mutex);
             const auto inserted = impl_->instances.emplace(instance, InstanceRecord{lease, name});
@@ -182,17 +194,20 @@ void* PluginManager::load(const std::string& name) {
                 impl_->error = "Plugin factory returned an existing instance";
                 return nullptr;
             }
+
             impl_->error.clear();
         } catch (...) {
             lease->functions.destroy_fn(instance);
             throw;
         }
+
         return instance;
     } catch (const std::exception& error) {
         impl_->set_error(error.what());
     } catch (...) {
         impl_->set_error("Plugin load raised an unknown exception");
     }
+
     return nullptr;
 }
 
@@ -202,12 +217,15 @@ bool PluginManager::release(void* instance) {
         std::lock_guard<std::mutex> lock(impl_->mutex);
         auto it = impl_->instances.find(instance);
         if (it == impl_->instances.end()) return false;
+
         record = std::move(it->second);
         impl_->instances.erase(it);
     }
+
     try {
         if (record.lease->functions.disconnect_fn(instance) != 0)
             throw std::runtime_error("Plugin stop failed; keeping its instance and library");
+
         record.lease->functions.destroy_fn(instance);
         return true;
     } catch (const std::exception& error) {
@@ -215,6 +233,7 @@ bool PluginManager::release(void* instance) {
     } catch (...) {
         impl_->set_error("Plugin release raised an unknown exception");
     }
+
     std::lock_guard<std::mutex> lock(impl_->mutex);
     impl_->instances.emplace(instance, std::move(record));
     return false;
@@ -231,6 +250,7 @@ void PluginManager::unload(const std::string& name) {
             }
         }
     }
+
     if (instance) release(instance);
 }
 
@@ -239,6 +259,7 @@ bool PluginManager::is_loaded(const std::string& name) const {
     for (const auto& item : impl_->instances) {
         if (item.second.protocol == name) return true;
     }
+
     return false;
 }
 
@@ -248,6 +269,7 @@ std::size_t PluginManager::loaded_library_count() const {
     for (const auto& item : impl_->libraries) {
         if (!item.second.expired()) ++count;
     }
+
     return count;
 }
 
@@ -266,8 +288,10 @@ const EmPluginInfo* PluginManager::get_plugin_info(void* instance) const {
         std::lock_guard<std::mutex> lock(impl_->mutex);
         const auto it = impl_->instances.find(instance);
         if (it == impl_->instances.end()) return nullptr;
+
         lease = it->second.lease;
     }
+
     return lease->functions.info_fn();
 }
 
@@ -277,8 +301,10 @@ PluginManager::PluginFunctions PluginManager::get_functions(const std::string& n
     for (const auto& item : impl_->instances) {
         if (item.second.protocol != name) continue;
         if (lease && lease != item.second.lease) return {};
+
         lease = item.second.lease;
     }
+
     return lease ? lease->functions : PluginFunctions{};
 }
 

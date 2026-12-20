@@ -87,6 +87,7 @@ TEST_F(ConfigurationDatabase, MysqlConfigurationIsStrictAndEnvironmentOverridesF
         output
             << R"({"user":"file_user","database":"configuration","port":3307,"max_connections":2})";
     }
+
     MysqlEnvironment::set("EMS_MYSQL_USER", "environment_user");
     auto options = load_mysql_options(file.u8string());
     ASSERT_TRUE(core::is_ok(options));
@@ -110,6 +111,7 @@ TEST_F(ConfigurationDatabase, InvalidConfigurationDoesNotSilentlyFallBack) {
             std::ofstream output(file);
             output << contents;
         }
+
         auto options = load_mysql_options(file.u8string());
         ASSERT_FALSE(core::is_ok(options));
         EXPECT_EQ(core::error_of(options).code, core::ErrorCode::InvalidArgument);
@@ -143,10 +145,12 @@ class SqliteTestConnection final : public detail::Connection {
             execution = !rows.empty() && std::get<0>(rows.front()) > 0;
             if (execution) unknown_execution_commit = false;
         }
+
         auto result = status(orm.commit());
         if ((unknown_commit || execution) && core::is_ok(result))
             return core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::Unknown,
                                     "lost commit reply");
+
         return result;
     }
 
@@ -209,11 +213,13 @@ class ConfigurationStore : public ConfigurationDatabase {
             point.point_id = core::PointId{id};
             point.device_id = core::DeviceId{"pcs"};
             point.address = {{rtdb::ScopeKind::Station, "station"}, {"pcs"}, id};
+
             if (std::string(id) == "setpoint") {
                 point.point_type = model::PointType::YT;
                 point.kind = model::PointKind::Command;
                 point.control_device_id = "pcs";
             }
+
             ASSERT_TRUE(catalog->addPoint(point));
         }
         ASSERT_TRUE(catalog->addDevice(
@@ -237,26 +243,31 @@ class ConfigurationStore : public ConfigurationDatabase {
         std::ostringstream contents;
         contents << schema.rdbuf();
         sql(contents.str());
+
         sql("INSERT INTO "
             "cfg_device(id,device_id,parent_device_id,node_kind,code,name,path,enabled,config_"
             "revision) "
             "VALUES (1,'station','','station','station','Station','/',1,3),"
             "(2,'pcs','station','device','pcs','PCS','/pcs',1,0)");
+
         sql("INSERT INTO "
             "cfg_channel(id,channel_id,code,name,protocol,conn_mode,endpoint,poll_interval_ms,"
             "timeout_ms,retry_times,max_sessions,enabled) "
             "VALUES "
             "(1,'tcp','tcp','Modbus','modbus','tcp_client','127.0.0.1:1502',1000,3000,1,1,1)");
+
         sql("INSERT INTO "
             "cfg_binding(id,binding_id,device_id,channel_id,device_address,can_collect,can_control,"
             "enabled) "
             "VALUES (1,'bind','pcs','tcp','7',1,1,1)");
+
         sql("INSERT INTO "
             "cfg_point_yc(id,point_id,owner_device_id,binding_id,code,address_space,address_offset,"
             "bit_offset,register_count,wire_type,byte_order,scale_factor,offset_value,enabled) "
             "VALUES "
             "(1,'stable-voltage','pcs','bind','voltage','holding_register',10,0,2,'f32','ab',0.1,1,"
             "1)");
+
         database = std::make_shared<detail::TransactionDatabase>(
             detail::TransactionOptions{},
             [file](const core::CallContext&) -> core::Result<detail::ConnectionLease> {
@@ -264,16 +275,19 @@ class ConfigurationStore : public ConfigurationDatabase {
                 if (!connection->orm.connect("", "", "", file, {}, {}))
                     return core::make_error(core::ErrorCode::Unavailable,
                                             core::WriteEffect::NotApplied, "test connect");
+
                 connection->orm.set_enable_transaction(false);
                 connection->orm.query_s<std::tuple<int>>("PRAGMA busy_timeout=2000");
                 return detail::ConnectionLease{connection,
                                                [](std::shared_ptr<detail::Connection>, bool) {}};
             });
+
         repository = std::make_shared<detail::OrmDeviceConfigRepository<SqliteTestConnection>>(
             [this](ITransaction& tx,
                    const core::CallContext& ctx) -> core::Result<SqliteTestConnection*> {
                 auto connection = database->connection(tx, ctx);
                 if (!core::is_ok(connection)) return core::error_of(connection);
+
                 return static_cast<SqliteTestConnection*>(core::value_of(connection));
             },
             [this](ITransaction& tx) { database->invalidate(tx); },
@@ -281,11 +295,13 @@ class ConfigurationStore : public ConfigurationDatabase {
                 return core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::NotApplied,
                                         "test SQL failure");
             });
+
         commands = std::make_shared<detail::OrmCollectorCommandRepository<SqliteTestConnection>>(
             [this](ITransaction& tx,
                    const core::CallContext& ctx) -> core::Result<SqliteTestConnection*> {
                 auto connection = database->connection(tx, ctx);
                 if (!core::is_ok(connection)) return core::error_of(connection);
+
                 return static_cast<SqliteTestConnection*>(core::value_of(connection));
             },
             [this](ITransaction& tx) { database->invalidate(tx); },
@@ -392,6 +408,7 @@ class ControlHandler final : public net::handler::ProtocolHandler {
         lock.unlock();
         std::this_thread::sleep_for(2ms);
         values.clear();
+
         for (const auto& code : codes) {
             net::handler::PointValue value;
             value.code = code;
@@ -401,6 +418,7 @@ class ControlHandler final : public net::handler::ProtocolHandler {
             value.details = {{"received_at_ms", value.timestamp}};
             values.push_back(value);
         }
+
         return static_cast<int>(values.size());
     }
 
@@ -447,21 +465,26 @@ class ControlRouter final : public collect::CommandRouter {
         route.range_min = -100;
         route.range_max = 100;
         route.wire_type = "f32";
+
         if (feedback)
             route.feedback_json =
                 R"([{"point_code":"feedback","criterion":"within_tolerance","tolerance":0.001}])";
+
         device.ytPoints_.push_back(route);
         net::device::PointRoute input{"readback", "read", 2, 1};
         input.point_code = "feedback";
         device.ycPoints_.push_back(input);
+
         if (inputs > 1) {
             input.point_id = "readback2";
             input.protocol_code = "read2";
             device.ycPoints_.push_back(input);
         }
+
         worker->add_device(device);
         worker->set_poll_interval(10000);
         if (!worker->start(plugins)) throw std::runtime_error("fake worker start");
+
         std::unique_lock lock(state->mutex);
         if (!state->cv.wait_for(lock, 2s, [&] { return state->reads > 0; }))
             throw std::runtime_error("fake worker initial read");
@@ -519,8 +542,10 @@ bool wait_status(collect::CommandService& service, rtdb::CommandClient& client,
     do {
         if (!service.poll()) return false;
         if (command_status(client, id) == expected) return true;
+
         std::this_thread::sleep_for(5ms);
     } while (std::chrono::steady_clock::now() < until);
+
     return false;
 }
 
@@ -627,10 +652,12 @@ TEST_F(ConfigurationStore, LostWriteReplyIsUnknownAndOnlyFreshFeedbackCanVerify)
     ASSERT_TRUE(wait_status(service, *realtime, "lost", "Unknown"));
     EXPECT_EQ(router.state->writes, 1);
     EXPECT_TRUE(core::value_of(submit_command(*realtime, "lost", payload)).duplicate);
+
     for (int i = 0; i < 5; ++i) {
         service.poll();
         std::this_thread::sleep_for(10ms);
     }
+
     EXPECT_EQ(command_status(*realtime, "lost"), "Unknown");
     EXPECT_EQ(router.state->writes, 1);
     router.state->stale = false;
@@ -678,9 +705,11 @@ TEST_F(ConfigurationStore, CommandQueueIsBoundedAndEveryCancellationCompletes) {
     ControlRouter router(dispatcher, false, true);
     collect::CommandService service(database, commands, router, "station", realtime);
     service.set_accepting(true);
+
     for (int i = 0; i < 130; ++i)
         ASSERT_TRUE(core::is_ok(
             submit_command(*realtime, "bounded" + std::to_string(i), submit_payload())));
+
     ASSERT_TRUE(wait_status(service, *realtime, "bounded0", "Queued"));
     service.set_accepting(false);
     router.worker->stop();
@@ -692,6 +721,7 @@ TEST_F(ConfigurationStore, CommandQueueIsBoundedAndEveryCancellationCompletes) {
         if (status == "Rejected") ++rejected;
         if (status == "Pending") ++pending;
     }
+
     EXPECT_EQ(rejected, 1);
     EXPECT_EQ(pending, 129);
     EXPECT_EQ(router.state->writes, 0);
@@ -778,9 +808,11 @@ TEST_F(ConfigurationStore, MultipleProducersNotifyAfterRealtimeCommit) {
     messaging::ZmqChangeSubscriber subscriber;
     std::atomic<int> received{0};
     const auto topics = service.configure_subscriptions(*dispatcher->point_client()->catalog());
+
     ASSERT_TRUE(subscriber.start(config, topics, [&](const auto& topic, const auto& id) {
         auto current = realtime->readCommand(id, context());
         EXPECT_TRUE(core::is_ok(current));
+
         if (core::is_ok(current)) {
             EXPECT_EQ(topic, rtdb::command_device_topic("pcs"));
             EXPECT_EQ(core::value_of(current).device_id, "pcs");
@@ -788,6 +820,7 @@ TEST_F(ConfigurationStore, MultipleProducersNotifyAfterRealtimeCommit) {
             received.fetch_or(id == "notify-one" ? 1 : 2);
         }
     }));
+
     auto one = rtdb::CommandClient::open(realtime_config, {rtdb::ScopeKind::Station, "station"},
                                          subscriber.bound_endpoint(), context());
     auto two = rtdb::CommandClient::open(realtime_config, {rtdb::ScopeKind::Station, "station"},
@@ -803,6 +836,7 @@ TEST_F(ConfigurationStore, MultipleProducersNotifyAfterRealtimeCommit) {
             {"notify-two", "setpoint", 50, 7, deadline}, context())));
         std::this_thread::sleep_for(20ms);
     }
+
     EXPECT_EQ(received, 3);
     ASSERT_TRUE(wait_status(service, *realtime, "notify-one", "Acked"));
     ASSERT_TRUE(wait_status(service, *realtime, "notify-two", "Acked"));
@@ -841,6 +875,7 @@ TEST_F(ConfigurationStore, PeerSuccessWaitsForRealtimeAndPointSynchronization) {
         {rtdb::ScopeKind::Station, "station"}, rtdb::RecordKind::Point, {"pcs"}, "setpoint"};
     std::promise<void> corrupted;
     auto ready = corrupted.get_future();
+
     router.state->on_write = [raw, key, &corrupted] {
         auto current = raw->read(key, core::make_call_context(2s));
         if (core::is_ok(current)) {
@@ -849,8 +884,10 @@ TEST_F(ConfigurationStore, PeerSuccessWaitsForRealtimeAndPointSynchronization) {
             raw->compareExchange({key, fields, core::value_of(current).revision},
                                  core::make_call_context(2s));
         }
+
         corrupted.set_value();
     };
+
     collect::ChannelThread::PeerControl control;
     control.control_id = 7;
     control.point_id = "setpoint";
@@ -905,11 +942,13 @@ TEST_F(ConfigurationStore, DurableDedupSurvivesRealtimeRecordCleanupAndPayloadCo
     auto raw_client = std::move(std::get<0>(opened));
     const rtdb::RecordKey key{
         {rtdb::ScopeKind::Station, "station"}, rtdb::RecordKind::CommandState, {}, "durable-id"};
+
     auto cleanup_record = [&] {
         auto stored = raw_client->read(key, context());
         return core::is_ok(stored) &&
                core::is_ok(raw_client->erase({key, core::value_of(stored).revision}, context()));
     };
+
     ASSERT_TRUE(cleanup_record());
     ASSERT_TRUE(core::is_ok(submit_command(*realtime, "durable-id", payload)));
     ASSERT_TRUE(service.poll());
@@ -931,6 +970,7 @@ TEST_F(ConfigurationStore, NotificationChecksCommandBeforeItsRotatingScanPage) {
     ControlRouter router(dispatcher, false, true);
     collect::CommandService service(database, commands, router, "station", realtime);
     service.set_accepting(true);
+
     for (int i = 0; i < 128; ++i) {
         rtdb::CommandRecord terminal;
         terminal.request = {"a" + std::to_string(i), "setpoint", 0, 7, command_time() + 5000};
@@ -938,6 +978,7 @@ TEST_F(ConfigurationStore, NotificationChecksCommandBeforeItsRotatingScanPage) {
         terminal.status = "Rejected";
         ASSERT_TRUE(core::is_ok(realtime->updateCommand(terminal, context())));
     }
+
     ASSERT_TRUE(core::is_ok(submit_command(*realtime, "z-notified", submit_payload())));
     service.notify("z-notified");
     ASSERT_TRUE(service.poll());

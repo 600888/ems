@@ -51,6 +51,7 @@ const customBinding = computed<[Date, Date] | null>({
     history.customRange
       ? [new Date(history.customRange[0]), new Date(history.customRange[1])]
       : null,
+
   set: (value: [Date, Date] | null) => {
     if (value && value.length === 2) {
       history.quickRange = '24h'
@@ -96,6 +97,7 @@ const emptyText = computed(() => {
   if (!history.visiblePoints.length) return '在左侧设备树勾选设备或测点，即可查询历史数据。'
   if (history.busy) return '正在查询…'
   if (history.lastQueryAt === '—') return '点击「查询」加载所选测点的历史数据。'
+
   return '所选时间范围内没有数据，请调整范围或测点后重新查询。'
 })
 
@@ -103,33 +105,45 @@ watch(
   () => history.accessKey,
   async (access, _previous, onCleanup) => {
     if (!auth.can('history.read')) return
+
     let disposed = false
     onCleanup(() => {
       disposed = true
     })
+
     const current = () => !disposed && access === history.accessKey
+
     await history.load()
     if (!current() || history.error) return
+
     const { device_id: deviceId, point_id: pointId, at_ms: at } = route.query
     if (typeof deviceId !== 'string' || typeof pointId !== 'string') return
+
     const device = history.findDevice(deviceId)
+
     if (!device) {
       history.notice = '关联设备不在当前授权目录内，请检查设备范围。'
       return
     }
+
     try {
       const points = await history.ensurePoints(device)
       if (!current()) return
+
       const point = points.find((item) => item.pointId === pointId)
+
       if (!point) {
         history.notice = '关联测点已不存在或不支持历史查询。'
         return
       }
+
       history.clearSelection()
       history.togglePoint(point)
       const instant = Number(at)
+
       if (Number.isFinite(instant) && instant > 0)
         history.customRange = [instant - 1800000, Math.min(Date.now(), instant + 1800000)]
+
       await history.query()
     } catch (cause) {
       if (current()) history.notice = errorMessage(cause)
@@ -150,14 +164,14 @@ watch(
       <div class="flex items-center gap-3">
         <AppIcon name="chart-no-axes-combined" :size="20" class="text-accent" />
         <h1 class="text-lead font-semibold text-ink">历史数据</h1>
-        <span class="hidden text-small text-muted lg:block"
-          >查询、对比与导出遥测 / 遥信历史数据</span
-        >
+        <span class="hidden text-small text-muted lg:block">
+          查询、对比与导出遥测 / 遥信历史数据
+        </span>
         <div class="flex-1" />
         <span class="text-caption text-subtle">数据截至 {{ history.lastQueryAt }}</span>
-        <ActionBtn :disabled="!history.tableRows.length" @click="history.exportCsv"
-          >导出 CSV</ActionBtn
-        >
+        <ActionBtn :disabled="!history.tableRows.length" @click="history.exportCsv">
+          导出 CSV
+        </ActionBtn>
       </div>
 
       <!-- 查询条件栏 -->
@@ -274,7 +288,8 @@ watch(
               :key="item.id"
               class="flex items-center gap-[6px] text-caption text-muted"
             >
-              <i class="dot" :style="{ backgroundColor: item.color }" />{{ item.label }}
+              <i class="dot" :style="{ backgroundColor: item.color }" />
+              {{ item.label }}
             </span>
             <button
               type="button"
@@ -320,7 +335,8 @@ watch(
             :key="item.id"
             class="flex items-center gap-[6px] text-caption text-muted"
           >
-            <i class="dot" :style="{ backgroundColor: item.color }" />{{ item.label }}
+            <i class="dot" :style="{ backgroundColor: item.color }" />
+            {{ item.label }}
           </span>
         </div>
         <div ref="chartDialogPlot" class="flex h-[74dvh] min-w-0 flex-col" />

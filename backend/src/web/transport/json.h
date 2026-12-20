@@ -13,6 +13,7 @@ struct ApiError : std::runtime_error {
     int status;
     std::string code, reason, effect;
     Json details;
+
     /**
      * @brief 构造稳定 HTTP 业务错误，不包含底层诊断。
      * @param[in] status HTTP 状态。
@@ -30,6 +31,7 @@ struct ApiError : std::runtime_error {
  * @param[in] allowed 字段白名单。
  */
 void fields(const Json& j, std::initializer_list<const char*> allowed);
+
 /** @brief 读取非空且有界字符串。
  * @param[in] j 对象。
  * @param[in] key 字段。
@@ -37,6 +39,7 @@ void fields(const Json& j, std::initializer_list<const char*> allowed);
  * @return 字符串；缺失或类型错误抛 ApiError。
  */
 std::string text(const Json& j, const char* key, std::size_t max = 64);
+
 /** @brief 将公共错误转换为 Web 错误并抛出。
  * @param[in] error 公共层错误。
  */

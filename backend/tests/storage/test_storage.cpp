@@ -55,10 +55,12 @@ struct FakeRepository final : IHistoryCatalogRepository, IHistoryEventRepository
                                      const std::string& scope, const std::string& version,
                                      const std::string& point, const CallContext&) override {
         catalog_transaction = &tx;
+
         if (!ready) {
             return ems::core::make_error(ErrorCode::NotReady, WriteEffect::NotApplicable,
                                          "snapshot pending");
         }
+
         return PointSnapshot{
             kind,    scope, version, point, "dev-1", "p1", "Power", "kW", ValueType::Integer,
             "p_123", true};
@@ -78,6 +80,7 @@ struct FakeRepository final : IHistoryCatalogRepository, IHistoryEventRepository
             return ems::core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied,
                                          "event identity conflict");
         }
+
         return ems::core::ok_status();
     }
 
@@ -87,6 +90,7 @@ struct FakeRepository final : IHistoryCatalogRepository, IHistoryEventRepository
             return ems::core::make_error(ErrorCode::Unavailable, WriteEffect::Unknown,
                                          "quarantine unavailable");
         }
+
         quarantined.push_back(record);
         return ems::core::ok_status();
     }
@@ -99,10 +103,12 @@ struct FakeSeries final : ITimeSeriesStore {
 
     Status write(const Sample& sample, const CallContext&) override {
         assert(!active_transactions || *active_transactions == 0);
+
         if (!available) {
             return ems::core::make_error(ErrorCode::Unavailable, WriteEffect::Unknown,
                                          "TAOS unavailable");
         }
+
         written.push_back(sample);
         return ems::core::ok_status();
     }
@@ -139,10 +145,12 @@ struct FakeTransaction final : ems::database::ITransaction {
 
     Result<ems::database::CommitReceipt> commit(const CallContext&) override {
         close();
+
         if (*fail_commit) {
             return ems::core::make_error(ErrorCode::Unavailable, WriteEffect::Unknown,
                                          "commit response unknown");
         }
+
         return ems::database::CommitReceipt{};
     }
 
@@ -203,10 +211,12 @@ struct FakeSink final : ems::storage::IOutboxSink {
 
     Status publish(const ems::database::ClaimedOutboxItem&, const CallContext&) override {
         ++attempts;
+
         if (!available) {
             return ems::core::make_error(ErrorCode::Unavailable, WriteEffect::Unknown,
                                          "publish response unknown");
         }
+
         return ems::core::ok_status();
     }
 };
@@ -224,11 +234,13 @@ Delivery make_delivery(std::string id, std::string value = "9223372036854775807"
                          .count();
     event.event_time = now;
     event.ingest_time = now;
+
     event.payload_json =
         "{\"point_id\":\"point-1\",\"source_id\":\"meter-1\","
         "\"source_epoch\":\"4\",\"sequence\":\"9\","
         "\"value_type\":\"integer\",\"value\":\"" +
         value + "\",\"quality\":0}";
+
     return Delivery{event, {event.event_id.value()}, event.event_id.value(), 1};
 }
 

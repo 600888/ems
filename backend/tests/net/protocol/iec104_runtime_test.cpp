@@ -53,6 +53,7 @@ void eventually(Predicate predicate, const char* what = "condition") {
         if (predicate()) return;
         std::this_thread::sleep_for(5ms);
     } while (std::chrono::steady_clock::now() < deadline);
+
     if (!predicate()) throw std::runtime_error(std::string("eventually: ") + what);
 }
 
@@ -92,6 +93,7 @@ struct Plugin {
     explicit Plugin(PluginManager& owner) : manager(owner) {
         instance = manager.load("IEC104");
         if (!instance) throw std::runtime_error(manager.last_error());
+
         functions = manager.get_instance_functions(instance);
         traffic.attach(functions.set_traffic_handler_fn, instance);
     }
@@ -158,6 +160,7 @@ double monitoring_value(int type) {
     if (type == 3 || type == 4 || type == 31) return 2;
     if (type == 9 || type == 10 || type == 21 || type == 34) return -0.5;
     if (type == 11 || type == 12 || type == 35) return -1234;
+
     return 12.5;
 }
 
@@ -247,10 +250,12 @@ struct Simulator {
                                       false, false);
         auto object = telemetry(type, ioa, value, quality);
         if (!asdu || !object) return false;
+
         if (invalid_time && type == 36)
             CP56Time2a_setMonth(MeasuredValueShortWithCP56Time2a_getTimestamp(
                                     (MeasuredValueShortWithCP56Time2a)object),
                                 0);
+
         CS101_ASDU_addInformationObject(asdu, object);
         const bool success = peer ? IMasterConnection_sendASDU(peer, asdu) : true;
         if (!peer) CS104_Slave_enqueueASDU(server, asdu);
@@ -263,9 +268,11 @@ struct Simulator {
         auto* self = static_cast<Simulator*>(parameter);
         ++self->interrogations;
         IMasterConnection_sendACT_CON(peer, request, false);
+
         for (const auto type : kMonitoring)
             self->send(peer, CS101_ASDU_getCA(request), 100 + type, type, monitoring_value(type),
                        CS101_COT_INTERROGATED_BY_STATION, 0, CS101_ASDU_getOA(request));
+
         self->send(peer, CS101_ASDU_getCA(request), 900, 13, 1, CS101_COT_INTERROGATED_BY_STATION,
                    0x80);
         self->send(peer, CS101_ASDU_getCA(request), 901, 3, 0, CS101_COT_INTERROGATED_BY_STATION);
@@ -284,6 +291,7 @@ struct Simulator {
         auto* self = static_cast<Simulator*>(parameter);
         auto object = CS101_ASDU_getElement(request, 0);
         if (!object) return false;
+
         const int type = CS101_ASDU_getTypeID(request);
         bool select = false;
         double value = 0;
@@ -319,11 +327,14 @@ struct Simulator {
                 value = SetpointCommandShort_getValue((SetpointCommandShort)object);
                 break;
         }
+
         InformationObject_destroy(object);
+
         if (select)
             ++self->selections;
         else
             ++self->executions;
+
         self->last_command = value;
         const int mode = self->mode;
         if (mode >= 6 && mode <= 9) {
@@ -332,6 +343,7 @@ struct Simulator {
             IMasterConnection_sendASDU(peer, request);
             return true;
         }
+
         if (mode == 2) return true;                   // 丢弃应答，模拟执行结果未知。
         if (mode == 3) CS101_ASDU_setCA(request, 2);  // 其他站的确认不能匹配。
         if (mode == 5) CS101_ASDU_setTest(request, true);
@@ -371,8 +383,10 @@ struct NativeClient {
         auto* self = static_cast<NativeClient*>(parameter);
         const int type = CS101_ASDU_getTypeID(asdu);
         if (CS101_ASDU_isNegative(asdu)) ++self->negative;
+
         if (type == 100 && CS101_ASDU_getCOT(asdu) == CS101_COT_ACTIVATION_TERMINATION)
             ++self->termination;
+
         if (type >= 45 && type <= 63) {
             const auto cot = CS101_ASDU_getCOT(asdu);
             const bool negative = CS101_ASDU_isNegative(asdu);
@@ -380,24 +394,31 @@ struct NativeClient {
                 negative ? ++self->negative_confirms : ++self->confirms;
             else if (cot == CS101_COT_ACTIVATION_TERMINATION)
                 negative ? ++self->negative_terms : ++self->terms;
+
             return true;
         }
+
         if (type != 1 && type != 13 && type != 36) return true;
+
         std::lock_guard<std::mutex> lock(self->mutex);
         for (int i = 0; i < CS101_ASDU_getNumberOfElements(asdu); ++i) {
             auto object = CS101_ASDU_getElement(asdu, i);
             if (!object) continue;
+
             const double value =
                 type == 1 ? SinglePointInformation_getValue((SinglePointInformation)object)
                           : MeasuredValueShort_getValue((MeasuredValueShort)object);
             self->values[{CS101_ASDU_getCA(asdu), InformationObject_getObjectAddress(object),
                           type}] = value;
+
             if (type == 36)
                 self->device_timestamp = static_cast<std::int64_t>(
                     CP56Time2a_toMsTimestamp(MeasuredValueShortWithCP56Time2a_getTimestamp(
                         (MeasuredValueShortWithCP56Time2a)object)));
+
             InformationObject_destroy(object);
         }
+
         return true;
     }
 
@@ -426,6 +447,7 @@ void lazy_load() {
     PluginManager manager;
     configure_manager(manager);
     CHECK(manager.loaded_library_count() == 0);
+
     {
         Plugin first(manager), second(manager);
         CHECK(manager.loaded_library_count() == 1);
@@ -435,18 +457,23 @@ void lazy_load() {
         CHECK(first.functions.connect_fn(first.instance) < 0);
         CHECK(first.functions.read_batch_fn(nullptr, nullptr, 0, nullptr, 0) < 0);
     }
+
     CHECK(manager.loaded_library_count() == 0);
     const auto source = fs::absolute(fs::u8path(plugin_path));
     const auto unicode = fs::current_path() / fs::u8path(u8"IEC104 中文路径");
     fs::create_directories(unicode);
+
     for (const auto& item : fs::directory_iterator(source.parent_path()))
         if (item.is_regular_file() && (item.path().extension() == ".dll" || item.path() == source))
             fs::copy_file(item.path(), unicode / item.path().filename(),
                           fs::copy_options::overwrite_existing);
+
     manager.set_plugin_dir(unicode.u8string());
+
     {
         Plugin instance(manager);
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 
@@ -470,6 +497,7 @@ void config() {
         CHECK(instance.functions.init_fn(instance.instance, item.dump().c_str()) < 0);
         CHECK(!instance.error().empty());
     }
+
     CHECK(instance.functions.init_fn(instance.instance, "not-json") < 0);
     CHECK(instance.functions.init_fn(instance.instance, nullptr) < 0);
     CHECK(instance.functions.init_fn(
@@ -498,22 +526,26 @@ void monitoring_types() {
         for (int type : kMonitoring)
             codes.push_back(std::to_string(ca) + ":" + std::to_string(100 + type) + ":" +
                             std::to_string(type));
+
     eventually([&] {
         const auto rows = client.read(codes);
         return std::all_of(rows.begin(), rows.end(),
                            [](const Json& row) { return row.at("quality") == 0; });
     });
+
     const auto rows = client.read(codes);
     for (std::size_t i = 0; i < codes.size(); ++i) {
         CHECK(rows.at(i).at("code") == codes[i]);
         CHECK(rows.at(i).at("received_at_ms").get<std::int64_t>() > 0);
         const int type = kMonitoring[i % kMonitoring.size()];
         CHECK(std::abs(rows.at(i).at("value").get<double>() - monitoring_value(type)) < 0.0001);
+
         if (type >= 30) {
             CHECK(rows.at(i).at("timestamp") == kTimestamp);
             CHECK(rows.at(i).at("timestamp_source") == "device_cp56");
         }
     }
+
     client.traffic.expect_duplex();
     CHECK(simulator.interrogations == 2);
     CHECK(simulator.reads == 0);
@@ -535,6 +567,7 @@ void client_cache() {
         CHECK(row["quality"] == 1);
         CHECK(row["value"].is_null());
     }
+
     CHECK(invalid[0]["iec_quality"] == 128);
     std::this_thread::sleep_for(120ms);
     CHECK(client.read({"1:113:13"})[0]["stale"] == true);
@@ -577,6 +610,7 @@ void commands() {
     config["select_execute"] = true;
     client.init(config);
     client.connect();
+
     for (int type : kCommands) {
         const double value = type == 45 || type == 58                               ? 1
                              : type == 46 || type == 47 || type == 59 || type == 60 ? 2
@@ -585,8 +619,10 @@ void commands() {
                                                                                     : 12.5;
         if (client.write("2:100:" + std::to_string(type), value))
             throw std::runtime_error(client.error());
+
         CHECK(std::abs(simulator.last_command.load() - value) < 0.0001);
     }
+
     CHECK(simulator.selections == 12);
     CHECK(simulator.executions == 12);
     const int before = simulator.executions;
@@ -639,6 +675,7 @@ void command_timeout() {
     auto config = client_config(simulator.port);
     config["command_timeout_ms"] = 120;
     config["command_require_termination"] = true;
+
     for (const int mode : {2, 3, 4, 5}) {
         simulator.mode = mode;
         client.init(config);
@@ -647,12 +684,14 @@ void command_timeout() {
         CHECK(client.error().find("unknown") != std::string::npos);
         CHECK(client.functions.is_connected_fn(client.instance) == 0);
     }
+
     CHECK(simulator.executions == 4);  // 每次只发送一条，绝不自动重发。
     simulator.mode = 4;
     config["command_require_termination"] = false;
     client.init(config);
     client.connect();
     CHECK(client.write("1:100:45", 1) == 0);
+
     for (const auto& [mode, reason] :
          std::vector<std::pair<int, std::string>>{{6, "unsupported_asdu_type"},
                                                   {7, "unsupported_cause_of_transmission"},
@@ -859,6 +898,7 @@ void concurrent_instances() {
 
 int main(int argc, char** argv) {
     static_assert(sizeof(ems::net::protocol::Iec104Protocol) == sizeof(void*));
+
     try {
         CHECK(argc >= 2);
         if (argc == 3) plugin_path = argv[2];

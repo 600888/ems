@@ -22,9 +22,11 @@ namespace {
 
 bool valid_topic(const std::string& topic) {
     if (topic.empty() || topic.size() > 255) return false;
+
     for (unsigned char ch : topic) {
         if (ch < 33 || ch > 126) return false;
     }
+
     return true;
 }
 
@@ -58,15 +60,18 @@ ZmqChangePublisher::~ZmqChangePublisher() { stop(); }
 
 bool ZmqChangePublisher::start(const ZmqChangeConfig& config) {
     if (!valid_config(config)) return false;
+
     {
         std::lock_guard<std::mutex> lock(impl_->mutex);
         if (impl_->running || impl_->worker.joinable()) return false;
+
         impl_->config = config;
         impl_->stopping = false;
     }
 
     std::promise<bool> initialized;
     auto future = initialized.get_future();
+
     impl_->worker = std::thread([state = impl_.get(), signal = std::move(initialized)]() mutable {
         void* context = zmq_ctx_new();
         void* socket = context ? zmq_socket(context, ZMQ_PUB) : nullptr;
@@ -83,6 +88,7 @@ bool ZmqChangePublisher::start(const ZmqChangeConfig& config) {
             signal.set_value(false);
             return;
         }
+
         signal.set_value(true);
 
         while (true) {
@@ -92,24 +98,30 @@ bool ZmqChangePublisher::start(const ZmqChangeConfig& config) {
                 state->ready.wait(lock,
                                   [state] { return state->stopping || !state->queue.empty(); });
                 if (state->stopping) break;
+
                 frame = std::move(state->queue.front());
                 state->queue.pop();
             }
+
             if (zmq_send(socket, frame.data(), frame.size(), ZMQ_DONTWAIT) < 0) {
                 std::lock_guard<std::mutex> lock(state->mutex);
                 ++state->counters.send_errors;
             }
         }
+
         close_socket(socket, context);
     });
+
     if (!future.get()) {
         impl_->worker.join();
         return false;
     }
+
     {
         std::lock_guard<std::mutex> lock(impl_->mutex);
         impl_->running = true;
     }
+
     return true;
 }
 
@@ -122,6 +134,7 @@ bool ZmqChangePublisher::publish(const std::string& topic, const std::string& pa
         ++impl_->counters.rejected;
         return false;
     }
+
     std::string frame = topic;
     frame.push_back('\0');
     frame.append(payload);
@@ -144,6 +157,7 @@ void ZmqChangePublisher::stop() noexcept {
         std::queue<std::string> empty;
         impl_->queue.swap(empty);
     }
+
     impl_->ready.notify_one();
     if (impl_->worker.joinable()) impl_->worker.join();
 }
@@ -162,12 +176,14 @@ bool ZmqChangeSubscriber::start(const ZmqChangeConfig& config,
                                 const std::vector<std::string>& topics, Callback callback) {
     if (!valid_config(config) || topics.empty() || !callback || impl_->worker.joinable())
         return false;
+
     for (const auto& topic : topics)
         if (!valid_topic(topic)) return false;
 
     impl_->stopping = false;
     std::promise<std::string> initialized;
     auto future = initialized.get_future();
+
     impl_->worker =
         std::thread([state = impl_.get(), config, topics, callback = std::move(callback),
                      signal = std::move(initialized)]() mutable {
@@ -186,20 +202,24 @@ bool ZmqChangeSubscriber::start(const ZmqChangeConfig& config,
                 for (const auto& topic : topics) {
                     std::string filter = topic;
                     filter.push_back('\0');
+
                     if (zmq_setsockopt(socket, ZMQ_SUBSCRIBE, filter.data(), filter.size()) != 0) {
                         ok = false;
                         break;
                     }
                 }
             }
+
             if (ok)
                 ok = (config.publisher_bind ? zmq_connect(socket, config.endpoint.c_str())
                                             : zmq_bind(socket, config.endpoint.c_str())) == 0;
+
             if (!ok) {
                 close_socket(socket, context);
                 signal.set_value({});
                 return;
             }
+
             char endpoint[1024];
             std::size_t endpoint_size = sizeof(endpoint);
             if (zmq_getsockopt(socket, ZMQ_LAST_ENDPOINT, endpoint, &endpoint_size) != 0) {
@@ -207,11 +227,13 @@ bool ZmqChangeSubscriber::start(const ZmqChangeConfig& config,
                 signal.set_value({});
                 return;
             }
+
             signal.set_value(std::string(endpoint));
 
             while (!state->stopping) {
                 zmq_msg_t message;
                 if (zmq_msg_init(&message) != 0) break;
+
                 const int received = zmq_msg_recv(&message, socket, 0);
                 if (received >= 0) {
                     const auto* bytes = static_cast<const char*>(zmq_msg_data(&message));
@@ -232,15 +254,20 @@ bool ZmqChangeSubscriber::start(const ZmqChangeConfig& config,
                     zmq_msg_close(&message);
                     break;
                 }
+
                 zmq_msg_close(&message);
             }
+
             close_socket(socket, context);
         });
+
     impl_->endpoint = future.get();
+
     if (impl_->endpoint.empty()) {
         impl_->worker.join();
         return false;
     }
+
     return true;
 }
 

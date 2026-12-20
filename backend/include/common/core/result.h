@@ -91,6 +91,7 @@ inline const char* to_string(ErrorCode code) noexcept {
         case ErrorCode::Internal:
             return "Internal";
     }
+
     return "Unknown";
 }
 
@@ -108,6 +109,7 @@ inline const char* to_string(WriteEffect effect) noexcept {
         case WriteEffect::Unknown:
             return "Unknown";
     }
+
     return "Unknown";
 }
 

@@ -23,11 +23,13 @@ constexpr std::string_view kReplyPrefix = "EMS-ACK/1";
 
 bool valid_id(const std::string& id) {
     if (id.empty() || id.size() > 128) return false;
+
     for (unsigned char ch : id) {
         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') ||
               ch == '-' || ch == '_'))
             return false;
     }
+
     return true;
 }
 
@@ -51,6 +53,7 @@ bool has_more_parts(void* socket, bool& more) {
     int value = 0;
     std::size_t size = sizeof(value);
     if (zmq_getsockopt(socket, ZMQ_RCVMORE, &value, &size) != 0) return false;
+
     more = value != 0;
     return true;
 }
@@ -61,13 +64,16 @@ bool receive_frame(void* socket, std::size_t max_bytes, std::string& frame, int*
         if (error) *error = zmq_errno();
         return false;
     }
+
     const int received = zmq_msg_recv(&message, socket, 0);
     bool ok = received >= 0 && zmq_msg_size(&message) <= max_bytes;
     if (error) *error = received < 0 ? zmq_errno() : (ok ? 0 : EMSGSIZE);
+
     if (ok) {
         const auto* bytes = static_cast<const char*>(zmq_msg_data(&message));
         frame.assign(bytes, bytes + zmq_msg_size(&message));
     }
+
     zmq_msg_close(&message);
     return ok;
 }
@@ -87,9 +93,11 @@ bool decode_request(const std::string& frame, ZmqCommandRequest& request) {
             0 ||
         frame[kRequestPrefix.size()] != '\0')
         return false;
+
     const auto id_start = kRequestPrefix.size() + 1;
     const auto split = frame.find('\0', id_start);
     if (split == std::string::npos) return false;
+
     request.command_id = frame.substr(id_start, split - id_start);
     request.payload_json = frame.substr(split + 1);
     return valid_id(request.command_id) && !request.payload_json.empty();
@@ -112,6 +120,7 @@ char reply_code(ZmqCommandReplyCode code) {
         case ZmqCommandReplyCode::Result:
             return 'S';
     }
+
     return 'U';
 }
 
@@ -143,9 +152,11 @@ std::string encode_reply(const std::string& command_id, const ZmqCommandReply& r
     frame.push_back(reply_code(reply.code));
     frame += command_id;
     frame.push_back('\0');
+
     if (frame.size() < max_bytes) {
         frame.append(reply.reason, 0, std::min(reply.reason.size(), max_bytes - frame.size()));
     }
+
     return frame;
 }
 
@@ -154,10 +165,12 @@ bool decode_reply(const std::string& frame, const std::string& command_id, ZmqCo
         frame.compare(0, kReplyPrefix.size(), kReplyPrefix.data(), kReplyPrefix.size()) != 0 ||
         frame[kReplyPrefix.size()] != '\0')
         return false;
+
     const auto id_start = kReplyPrefix.size() + 2;
     const auto split = frame.find('\0', id_start);
     if (split == std::string::npos || frame.substr(id_start, split - id_start) != command_id)
         return false;
+
     reply.code = parse_reply_code(frame[kReplyPrefix.size() + 1]);
     reply.reason = frame.substr(split + 1);
     return reply.code != ZmqCommandReplyCode::Unknown || frame[kReplyPrefix.size() + 1] == 'U';
@@ -171,6 +184,7 @@ ZmqCommandReply ZmqCommandClient::send(const ZmqCommandRequest& request) const {
     if (!valid_config(config_) || !valid_id(request.command_id) || request.payload_json.empty()) {
         return {ZmqCommandReplyCode::Invalid, "invalid command request"};
     }
+
     const std::string frame = encode_request(request);
     if (frame.size() > config_.max_message_bytes) {
         return {ZmqCommandReplyCode::Invalid, "command frame exceeds limit"};
@@ -206,6 +220,7 @@ ZmqCommandReply ZmqCommandClient::send(const ZmqCommandRequest& request) const {
     if (!decode_reply(response, request.command_id, reply)) {
         return {ZmqCommandReplyCode::Unknown, "invalid command reply"};
     }
+
     return reply;
 }
 
@@ -222,9 +237,11 @@ ZmqCommandServer::~ZmqCommandServer() { stop(); }
 
 bool ZmqCommandServer::start(const ZmqCommandConfig& config, Handler handler) {
     if (!valid_config(config) || !handler || impl_->worker.joinable()) return false;
+
     impl_->stopping = false;
     std::promise<bool> initialized;
     auto future = initialized.get_future();
+
     impl_->worker = std::thread([state = impl_.get(), config, handler = std::move(handler),
                                  signal = std::move(initialized)]() mutable {
         void* context = zmq_ctx_new();
@@ -243,6 +260,7 @@ bool ZmqCommandServer::start(const ZmqCommandConfig& config, Handler handler) {
             signal.set_value(false);
             return;
         }
+
         char endpoint[512] = {};
         std::size_t endpoint_size = sizeof(endpoint);
         if (zmq_getsockopt(socket, ZMQ_LAST_ENDPOINT, endpoint, &endpoint_size) != 0 ||
@@ -251,6 +269,7 @@ bool ZmqCommandServer::start(const ZmqCommandConfig& config, Handler handler) {
             signal.set_value(false);
             return;
         }
+
         state->endpoint.assign(endpoint, endpoint_size - (endpoint[endpoint_size - 1] == '\0'));
         state->active = true;
         signal.set_value(true);
@@ -262,8 +281,10 @@ bool ZmqCommandServer::start(const ZmqCommandConfig& config, Handler handler) {
                 if (error == EAGAIN || error == EINTR) continue;
                 break;
             }
+
             bool more = false;
             if (!has_more_parts(socket, more)) break;
+
             const bool multipart = more;
             int parts = 0;
             while (more && parts++ < 16) {
@@ -274,7 +295,9 @@ bool ZmqCommandServer::start(const ZmqCommandConfig& config, Handler handler) {
                     break;
                 }
             }
+
             if (more) break;
+
             ZmqCommandRequest request;
             ZmqCommandReply reply{ZmqCommandReplyCode::Invalid, "invalid command frame"};
             if (!multipart && decode_request(frame, request)) {
@@ -284,17 +307,21 @@ bool ZmqCommandServer::start(const ZmqCommandConfig& config, Handler handler) {
                     reply = {ZmqCommandReplyCode::Unknown, "handler result unknown"};
                 }
             }
+
             std::string response =
                 encode_reply(request.command_id, reply, config.max_message_bytes);
             if (zmq_send(socket, response.data(), response.size(), 0) < 0) break;
         }
+
         state->active = false;
         close_command_socket(socket, context);
     });
+
     if (!future.get()) {
         impl_->worker.join();
         return false;
     }
+
     return true;
 }
 

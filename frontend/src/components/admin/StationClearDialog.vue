@@ -23,6 +23,7 @@ const confirmation = ref(''),
   name = ref('')
 const drawings = ref(0)
 let expected = ''
+
 const ready = computed(
   () =>
     !loading.value &&
@@ -31,8 +32,10 @@ const ready = computed(
     /^[A-Za-z0-9_-]{1,64}$/.test(code.value) &&
     name.value.trim().length > 0,
 )
+
 watch(open, async (visible, _, onCleanup) => {
   if (!visible) return
+
   let active = true
   onCleanup(() => {
     active = false
@@ -44,6 +47,7 @@ watch(open, async (visible, _, onCleanup) => {
   expected = ''
   error.value = ''
   loading.value = true
+
   try {
     const config = await deviceApi.configuration()
     const [row, list] = await Promise.all([
@@ -51,6 +55,7 @@ watch(open, async (visible, _, onCleanup) => {
       wiringApi.list(),
     ])
     if (!active) return
+
     drawings.value = list.data.total
     station.value = row
     code.value = row.code
@@ -62,10 +67,13 @@ watch(open, async (visible, _, onCleanup) => {
     if (active) loading.value = false
   }
 })
+
 async function clear() {
   if (!ready.value || !station.value || busy.value) return
+
   busy.value = true
   error.value = ''
+
   try {
     await deviceApi.clearStation(
       station.value.device_id,
@@ -79,8 +87,10 @@ async function clear() {
     busy.value = false
     return
   }
+
   ElMessage.success('整站配置已清空，可以导入新站配置')
   open.value = false
+
   try {
     await router.replace('/admin/devices')
     await device.reloadStation()
@@ -128,9 +138,9 @@ async function clear() {
       </template>
       <div class="flex justify-end gap-3">
         <ActionBtn :disabled="busy" @click="open = false">取消</ActionBtn>
-        <ActionBtn type="submit" variant="danger" :disabled="!ready" :loading="busy"
-          >确认清空整站</ActionBtn
-        >
+        <ActionBtn type="submit" variant="danger" :disabled="!ready" :loading="busy">
+          确认清空整站
+        </ActionBtn>
       </div>
     </form>
   </el-dialog>

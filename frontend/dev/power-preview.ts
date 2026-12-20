@@ -1,4 +1,5 @@
 import type { PowerSettings, PowerReadings, PowerEvent } from '../src/types/power'
+
 const soc = {
   balance: true,
   sync: true,
@@ -14,6 +15,7 @@ const soc = {
   highResume: 92,
   recharge: 5,
 }
+
 const loss = {
   enabled: true,
   timeout: 1500,
@@ -22,6 +24,7 @@ const loss = {
   action: 'zero',
   ramp: 60,
 } as const
+
 export const powerSettings: PowerSettings = {
   limits: {
     meter: 'main',
@@ -58,12 +61,14 @@ export const powerSettings: PowerSettings = {
   lcLoss: { ...loss },
   loggerLoss: { ...loss, count: 5, action: 'hold' },
 }
+
 export function powerReadings(time: number, domain: string): PowerReadings {
   const series = (hours: number, values: number[]) =>
     values.map((actual, i) => ({
       time: time - ((values.length - 1 - i) * hours * 3600000) / (values.length - 1),
       actual,
     }))
+
   const grid = series(
     4,
     [
@@ -72,6 +77,7 @@ export function powerReadings(time: number, domain: string): PowerReadings {
       1760, 1800,
     ],
   )
+
   const events = (rows: [number, string, string, string, string][]): PowerEvent[] =>
     rows.map(([minutes, object, event, action, result]) => ({
       time: time - minutes * 60000,
@@ -80,6 +86,7 @@ export function powerReadings(time: number, domain: string): PowerReadings {
       action,
       result,
     }))
+
   return {
     gridConnected: true,
     ratedKw: 5000,

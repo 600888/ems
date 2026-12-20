@@ -24,6 +24,7 @@ TEST(PointTableImport, ReadsNewFormatExcelAndRejectsFormulaWithoutChangingSource
     util::Excel excel;
     excel.create(path, true);
     excel.renameSheet("Sheet1", "点表");
+
     excel.writeRange(
         "点表", 1, 1,
         {{std::string("template_key"), std::string("standard_code"), std::string("vendor_name"),
@@ -33,6 +34,7 @@ TEST(PointTableImport, ReadsNewFormatExcelAndRejectsFormulaWithoutChangingSource
          {std::string("power"), std::string("active_power"), std::string("厂家,功率"),
           std::string("holding_register"), int64_t{0}, std::string("read"), std::string("f32"),
           std::string("CDAB"), -0.001, 0.0, std::string("kW")}});
+
     excel.save();
     excel.close();
     auto result = import_point_table_file(path.u8string(), core::DeviceId("pcs-1"), "binding-1");
@@ -66,6 +68,7 @@ struct Fixture {
         catalog.devices.push_back(station);
         draft.device_id = core::DeviceId("pcs-1");
         draft.capabilities = pcs.capabilities();
+
         for (const auto& definition : type.standard_points) {
             auto point = model::make_standard_point(
                 definition, core::PointId("point-" + definition.semantic_code), draft.device_id,
@@ -78,6 +81,7 @@ struct Fixture {
             config.standard_code = definition.semantic_code;
             draft.points.push_back(config);
         }
+
         catalog.device_types.push_back(std::move(type));
         model::Device device;
         device.device_id = draft.device_id;
@@ -213,6 +217,7 @@ TEST(PointTableImport, ReadsFileWithoutChangingConfiguration) {
         std::ofstream out(path, std::ios::binary);
         out << kHeader << power_row();
     }
+
     auto imported = import_point_table_file(path, core::DeviceId("pcs-1"), "binding-1");
     ASSERT_TRUE(imported.ok());
     EXPECT_EQ(imported.rows.size(), 1u);

@@ -5,8 +5,10 @@ export const library = {
   能源设备: ['PCS', '电池簇', '光伏阵列', '风机', '负荷', '电表'],
   绘图与标注: ['连接线', '文本', '数值', '指示灯', '矩形', '圆形'],
 } as const
+
 export type Kind = (typeof library)[keyof typeof library][number]
 export type Tone = 'warn' | 'accent' | 'ok' | 'subtle' | 'ink' | 'danger'
+
 export const colors: Record<Tone, string> = {
   warn: '35 kV',
   accent: '10 kV',
@@ -15,7 +17,9 @@ export const colors: Record<Tone, string> = {
   ink: '白色',
   danger: '红色',
 }
+
 export type Binding = { device: string; type: 'yc' | 'yx'; point: string }
+
 export interface SymbolNode {
   id: string
   kind: Kind
@@ -34,6 +38,7 @@ export interface SymbolNode {
   openColor?: Tone
   demo?: Record<string, number>
 }
+
 export interface Wire {
   id: string
   from: string
@@ -43,6 +48,7 @@ export interface Wire {
   tap?: number
   flow?: string
 }
+
 export interface Drawing {
   id: string
   name: string
@@ -50,6 +56,7 @@ export interface Drawing {
   wires: Wire[]
   example: boolean
 }
+
 export interface DrawingDocument {
   id: string
   name: string
@@ -112,17 +119,21 @@ export function toDocument(d: DrawingDocument): DrawingDocument {
     })),
   }
 }
+
 export const fromDocument = (document: DrawingDocument): Drawing => ({
   ...toDocument(document),
   example: false,
 })
+
 export const sameDocument = (a: DrawingDocument, b: DrawingDocument) =>
   JSON.stringify(toDocument(a)) === JSON.stringify(toDocument(b))
 
 export const size = { width: 1216, height: 824 }
 export const summary = ['并网有功', '并网无功', '电网频率', '全站 SOC', '今日充电量', '今日放电量']
+
 export const isSwitch = (n: Pick<SymbolNode, 'kind'>) =>
   ['断路器', '隔离开关', '指示灯'].includes(n.kind)
+
 export function fields(n: SymbolNode): string[] {
   switch (n.kind) {
     case '电网':
@@ -141,7 +152,9 @@ export function fields(n: SymbolNode): string[] {
       return [isSwitch(n) ? '状态' : '数值']
   }
 }
+
 export const uid = () => crypto.randomUUID()
+
 export function symbol(kind: Kind, x: number, y: number, id: string = uid()): SymbolNode {
   const [w, h] =
     kind === '母线'
@@ -157,6 +170,7 @@ export function symbol(kind: Kind, x: number, y: number, id: string = uid()): Sy
               : [48, 48]
   return { kind, id, x, y, w, h, tone: 'accent', label: kind, name: kind, bindings: {} }
 }
+
 export function example(): Drawing {
   const d: Drawing = {
     name: '华东示范储能站 · 全站一次接线图',
@@ -165,6 +179,7 @@ export function example(): Drawing {
     wires: [],
     example: true,
   }
+
   function add(
     kind: Kind,
     id: string,
@@ -175,9 +190,11 @@ export function example(): Drawing {
   ) {
     d.nodes.push({ ...symbol(kind, x, y, id), name: label, label, ...props })
   }
+
   function line(from: string, to: string, tone: Tone, options: Partial<Wire> = {}) {
     d.wires.push({ id: from + '-' + to, from, to, tone, ...options })
   }
+
   function breaker(
     id: string,
     x: number,
@@ -187,6 +204,7 @@ export function example(): Drawing {
   ) {
     add('断路器', id, id, x, y, { demo: { 状态: +closed }, name: id + ' 断路器', ...props })
   }
+
   add('电网', 'grid', '35 kV 电网', 608, 48, {
     tone: 'warn',
     demo: Object.fromEntries(summary.map((s, i) => [s, [5.8, 0.32, 50.01, 77.8, 18.64, 12.36][i]])),
@@ -195,12 +213,14 @@ export function example(): Drawing {
   add('母线', 'hv', '35 kV 母线', 608, 168, { tone: 'warn', w: 928, demo: { 电压: 35.16 } })
   line('grid', 'QF001', 'warn')
   line('QF001', 'hv', 'warn', { flow: 'grid' })
+
   for (let i = 0; i < 2; i++) {
     const x = 304 + i * 608,
       t = 'T' + i,
       b = 'bus' + i,
       high = 'QF00' + (2 + i),
       low = 'QF' + (i + 1) + '00'
+
     breaker(high, x, 216, true, { tone: 'warn', h: 48 })
     add('变压器', t, i + 1 + ' 号主变', x, 280, {
       demo: { 有功: i ? 2.35 : 3.45, 无功: i ? 0.14 : 0.18, 负载率: i ? 37.4 : 54.8 },
@@ -214,6 +234,7 @@ export function example(): Drawing {
     line(high, t, 'warn')
     line(t, low, 'accent')
     line(low, b, 'accent', { flow: t })
+
     for (let j = 0; j < 3; j++) {
       const index = i * 3 + j,
         k = '0' + (index + 1),
@@ -221,6 +242,7 @@ export function example(): Drawing {
         q = 'QF' + (i + 1) + '0' + (j + 1),
         p = 'PCS-' + k,
         bat = 'BAT-' + k
+
       breaker(q, cx, 488, index !== 5, { name: '储能单元 ' + k + ' 进线断路器' })
       add('PCS', p, p, cx, 584)
       add('电池簇', bat, '储能单元 ' + k, cx, 682, {
@@ -232,6 +254,7 @@ export function example(): Drawing {
       line(p, bat, 'ok', { flow: bat })
     }
   }
+
   breaker('QF120', 608, 408, false, { horizontal: true, w: 64, h: 40, name: '母联' })
   line('bus0', 'QF120', 'accent', { horizontal: true })
   line('QF120', 'bus1', 'accent', { horizontal: true })
@@ -247,19 +270,23 @@ export function project(n: SymbolNode, edit: boolean) {
     w: n.kind === '母线' ? (n.w * 1872) / size.width : n.w,
   }
 }
+
 export function routeWire(a: SymbolNode, b: SymbolNode, l: Wire) {
   const horizontal = l.horizontal
   const sign = Math.sign(horizontal ? b.x - a.x : b.y - a.y) || 1
+
   function terminal(n: SymbolNode, side: number) {
     if (n.kind === '母线' && !horizontal) return { x: n.x + n.w * (l.tap ?? 0), y: n.y }
     if (n.kind === '断路器' && horizontal && !n.horizontal)
       return { x: n.x + side * n.w * 0.195, y: n.y }
     if (n.kind === '断路器' && !horizontal && n.horizontal)
       return { x: n.x, y: n.y + side * n.h * 0.23 }
+
     return horizontal
       ? { x: n.x + (side * n.w) / 2, y: n.y }
       : { x: n.x, y: n.y + (side * n.h) / 2 }
   }
+
   const start = terminal(a, sign),
     end = terminal(b, -sign)
   const mx = (start.x + end.x) / 2,
@@ -270,6 +297,7 @@ export function routeWire(a: SymbolNode, b: SymbolNode, l: Wire) {
 export function pointKey(b: Binding) {
   return JSON.stringify([b.device, b.type, b.point])
 }
+
 export function interpret(
   n: SymbolNode,
   key: string,
@@ -278,6 +306,7 @@ export function interpret(
 ) {
   const b = n.bindings[key],
     row = b ? points.get(pointKey(b)) : undefined
+
   const raw = b
     ? row?.quality === 'good'
       ? row.sample?.value
@@ -285,13 +314,17 @@ export function interpret(
     : example
       ? n.demo?.[key]
       : null
+
   let value = raw == null || String(raw).trim() === '' ? NaN : Number(raw)
   const rawValue = Number.isFinite(value) ? value : null
+
   if (isSwitch(n)) {
     if (value !== 0 && value !== 1) value = NaN
     if (n.invert) value = 1 - value
   }
+
   const unit = row?.definition.unit ?? ''
+
   const expected =
     (
       {
@@ -308,6 +341,7 @@ export function interpret(
         今日放电量: 'MWh',
       } as Record<string, string>
     )[key] ?? unit
+
   if (b && unit && expected !== unit) {
     const scale =
       unit === 'k' + expected.slice(1) && expected.startsWith('M')
@@ -319,18 +353,23 @@ export function interpret(
             : NaN
     value /= scale
   }
+
   return { value: Number.isFinite(value) ? value : null, rawValue, unit: expected, row }
 }
+
 export function validate(d: Drawing) {
   const ids = new Set(d.nodes.map((n) => n.id))
   if (!d.name.trim()) return '请填写图纸名称'
   if (!d.nodes.length) return '请先添加图元'
+
   for (const n of d.nodes) {
     if (!n.name.trim()) return '请填写图元名称'
     if (Object.values(n.bindings).some((b) => !b.device || !b.point))
       return n.name + ' 的点位绑定不完整'
   }
+
   if (d.wires.some((w) => !ids.has(w.from) || !ids.has(w.to) || w.from === w.to))
     return '连接线端点无效'
+
   return ''
 }

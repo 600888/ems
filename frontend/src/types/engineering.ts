@@ -1,4 +1,5 @@
 export type PointType = 'yc' | 'yx' | 'yk' | 'yt'
+
 export interface EngineeringRecord {
   [key: string]: unknown
   device_id: string
@@ -18,12 +19,14 @@ export interface EngineeringRecord {
   inherent_points?: { total: number; enabled: number; disabled: number; unconfigured: number }
   config_completeness?: 'complete' | 'incomplete'
 }
+
 export interface Page<T> {
   items: T[]
   total: number
   page: number
   page_size: number
 }
+
 export interface Channel {
   channel_id: string
   code: string
@@ -38,6 +41,7 @@ export interface Channel {
   serial: Record<string, unknown>
   description: string
 }
+
 export interface Binding {
   binding_id: string
   device_id: string
@@ -51,6 +55,7 @@ export interface Binding {
   description: string
   channel: Channel
 }
+
 export interface Point {
   [key: string]: unknown
   point_id: string
@@ -67,6 +72,7 @@ export interface Point {
   disabled_reason: string
   address: Record<string, unknown>
 }
+
 export interface ImportJob {
   import_job_id: string
   device_id: string
@@ -77,11 +83,13 @@ export interface ImportJob {
   allowed_operations: string[]
   [key: string]: unknown
 }
+
 export interface StationImportInspection {
   station_code: string
   package_station_code: string
   station_code_match: boolean
 }
+
 export interface ImportEntry {
   line_no: number
   vendor_name: string
@@ -92,6 +100,7 @@ export interface ImportEntry {
   issue_codes: unknown
   [key: string]: unknown
 }
+
 export interface Finding {
   severity: string
   reason: string

@@ -109,6 +109,7 @@ class DateTime {
         } else if (_date == dt._date) {
             return _time <= dt._time;
         }
+
         return false;
     }
 
@@ -123,6 +124,7 @@ class DateTime {
         } else if (_date == dt._date) {
             return _time >= dt._time;
         }
+
         return false;
     }
 
@@ -151,6 +153,7 @@ class DateTime {
         } else if (_date == dt._date) {
             return _time < dt._time;
         }
+
         return false;
     }
 
@@ -165,6 +168,7 @@ class DateTime {
         } else if (_date == dt._date) {
             return _time > dt._time;
         }
+
         return false;
     }
 

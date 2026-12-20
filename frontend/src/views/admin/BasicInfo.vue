@@ -10,11 +10,13 @@ import { deviceApi, engineeringRevision, revisionOf, warningsOf } from '@/api/de
 import type { Finding } from '@/types/engineering'
 import { errorMessage } from '@/api/http'
 import { useDeviceStore } from '@/stores/device'
+
 const route = useRoute(),
   device = useDeviceStore(),
   busy = ref(false),
   error = ref('')
 const warnings = ref<Finding[]>([])
+
 const form = reactive({
   name: '',
   vendor: '',
@@ -23,18 +25,22 @@ const form = reactive({
   description: '',
   enabled: 0,
 })
+
 async function load() {
   busy.value = true
   error.value = ''
   warnings.value = []
+
   try {
     const row = await deviceApi.detail(String(route.params.id))
+
     Object.assign(
       form,
       Object.fromEntries(
         Object.keys(form).map((k) => [k, k === 'enabled' ? Number(row[k]) : row[k]]),
       ),
     )
+
     editRevision = revisionOf(row)
   } catch (e) {
     error.value = errorMessage(e)
@@ -42,15 +48,18 @@ async function load() {
     busy.value = false
   }
 }
+
 async function save() {
   busy.value = true
   error.value = ''
+
   try {
     const saved = await deviceApi.update(
       String(route.params.id),
       device.current?.node_kind === 'station' ? { name: form.name } : { ...form },
       editRevision,
     )
+
     warnings.value = warningsOf(saved)
     await device.selectNode(String(route.params.id))
     editRevision = engineeringRevision()
@@ -61,13 +70,14 @@ async function save() {
     busy.value = false
   }
 }
+
 watch(() => route.params.id, load, { immediate: true })
 
 let editRevision = ''
 </script>
 <template>
-  <AsyncContent :error="error" @retry="load"
-    ><form class="panel flex flex-col gap-6 p-6" @submit.prevent="save">
+  <AsyncContent :error="error" @retry="load">
+    <form class="panel flex flex-col gap-6 p-6" @submit.prevent="save">
       <InfoBar
         v-if="warnings.length"
         tone="warn"
@@ -85,19 +95,23 @@ let editRevision = ''
           :label="field.label"
           v-show="device.current?.node_kind !== 'station' || field.key === 'name'"
           v-slot="slot"
-          ><el-input :id="slot.id" v-model="form[field.key]" :disabled="busy"
-        /></FormField>
+        >
+          <el-input :id="slot.id" v-model="form[field.key]" :disabled="busy" />
+        </FormField>
       </div>
-      <FormField v-if="device.current?.node_kind !== 'station'" label="描述" v-slot="slot"
-        ><el-input :id="slot.id" v-model="form.description" type="textarea" /></FormField
-      ><label
+      <FormField v-if="device.current?.node_kind !== 'station'" label="描述" v-slot="slot">
+        <el-input :id="slot.id" v-model="form.description" type="textarea" />
+      </FormField>
+      <label
         v-if="device.current?.node_kind !== 'station'"
         class="flex items-center gap-3 text-body"
-        >启用设备<el-switch v-model="form.enabled" :active-value="1" :inactive-value="0"
-      /></label>
+      >
+        启用设备
+        <el-switch v-model="form.enabled" :active-value="1" :inactive-value="0" />
+      </label>
       <div class="flex justify-end">
         <ActionBtn type="submit" variant="primary" :loading="busy">保存</ActionBtn>
       </div>
-    </form></AsyncContent
-  >
+    </form>
+  </AsyncContent>
 </template>

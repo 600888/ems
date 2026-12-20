@@ -14,13 +14,16 @@ void validate_site(const Json& cfg) {
               cfg.at("domains").size() <= 32,
           "invalid_strategy_cycle");
     std::set<std::string> domains, devices, points;
+
     auto unique = [](std::set<std::string>& keys, const std::string& id) {
         check(!id.empty() && id.size() <= 64 && keys.insert(id).second,
               "duplicate_strategy_binding");
     };
+
     if (cfg.at("enable_output") == true)
         check(!cfg.at("station_id").get<std::string>().empty() && !cfg.at("domains").empty(),
               "missing_station");
+
     for (const auto& d : cfg.at("domains")) {
         auto required = [](const Json& row, std::initializer_list<const char*> keys) {
             for (auto key : keys)
@@ -28,14 +31,17 @@ void validate_site(const Json& cfg) {
                           row.at(key).get<std::string>().size() <= 128,
                       "missing_binding");
         };
+
         required(d, {"label", "connected"});
         check(d.at("routes").is_array() && d.at("max_age_ms").is_number_integer() &&
                   d.at("skew_ms").is_number_integer(),
               "invalid_domain");
+
         if (d.count("pv")) {
             auto& pv = d.at("pv");
             required(pv, {"actual", "upper", "lower"});
             unique(points, pv.at("actual"));
+
             if (pv.count("limit_set")) {
                 unique(devices, pv.at("id"));
                 unique(points, pv.at("limit_set"));
@@ -46,16 +52,20 @@ void validate_site(const Json& cfg) {
                       "invalid_pv_limits");
             }
         }
+
         unique(domains, d.at("id"));
         unique(points, d.at("grid"));
         unique(points, d.at("energy"));
+
         check(d.at("units").is_array() && !d.at("units").empty() && d.at("units").size() <= 64 &&
                   d.at("max_age_ms") >= cycle && d.at("max_age_ms") <= 30000 &&
                   d.at("skew_ms") >= 0 && d.at("skew_ms") <= d.at("max_age_ms") &&
                   d.at("import_max").get<double>() > 0 && d.at("deadband").get<double>() >= 0,
               "invalid_domain_limits");
+
         if (cfg.at("enable_output") == true)
             check(d.at("commissioned") == true, "commissioning_required");
+
         std::set<std::string> routes;
         for (const auto& r : d.at("routes")) {
             required(r, {"id", "label", "actor"});
@@ -66,6 +76,7 @@ void validate_site(const Json& cfg) {
                   "invalid_remote_route");
             unique(routes, k + ":" + r.at("id").get<std::string>());
         }
+
         for (const auto& u : d.at("units")) {
             required(
                 u, {"label", "remote", "fault", "bms_fault", "soc", "charge_max", "discharge_max",
@@ -97,12 +108,15 @@ void bind_domain(Json& s, const Json& d) {
     s["outputs"] = Json::array();
     s["pvCapable"] = d.count("pv") && d.at("pv").count("limit_set");
     if (s["pvCapable"] == true) s["outputs"].push_back(d.at("pv").at("limit_set"));
+
     for (const auto& u : d.at("units")) {
         channels["manual"].push_back({{"value", u.at("id")}, {"label", u.at("label")}});
         s["outputs"].push_back(u.at("p_set"));
         if (u.count("q_set")) s["outputs"].push_back(u.at("q_set"));
     }
+
     s["platforms"] = Json::array();
+
     for (const auto& r : d.at("routes")) {
         std::string k = r.at("section");
         Json option = {{"value", r.at("id")}, {"label", r.at("label")}};
@@ -116,6 +130,7 @@ void bind_domain(Json& s, const Json& d) {
         } else
             channels[k].push_back(option);
     }
+
     for (auto k : {"agc", "avc", "dispatch", "demand", "vpp"}) {
         auto& field = s["settings"][k][std::string(k) == "demand" ? "meter"
                                        : std::string(k) == "vpp"  ? "platform"
@@ -133,26 +148,33 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
     std::set<std::string> switches;
     for (const auto& p : records.points_yc)
         if (p.enabled) analog.emplace(p.point_id, &p);
+
     for (const auto& p : records.points_yx)
         if (p.enabled) switches.insert(p.point_id);
+
     for (const auto& p : records.points_yt)
         if (p.enabled) controls.emplace(p.point_id, &p);
+
     Millis first = now, last = 0, stamp = 0;
     auto age = d.at("max_age_ms").get<Millis>();
     const auto& e = s.at("settings").at("export");
     if (e.at("enabled") == true) age = std::min(age, Millis(e.at("timeout").get<double>() * 1000));
+
     auto fetch = [&](const std::string& kind, const std::string& id) {
         auto r = read(kind, id);
         stamp = r.at("timestamp").get<Millis>();
         check(r.at("quality") == 0 && stamp > 0 && stamp <= now && now - stamp <= age,
               "strategy_sample_invalid");
+
         if (s["timestamps"].count(id))
             check(stamp >= s["timestamps"][id], "strategy_clock_regressed");
+
         s["timestamps"][id] = stamp;
         first = std::min(first, stamp);
         last = std::max(last, stamp);
         return r.at("value");
     };
+
     auto yc = [&](const std::string& id, const std::string& unit) {
         check(analog.count(id) && analog.at(id)->unit == unit, "strategy_unit_mismatch");
         auto& point = *analog.at(id);
@@ -162,12 +184,14 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
               "strategy_sample_range");
         return v.get<double>();
     };
+
     auto yx = [&](const std::string& id) {
         check(switches.count(id) != 0, "strategy_status_unbound");
         auto v = fetch("yx", id);
         check(v.is_boolean() || v == 0 || v == 1, "strategy_status_invalid");
         return v == true || v == 1;
     };
+
     auto yt = [&](const std::string& id, const std::string& unit,
                   const std::string& owner) -> const CfgPointYtRow& {
         check(controls.count(id) != 0, "strategy_yt_unbound");
@@ -176,6 +200,7 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
                   p.range_max >= 0 && p.range_min < p.range_max,
               "strategy_yt_range");
         auto rules = Json::parse(p.feedback_json);
+
         check(rules.is_array() &&
                   std::any_of(
                       rules.begin(), rules.end(),
@@ -193,16 +218,20 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
                           });
                       }),
               "strategy_feedback_required");
+
         s["intervals"][id] = p.min_interval_ms;
         return p;
     };
+
     Input in;
     check(yx(d.at("connected")), "grid_disconnected");
     in.grid = yc(d.at("grid"), "kW");
     in.import_max = d.at("import_max");
     check(in.grid <= in.import_max, "grid_upper_bound_exceeded");
+
     if (s.at("settings").at("demand").at("enabled") == true) {
         check(s.at("settings").at("demand").at("meter") == d.at("energy"), "meter_changed");
+
         try {
             in.energy = yc(d.at("energy"), "kWh");
             check(in.energy >= 0, "invalid_energy");
@@ -212,12 +241,14 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
             in.energy_time = 0;
         }
     }
+
     if (d.count("pv")) {
         auto& pv = d.at("pv");
         double actual = yc(pv.at("actual"), "kW");
         in.pv_rise = yc(pv.at("upper"), "kW") - actual;
         in.pv_drop = actual - yc(pv.at("lower"), "kW");
         check(in.pv_rise >= 0 && in.pv_drop >= 0, "pv_bounds_invalid");
+
         if (e.at("enabled") == true && e.at("pv") == true) {
             auto& solar = in.solar;
             check(yx(pv.at("remote")), "pv_interlocked");
@@ -232,6 +263,7 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
                   "invalid_pv_readback");
         }
     }
+
     for (const auto& u : d.at("units")) {
         Unit x;
         x.id = u.at("id").get<std::string>();
@@ -256,9 +288,11 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
         double discharge =
             std::min(yc(u.at("discharge_max"), "kW"), yc(u.at("bms_discharge_max"), "kW"));
         check(charge >= 0 && discharge >= 0, "negative_dynamic_limit");
+
         auto derate = [&](double distance) {
             return h > 0 ? std::clamp(distance / h, 0., 1.) : 1.;
         };
+
         x.low = no_charge || !yx(u.at("charge_allowed"))
                     ? 0
                     : std::max(active.range_min, -charge * derate(hi - x.soc));
@@ -268,6 +302,7 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
         x.kva = u.at("kva");
         x.capacity = u.at("capacity_kwh");
         x.ramp = u.at("ramp_kw_s").get<double>() * s.at("cycleMs").get<double>() / 1000;
+
         if (u.count("q_set")) {
             x.q_point = u.at("q_set").get<std::string>();
             const auto& reactive = yt(x.q_point, "kvar", x.id);
@@ -275,8 +310,10 @@ Input sample(Json& s, const Json& d, const database::DeviceConfigRecords& record
             x.q_high = std::min(reactive.range_max, yc(u.at("q_max"), "kvar"));
             check(x.q_low <= 0 && x.q_high >= 0, "invalid_q_limit");
         }
+
         in.units.push_back(x);
     }
+
     check(last - first <= d.at("skew_ms"), "strategy_sample_skew");
     in.time = first;
     return in;

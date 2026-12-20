@@ -103,6 +103,7 @@ TEST_F(StorageOptionsTest, RejectsInvalidIntervalsUnknownOptionsAndMissingDepend
         json["interval_ms"] = interval;
         EXPECT_FALSE(core::is_ok(load(json)));
     }
+
     auto json = config();
     json["version"] = 1;
     EXPECT_FALSE(core::is_ok(load(json)));
@@ -126,6 +127,7 @@ TEST_F(StorageOptionsTest, SelectsInfluxDbWithoutTaosCredentialsOrClientDirector
                           {"database", "history_mapping"},
                           {"token", "never-print-this"},
                           {"timeout_ms", 2500}});
+
     auto result = load(config());
     ASSERT_TRUE(core::is_ok(result));
     const auto& series = core::value_of(result).timeseries;

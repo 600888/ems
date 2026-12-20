@@ -4,6 +4,7 @@ import { branches, labels, formatValue, flowState, type Readings } from '@/domai
 import equipment from '@/assets/energy-equipment.png'
 
 const props = defineProps<{ readings: Readings; paused: boolean }>()
+
 const nodes = computed(() =>
   branches.map((key, i) => {
     const power = props.readings[key]
@@ -159,11 +160,12 @@ const nodes = computed(() =>
         :style="{ '--tone': 'var(--' + node.key + ')' }"
       >
         <div>
-          <b>{{ node.label }}</b
-          ><span>{{ node.state }}</span>
+          <b>{{ node.label }}</b>
+          <span>{{ node.state }}</span>
         </div>
         <div class="power">
-          <strong>{{ node.value }}</strong> MW
+          <strong>{{ node.value }}</strong>
+          MW
         </div>
         <small>{{ node.detail }}</small>
       </div>

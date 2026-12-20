@@ -9,14 +9,17 @@ import EventHistory from './EventHistory.vue'
 import Field from '@/components/strategy/StrategyField.vue'
 import StrategyPanel from '@/components/strategy/StrategyPanel.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
+
 const props = defineProps<{
   data: Workspace
   readings: PowerReadings
   editable: boolean
   peer: Peer
 }>()
+
 defineEmits<{ select: [peer: Peer] }>()
 const model = defineModel<Loss>({ required: true })
+
 const rows = computed(() =>
   peers.map((p) => ({
     ...p,
@@ -73,9 +76,9 @@ const rows = computed(() =>
           unit="s"
         />
       </div>
-      <template #hint
-        ><InfoBar text="右侧显示各通信对象已保存的规则。切换对象前请先保存修改。"
-      /></template>
+      <template #hint>
+        <InfoBar text="右侧显示各通信对象已保存的规则。切换对象前请先保存修改。" />
+      </template>
     </PowerForm>
     <div class="strategy-stack">
       <StrategyPanel title="通信状态与处置规则" icon="network" flush>

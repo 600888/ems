@@ -4,7 +4,9 @@ import { createServer } from 'vite'
 import { createPinia, setActivePinia } from 'pinia'
 
 let server, useAlarmStore, useAuthStore, domain, originalFetch, originalWindow
+
 const response = (data) => Response.json({ data, meta: {} })
+
 const row = (id, changes = {}) => ({
   alarm_id: id,
   alarm_code: 'TEMP_HIGH',
@@ -19,7 +21,9 @@ const row = (id, changes = {}) => ({
   trigger_summary: '温度 ≥ 55 ℃',
   ...changes,
 })
+
 const detail = (id, changes = {}) => ({ ...row(id), events: [], ...changes })
+
 const page = (items) => ({
   items,
   total: items.length,
@@ -35,6 +39,7 @@ const page = (items) => ({
   device_counts: { device: items.length },
   queried_at_ms: Date.now(),
 })
+
 const session = (permissions = ['alarm.read', 'alarm.ack']) => ({
   kind: 'full',
   user: { user_id: 'operator', role_code: 'operator' },
@@ -43,6 +48,7 @@ const session = (permissions = ['alarm.read', 'alarm.ack']) => ({
   scope_mode: 'all',
   scopes: [],
 })
+
 before(async () => {
   process.env.EMS_IDENTITY_MOCK = 'false'
   server = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' })
@@ -53,10 +59,12 @@ before(async () => {
   originalWindow = globalThis.window
   globalThis.window = { setTimeout, clearTimeout, dispatchEvent() {} }
 })
+
 beforeEach(() => {
   setActivePinia(createPinia())
   useAuthStore().apply(session())
 })
+
 after(async () => {
   globalThis.fetch = originalFetch
   globalThis.window = originalWindow
@@ -87,13 +95,16 @@ test('查询使用服务端分页和设备子树范围，确认携带CSRF且不�
     record = row('a')
   let acknowledged = false
   const calls = []
+
   globalThis.fetch = async (path, options) => {
     const body = JSON.parse(options.body)
     calls.push({ path, body, headers: options.headers })
+
     if (path.endsWith('acknowledge')) {
       acknowledged = true
       return response({ items: [{ alarm_id: 'a', status: 'acknowledged' }] })
     }
+
     const current = acknowledged
       ? {
           ...record,
@@ -105,8 +116,10 @@ test('查询使用服务端分页和设备子树范围，确认携带CSRF且不�
           },
         }
       : record
+
     return response(path.endsWith('detail') ? { ...current, events: [] } : page([current]))
   }
+
   await store.applyFilters({ ...store.filters, device_root_id: 'unit' })
   assert.equal(calls[0].body.include_descendants, true)
   assert.equal(calls[0].body.device_root_id, 'unit')
@@ -181,12 +194,14 @@ test('权限与新鲜度检查在操作层执行，不仅依赖按钮隐藏', as
 test('已恢复告警仍能独立确认；并发已确认不重复提交成功', async () => {
   const store = useAlarmStore(),
     record = row('a', { cleared_at_ms: Date.now() - 1000 })
+
   globalThis.fetch = async (path) =>
     response(
       path.endsWith('acknowledge')
         ? { items: [{ alarm_id: 'a', status: 'already_acknowledged' }] }
         : page([record]),
     )
+
   await store.query()
   assert.equal(await store.acknowledge(['a'], '已恢复并知悉'), true)
   assert.match(store.notice, /成功 0 条.*跳过 1 条/)
@@ -195,6 +210,7 @@ test('已恢复告警仍能独立确认；并发已确认不重复提交成功',
 
 test('批量部分失败仅保留失败选择，错误备注不被伪装为成功', async () => {
   const store = useAlarmStore()
+
   globalThis.fetch = async (path) =>
     response(
       path.endsWith('acknowledge')
@@ -206,6 +222,7 @@ test('批量部分失败仅保留失败选择，错误备注不被伪装为成�
           }
         : page([row('a'), row('b')]),
     )
+
   await store.query()
   store.selectedIds = ['a', 'b']
   assert.equal(await store.acknowledge(['a', 'b'], '已检查'), false)
@@ -217,11 +234,13 @@ test('批量部分失败仅保留失败选择，错误备注不被伪装为成�
 test('超时及不完整回执阻止盲目重试，必须读取服务端确认结果', async () => {
   const store = useAlarmStore()
   let writes = 0
+
   globalThis.fetch = async (path) => {
     if (path.endsWith('acknowledge')) {
       writes++
       throw new Error('network dropped')
     }
+
     if (path.endsWith('detail'))
       return response(
         detail('a', {
@@ -233,8 +252,10 @@ test('超时及不完整回执阻止盲目重试，必须读取服务端确认�
           },
         }),
       )
+
     return response(page([row('a')]))
   }
+
   await store.query()
   assert.equal(await store.acknowledge(['a'], '检查'), false)
   assert.deepEqual([...store.unresolvedIds], ['a'])
@@ -276,11 +297,13 @@ test('会话与授权变化隔离在途查询、详情和确认响应，普通�
       finish = done
     })
   const ack = store.acknowledge(['a'], '检查')
+
   auth.apply({
     ...session(),
     scopes: [{ station_id: 'other', device_root_id: null }],
     scope_mode: 'selected',
   })
+
   finish(response({ items: [{ alarm_id: 'a', status: 'acknowledged' }] }))
   assert.equal(await ack, false)
   assert.equal(store.notice, '')
@@ -293,12 +316,14 @@ test('卸载取消读取，后台完成的确认不会重新启动页面查询',
   await store.query()
   let finish,
     calls = 0
+
   globalThis.fetch = () => {
     calls++
     return new Promise((done) => {
       finish = done
     })
   }
+
   const ack = store.acknowledge(['a'], '检查')
   store.deactivate()
   finish(response({ items: [{ alarm_id: 'a', status: 'acknowledged' }] }))
@@ -310,11 +335,13 @@ test('卸载取消读取，后台完成的确认不会重新启动页面查询',
 test('详情回读可以核实未知确认结果，保留真实恢复状态', async () => {
   const store = useAlarmStore()
   let written = false
+
   globalThis.fetch = async (path) => {
     if (path.endsWith('acknowledge')) {
       written = true
       throw new Error('response lost after commit')
     }
+
     const current = row(
       'a',
       written
@@ -328,8 +355,10 @@ test('详情回读可以核实未知确认结果，保留真实恢复状态', as
           }
         : {},
     )
+
     return response(path.endsWith('detail') ? { ...current, events: [] } : page([current]))
   }
+
   await store.query()
   await store.openDetail('a')
   await store.acknowledge(['a'], '现场检查')
@@ -369,12 +398,14 @@ test('导出使用已提交条件、行数上限并忽略退出后的响应', as
   const store = useAlarmStore()
   globalThis.fetch = async () => response(page([row('a')]))
   await store.applyFilters({ ...store.filters, keyword: 'BMS' })
+
   globalThis.fetch = async (path, options) => {
     assert.equal(path, '/api/alarms/export')
     assert.equal(JSON.parse(options.body).max_rows, 10000)
     assert.equal(JSON.parse(options.body).keyword, 'BMS')
     return response({ items: [row('a')], truncated: true })
   }
+
   assert.equal((await store.exportRows()).length, 1)
   assert.match(store.notice, /上限/)
   let finish

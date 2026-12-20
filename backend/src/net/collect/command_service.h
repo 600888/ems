@@ -32,12 +32,15 @@ class CommandService {
                    std::shared_ptr<database::ICollectorCommandRepository> repository,
                    CommandRouter& engine, std::string scope,
                    std::shared_ptr<rtdb::CommandClient> realtime);
+
     /** @brief 停止并等待受理工作线程；已发任务由通道线程收尾。 */
     ~CommandService();
+
     /** @brief 禁止复制服务及其受理开关。
      * @param[in] other 源服务。
      */
     CommandService(const CommandService& other) = delete;
+
     /** @brief 禁止复制赋值。
      * @param[in] other 源服务。
      * @return 不可调用。
@@ -167,8 +170,10 @@ class CommandService {
      */
     bool enqueue(const std::string& device_id, const std::string& command_id,
                  bool recovering = false);
+
     /** @brief 轮转设备队列，在固定大小工作池中并行受理；同设备仅一个受理任务。 */
     void worker_loop();
+
     /**
      * @brief 读取权威命令、校验设备归属，登记并调度或补同步结果。
      * @param[in] device_id 当前队列的设备 ID；通知路由不匹配时重新分发。
@@ -176,6 +181,7 @@ class CommandService {
      * @return 本次受理或状态同步是否成功。
      */
     bool process(const std::string& device_id, const std::string& command_id);
+
     /**
      * @brief 从当前目录解析实际控制设备，不信任通知或调用方的设备标签。
      * @param[in] point_id 稳定控制点 ID。

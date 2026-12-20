@@ -49,6 +49,7 @@ class ArchiveDirectorySource {
      * @param[in] database 配置及稳定时序映射仓储上下文，共享所有权。
      */
     explicit ArchiveDirectorySource(database::MySqlDatabaseContext database);
+
     /**
      * @brief 比对修订号，必要时重建目录并原子登记稳定时序映射。
      * @param[in] ctx 配置读取和映射事务的调用期限。
@@ -65,12 +66,14 @@ class PeriodicArchiveSampler {
    public:
     using ReadPoint = std::function<core::Result<std::string>(
         const std::string&, const std::string&, const core::CallContext&)>;
+
     /**
      * @brief 创建定时采样器；读取端口和时序库生命周期由调用方保持。
      * @param[in] reader 实时值读取端口，不执行现场命令。
      * @param[in,out] series 公共时序写入端口。
      */
     PeriodicArchiveSampler(ReadPoint reader, database::ITimeSeriesStore& series);
+
     /**
      * @brief 归档所有配置点位当前状态；缺失、禁用、陈旧值以 null 和质量原因记录。
      * @param[in] directory 当前配置目录。

@@ -12,10 +12,10 @@ import PermissionMark from './PermissionMark.vue'
               功能权限
             </th>
             <th v-for="role in roles" :key="role.code" class="px-4 text-center" scope="col">
-              <span class="block text-table-head font-semibold">{{ role.label }}</span
-              ><span class="mt-1 block text-caption font-normal text-muted">{{
-                role.description
-              }}</span>
+              <span class="block text-table-head font-semibold">{{ role.label }}</span>
+              <span class="mt-1 block text-caption font-normal text-muted">
+                {{ role.description }}
+              </span>
             </th>
           </tr>
         </thead>
@@ -42,9 +42,12 @@ import PermissionMark from './PermissionMark.vue'
     <footer
       class="mt-auto flex flex-wrap items-center gap-3 border-t border-line px-6 py-4 text-small text-muted"
     >
-      <PermissionMark :allowed="true" />允许<span class="w-3" /><PermissionMark
-        :allowed="false"
-      />禁止<span class="ml-auto">内置角色只读 · 权限仍受设备范围与安全联锁限制</span>
+      <PermissionMark :allowed="true" />
+      允许
+      <span class="w-3" />
+      <PermissionMark :allowed="false" />
+      禁止
+      <span class="ml-auto">内置角色只读 · 权限仍受设备范围与安全联锁限制</span>
     </footer>
   </section>
 </template>

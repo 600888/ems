@@ -61,6 +61,7 @@ const commandState = computed(() => {
       desc: monitor.controlError || '3 秒内未确认执行结果，请核对设备状态，勿重复下发。',
       spin: false,
     }
+
   return null
 })
 </script>
@@ -119,9 +120,9 @@ const commandState = computed(() => {
               </div>
               <span class="text-caption text-muted">{{ command.desc }}</span>
               <span class="text-caption text-subtle">{{ command.current }}</span>
-              <span v-if="command.disabledReason" class="text-caption text-warn">{{
-                command.disabledReason
-              }}</span>
+              <span v-if="command.disabledReason" class="text-caption text-warn">
+                {{ command.disabledReason }}
+              </span>
             </article>
           </div>
 
@@ -153,13 +154,13 @@ const commandState = computed(() => {
           <div class="min-h-0 flex-1">
             <div v-for="log in monitor.controlLogRows" :key="log.time" class="dt-row h-[44px]">
               <span class="dt-cell w-[100px] shrink-0 text-table text-muted">{{ log.time }}</span>
-              <span class="dt-cell min-w-0 flex-1 truncate text-table text-ink">{{
-                log.command
-              }}</span>
+              <span class="dt-cell min-w-0 flex-1 truncate text-table text-ink">
+                {{ log.command }}
+              </span>
               <span class="dt-cell w-[120px] shrink-0 text-table text-muted">{{ log.target }}</span>
-              <span class="dt-cell w-[110px] shrink-0 text-table text-muted">{{
-                log.operator
-              }}</span>
+              <span class="dt-cell w-[110px] shrink-0 text-table text-muted">
+                {{ log.operator }}
+              </span>
               <span class="dt-cell w-[100px] shrink-0 text-table text-ok">执行成功</span>
             </div>
           </div>
@@ -213,7 +214,8 @@ const commandState = computed(() => {
               :key="item"
               class="flex items-center gap-2 text-small text-ok"
             >
-              <i class="dot" />{{ item }}
+              <i class="dot" />
+              {{ item }}
             </span>
           </div>
 

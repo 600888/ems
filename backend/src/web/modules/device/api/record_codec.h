@@ -5,12 +5,14 @@
 
 namespace ems::web {
 using Json = nlohmann::json;
+
 /**
  * @brief 将公共行编码为 JSON，数字内部主键保留以供服务使用，对外须经 DTO 清理。
  * @param[in] record 公共行。
  * @return JSON 对象。
  */
 Json encode_record(const database::DeviceManagementRecord& record);
+
 /**
  * @brief 按固定表类型解码行；调用方先完成可写字段白名单检查。
  * @param[in] table 固定表枚举。

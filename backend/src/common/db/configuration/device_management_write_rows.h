@@ -35,6 +35,7 @@ struct CfgDeviceRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgDeviceRowWrite*) { return "cfg_device"; }
+
 YLT_REFL(CfgDeviceRowWrite, id, device_id, parent_device_id, node_kind, code, name, path, depth,
          sort_order, device_type_code, type_version, template_id, source_device_id, vendor, model,
          firmware_version, rated_power_kw, timezone, default_stale_after_ms, config_revision,
@@ -96,6 +97,7 @@ struct CfgChannelRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgChannelRowWrite*) { return "cfg_channel"; }
+
 YLT_REFL(CfgChannelRowWrite, id, channel_id, code, name, protocol, conn_mode, endpoint, serial_json,
          poll_interval_ms, timeout_ms, retry_times, max_sessions, enabled, description, created_at,
          updated_at)
@@ -144,6 +146,7 @@ struct CfgBindingRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgBindingRowWrite*) { return "cfg_binding"; }
+
 YLT_REFL(CfgBindingRowWrite, id, binding_id, device_id, channel_id, device_address, profile_version,
          can_collect, can_control, can_forward, enabled, description, created_at, updated_at)
 inline const auto CfgBindingRowWrite_auto =
@@ -207,6 +210,7 @@ struct CfgPointYcRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgPointYcRowWrite*) { return "cfg_point_yc"; }
+
 YLT_REFL(CfgPointYcRowWrite, id, point_id, owner_device_id, binding_id, code, name, semantic_code,
          vendor_key, origin, address_space, address_offset, bit_offset, register_count,
          protocol_address_json, wire_type, byte_order, value_type, unit, decimals, scale_factor,
@@ -233,8 +237,10 @@ inline CfgPointYcRowWrite sql_row(const CfgPointYcRow& row) {
     value.address_offset = row.address_offset;
     value.bit_offset = row.bit_offset;
     value.register_count = row.register_count;
+
     if (!(row.protocol_address_json.empty()))
         value.protocol_address_json = row.protocol_address_json;
+
     value.wire_type = row.wire_type;
     if (!(row.byte_order.empty())) value.byte_order = row.byte_order;
     value.value_type = row.value_type;
@@ -292,6 +298,7 @@ struct CfgPointYxRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgPointYxRowWrite*) { return "cfg_point_yx"; }
+
 YLT_REFL(CfgPointYxRowWrite, id, point_id, owner_device_id, binding_id, code, name, semantic_code,
          vendor_key, origin, address_space, address_offset, bit_offset, register_count,
          protocol_address_json, wire_type, byte_order, value_type, unit, soe, invert, enum_json,
@@ -318,8 +325,10 @@ inline CfgPointYxRowWrite sql_row(const CfgPointYxRow& row) {
     value.address_offset = row.address_offset;
     value.bit_offset = row.bit_offset;
     value.register_count = row.register_count;
+
     if (!(row.protocol_address_json.empty()))
         value.protocol_address_json = row.protocol_address_json;
+
     value.wire_type = row.wire_type;
     if (!(row.byte_order.empty())) value.byte_order = row.byte_order;
     value.value_type = row.value_type;
@@ -379,6 +388,7 @@ struct CfgPointYkRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgPointYkRowWrite*) { return "cfg_point_yk"; }
+
 YLT_REFL(CfgPointYkRowWrite, id, point_id, owner_device_id, binding_id, code, name, semantic_code,
          vendor_key, origin, address_space, address_offset, bit_offset, register_count,
          protocol_address_json, wire_type, byte_order, value_type, unit, write_mode,
@@ -406,8 +416,10 @@ inline CfgPointYkRowWrite sql_row(const CfgPointYkRow& row) {
     value.address_offset = row.address_offset;
     value.bit_offset = row.bit_offset;
     value.register_count = row.register_count;
+
     if (!(row.protocol_address_json.empty()))
         value.protocol_address_json = row.protocol_address_json;
+
     value.wire_type = row.wire_type;
     if (!(row.byte_order.empty())) value.byte_order = row.byte_order;
     value.value_type = row.value_type;
@@ -472,6 +484,7 @@ struct CfgPointYtRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgPointYtRowWrite*) { return "cfg_point_yt"; }
+
 YLT_REFL(CfgPointYtRowWrite, id, point_id, owner_device_id, binding_id, code, name, semantic_code,
          vendor_key, origin, address_space, address_offset, bit_offset, register_count,
          protocol_address_json, wire_type, byte_order, value_type, unit, decimals, scale_factor,
@@ -499,8 +512,10 @@ inline CfgPointYtRowWrite sql_row(const CfgPointYtRow& row) {
     value.address_offset = row.address_offset;
     value.bit_offset = row.bit_offset;
     value.register_count = row.register_count;
+
     if (!(row.protocol_address_json.empty()))
         value.protocol_address_json = row.protocol_address_json;
+
     value.wire_type = row.wire_type;
     if (!(row.byte_order.empty())) value.byte_order = row.byte_order;
     value.value_type = row.value_type;
@@ -550,6 +565,7 @@ struct CfgImportJobRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgImportJobRowWrite*) { return "cfg_import_job"; }
+
 YLT_REFL(CfgImportJobRowWrite, import_job_id, device_id, binding_id, source_kind, file_name,
          file_sha256, file_bytes, address_base, status, row_total, row_ok, row_warning, row_error,
          idempotency_key, submitted_by, submitted_at, finished_at, error_code, error_message)
@@ -613,6 +629,7 @@ struct CfgImportRowWrite {
 
 /** @brief 返回写入表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CfgImportRowWrite*) { return "cfg_import_row"; }
+
 YLT_REFL(CfgImportRowWrite, id, import_job_id, line_no, vendor_key, vendor_name, point_type,
          target_device_path, semantic_code, address_space, address_offset, bit_offset,
          register_count, protocol_address_json, wire_type, byte_order, value_type, scale_factor,
@@ -638,8 +655,10 @@ inline CfgImportRowWrite sql_row(const CfgImportRow& row) {
     value.address_offset = row.address_offset;
     value.bit_offset = row.bit_offset;
     value.register_count = row.register_count;
+
     if (!(row.protocol_address_json.empty()))
         value.protocol_address_json = row.protocol_address_json;
+
     value.wire_type = row.wire_type;
     value.byte_order = row.byte_order;
     value.value_type = row.value_type;

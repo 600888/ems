@@ -231,11 +231,14 @@ class RealtimeStoreBase : public IRealtimeStore {
                 keys.size(), Error{ErrorCode::InvalidArgument, WriteEffect::NotApplicable,
                                    "batch limit exceeded"});
         }
+
         std::vector<Result<Record>> out;
         out.reserve(keys.size());
+
         for (const auto& key : keys) {
             out.push_back(read(key, ctx));
         }
+
         return out;
     }
 
@@ -252,11 +255,14 @@ class RealtimeStoreBase : public IRealtimeStore {
                 requests.size(),
                 Error{ErrorCode::InvalidArgument, WriteEffect::NotApplied, "batch limit exceeded"});
         }
+
         std::vector<Result<WriteReceipt>> out;
         out.reserve(requests.size());
+
         for (const auto& request : requests) {
             out.push_back(compareExchange(request, ctx));
         }
+
         return out;
     }
 };

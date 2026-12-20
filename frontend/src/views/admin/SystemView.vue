@@ -6,6 +6,7 @@ import { errorMessage } from '@/api/http'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import AdminPageActions from '@/components/layout/AdminPageActions.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
+
 const route = useRoute(),
   audit = computed(() => route.name === 'audit'),
   busy = ref(false),
@@ -14,9 +15,11 @@ const route = useRoute(),
   more = ref(false),
   rows = ref<Record<string, unknown>[]>([]),
   metrics = ref<Record<string, unknown>>({})
+
 async function load() {
   busy.value = true
   error.value = ''
+
   try {
     if (audit.value) {
       const result = await request<{ items: Record<string, unknown>[]; has_more: boolean }>(
@@ -32,6 +35,7 @@ async function load() {
     busy.value = false
   }
 }
+
 onMounted(load)
 </script>
 <template>
@@ -39,8 +43,8 @@ onMounted(load)
     <AdminPageActions>
       <ActionBtn icon="refresh-cw" :loading="busy" @click="load">刷新</ActionBtn>
     </AdminPageActions>
-    <AsyncContent :loading="busy" :error="error" @retry="load"
-      ><section v-if="audit" class="panel flex min-h-0 flex-1 flex-col">
+    <AsyncContent :loading="busy" :error="error" @retry="load">
+      <section v-if="audit" class="panel flex min-h-0 flex-1 flex-col">
         <div class="min-h-0 flex-1 overflow-x-auto">
           <table class="identity-table">
             <thead>
@@ -76,9 +80,11 @@ onMounted(load)
                 load()
               }
             "
-            >上一页</ActionBtn
-          ><span class="text-body text-muted">第 {{ page }} 页</span
-          ><ActionBtn
+          >
+            上一页
+          </ActionBtn>
+          <span class="text-body text-muted">第 {{ page }} 页</span>
+          <ActionBtn
             :disabled="!more"
             @click="
               () => {
@@ -86,8 +92,9 @@ onMounted(load)
                 load()
               }
             "
-            >下一页</ActionBtn
           >
+            下一页
+          </ActionBtn>
         </div>
       </section>
       <section v-else class="panel overflow-x-auto p-6">
@@ -100,7 +107,7 @@ onMounted(load)
             </dd>
           </div>
         </dl>
-      </section></AsyncContent
-    >
+      </section>
+    </AsyncContent>
   </div>
 </template>

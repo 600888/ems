@@ -65,6 +65,7 @@ Json config(int port) { return {{"port", port}, {"ip", "127.0.0.1"}, {"timeout_m
 
 void lazy_load(PluginManager& manager) {
     CHECK(manager.loaded_library_count() == 0);
+
     {
         Plugin one(manager), two(manager);
         CHECK(one.instance != two.instance);
@@ -74,6 +75,7 @@ void lazy_load(PluginManager& manager) {
         CHECK(one.f.is_connected_fn(one.instance) == 0);
         CHECK(one.f.connect_fn(one.instance) == -1);
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 
@@ -92,6 +94,7 @@ void invalid_config(PluginManager& manager) {
         CHECK(plugin.f.init_fn(plugin.instance, invalid.dump().c_str()) == -1);
         CHECK(std::string(plugin.f.last_error_fn(plugin.instance)).size() > 0);
     }
+
     plugin.init(Json{{"connection", "COM9"},
                      {"rtu_addr", "1"},
                      {"timeout", 5},
@@ -99,18 +102,21 @@ void invalid_config(PluginManager& manager) {
                      {"databits", 8},
                      {"stopbits", 1},
                      {"parity", "E"}});
+
     CHECK(plugin.f.is_connected_fn(plugin.instance) == 0);
     CHECK(plugin.f.init_fn(plugin.instance, nullptr) == -1);
 }
 
 void client_read(PluginManager& manager) {
     auto device = std::make_shared<d::service::Device>();
+
     CHECK(device->define({0xF001,
                           "values",
                           {{2, d::model::DataType::int16},
                            {3, d::model::DataType::boolean},
                            {4, d::model::DataType::array},
                            {5, d::model::DataType::uint64}}}));
+
     CHECK(device->set({0xF001, 2, 0}, d::model::Int16{-123}));
     CHECK(device->set({0xF001, 3, 0}, d::model::Boolean{true}));
     CHECK(device->set({0xF001, 4, 0},
@@ -157,8 +163,10 @@ void client_write(PluginManager& manager) {
     auto registry = std::make_shared<d::service::ObjectRegistry>();
     CHECK(registry->register_object({0xF001, "set", {{2, d::model::DataType::int16, true, true}}},
                                     object));
+
     listener->async_accept([&](auto result) {
         if (!result) return;
+
         d::session::SessionOptions options;
         options.role = d::session::Role::server;
         options.server.bytes = {0, 0, 0, 0, 0, 0};
@@ -166,7 +174,9 @@ void client_write(PluginManager& manager) {
         d::service::ServerService service(session, registry);
         session->start();
     });
+
     std::thread worker([&] { runtime->run(); });
+
     auto stop = [&] {
         // 停止测试线程后再访问其拥有的 session，避免测试本身产生竞争。
         runtime->stop();
@@ -176,6 +186,7 @@ void client_write(PluginManager& manager) {
         runtime->restart();
         runtime->run_for(20ms);
     };
+
     try {
         Plugin plugin(manager);
         auto cfg = config(listener->local_port());
@@ -187,9 +198,11 @@ void client_write(PluginManager& manager) {
         CHECK(std::string(plugin.f.last_error_fn(plugin.instance)).find("allow_writes") !=
               std::string::npos);
         CHECK(plugin.f.disconnect_fn(plugin.instance) == 0);
+
         // 第二条连接由新一次接受接入，SET 不经过 EMS 只读服务端。
         listener->async_accept([&](auto result) {
             if (!result) return;
+
             d::session::SessionOptions options;
             options.role = d::session::Role::server;
             options.server.bytes = {0, 0, 0, 0, 0, 0};
@@ -197,6 +210,7 @@ void client_write(PluginManager& manager) {
             d::service::ServerService service(session, registry);
             session->start();
         });
+
         cfg["allow_writes"] = true;
         plugin.init(cfg);
         plugin.connect();
@@ -211,6 +225,7 @@ void client_write(PluginManager& manager) {
         stop();
         throw;
     }
+
     stop();
 }
 
@@ -254,6 +269,7 @@ void connection_failures(PluginManager& manager) {
     auto cfg = config(passive->local_port());
     cfg["timeout_ms"] = 50;
     plugin.init(cfg);
+
     for (int i = 0; i < 2; ++i) {
         const auto before = std::chrono::steady_clock::now();
         CHECK(plugin.f.connect_fn(plugin.instance) == -1);
@@ -263,6 +279,7 @@ void connection_failures(PluginManager& manager) {
               std::string::npos);
         CHECK(plugin.f.disconnect_fn(plugin.instance) == 0);
     }
+
     passive->close();
     runtime->run_for(10ms);
 }
@@ -294,6 +311,7 @@ int main(int argc, char** argv) {
             }
         } else
             return 2;
+
         CHECK(manager.loaded_library_count() == 0);
         std::cout << scenario << " passed\n";
         return 0;

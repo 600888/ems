@@ -42,6 +42,7 @@ std::string hex(const unsigned char* p, std::size_t n) {
         s += digits[p[i] >> 4];
         s += digits[p[i] & 15];
     }
+
     return s;
 }
 
@@ -118,6 +119,7 @@ std::string hash_password(const std::string& password) {
     if (argon2id_hash_encoded(3, 65536, 1, password.data(), password.size(), salt.data(), 16, 32,
                               encoded.data(), encoded.size()) != ARGON2_OK)
         throw ApiError(503, "Unavailable", "password_derivation_unavailable");
+
     return encoded.data();
 }
 
@@ -132,12 +134,16 @@ bool verify_password(const std::string& password, const std::string& encoded) {
                 end == 0 || m < 19456 || m > 65536 || t < 2 || t > 4 || p != 1 ||
                 encoded.size() > 256 || password.empty() || password.size() > 1024)
                 return false;
+
             const auto status = argon2id_verify(encoded.c_str(), password.data(), password.size());
             if (status == ARGON2_MEMORY_ALLOCATION_ERROR || status == ARGON2_THREAD_FAIL)
                 throw ApiError(503, "Unavailable", "password_derivation_unavailable");
+
             return status == ARGON2_OK;
         }
+
         if (password.empty() || password.size() > 1024) return false;
+
         std::istringstream input(encoded);
         std::string alg, count, salt, digest, extra;
         if (!std::getline(input, alg, '$') || !std::getline(input, count, '$') ||
@@ -151,6 +157,7 @@ bool verify_password(const std::string& password, const std::string& encoded) {
         // 限制配置中的计算成本，防止损坏哈希触发无界 CPU 消耗。
         auto iterations = std::stoul(count);
         if (iterations < 210000 || iterations > 1000000) return false;
+
         return secure_equal(digest, derive(password, salt, iterations));
     } catch (const ApiError&) {
         throw;
@@ -161,14 +168,18 @@ bool verify_password(const std::string& password, const std::string& encoded) {
 
 std::vector<char> digest_bytes(const std::string& value) {
     if (value.size() % 2) throw std::invalid_argument("hex");
+
     auto nibble = [](char c) -> int {
         if (c >= '0' && c <= '9') return c - '0';
         if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+
         throw std::invalid_argument("hex");
     };
+
     std::vector<char> bytes;
     for (std::size_t i = 0; i < value.size(); i += 2)
         bytes.push_back(char((nibble(value[i]) << 4) | nibble(value[i + 1])));
+
     return bytes;
 }
 
@@ -181,11 +192,13 @@ std::string random_csrf() {
     for (unsigned char c : bytes) {
         bits = (bits << 8) | c;
         count += 8;
+
         while (count >= 6) {
             count -= 6;
             out += alphabet[(bits >> count) & 63];
         }
     }
+
     if (count) out += alphabet[(bits << (6 - count)) & 63];
     return out;
 }

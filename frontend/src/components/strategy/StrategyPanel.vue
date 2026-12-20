@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PanelBox from '@/components/common/PanelBox.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
+
 defineProps<{ title: string; icon: string; flush?: boolean }>()
 </script>
 <template>

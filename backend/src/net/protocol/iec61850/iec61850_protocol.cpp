@@ -46,12 +46,14 @@ void require(bool condition, const std::string& message) {
 
 void fields(const Json& value, const std::set<std::string>& allowed) {
     require(value.is_object(), "configuration must be an object");
+
     for (auto it = value.begin(); it != value.end(); ++it)
         require(allowed.count(it.key()) != 0, "unsupported configuration field: " + it.key());
 }
 
 int integer(const Json& value, const char* key, int fallback, int minimum, int maximum) {
     if (!value.contains(key)) return fallback;
+
     const auto& item = value.at(key);
     require(item.is_number_integer(), std::string(key) + " must be an integer");
     const auto number = item.get<std::int64_t>();
@@ -66,8 +68,10 @@ std::vector<std::string> split(const std::string& text, char separator) {
         const auto end = text.find(separator, start);
         result.push_back(text.substr(start, end == std::string::npos ? end : end - start));
         if (end == std::string::npos) break;
+
         start = end + 1;
     } while (true);
+
     return result;
 }
 
@@ -109,9 +113,11 @@ Reference reference(const std::string& text) {
             step.index = std::stoi(digits);
             step.name.resize(bracket);
         }
+
         require(identifier(step.name), "invalid object reference: " + text);
         parsed.steps.push_back(std::move(step));
     }
+
     parsed.base = text.substr(0, slash + 1) + tokens[0] + "." + parsed.steps[0].name;
     return parsed;
 }
@@ -194,22 +200,27 @@ struct Config {
 Config configuration(const std::string& text) {
     auto value = Json::parse(text);
     require(value.is_object(), "config must be a JSON object");
+
     if (value.contains("settings")) {
         auto settings = value.at("settings");
         if (settings.is_string()) settings = Json::parse(settings.get<std::string>());
         require(settings.is_object(), "settings must be an object");
+
         for (auto it = settings.begin(); it != settings.end(); ++it)
             if (!value.contains(it.key())) value[it.key()] = it.value();
     }
+
     fields(value, {"settings", "protocol", "local_role", "role", "transport", "connection",
                    "timeout_ms", "poll_interval_ms", "retry_times", "max_sessions", "channel_id",
                    "name", "baud_rate", "data_bits", "stop_bits", "parity", "iec61850"});
     require(value.value("protocol", std::string("IEC61850")) == "IEC61850",
             "protocol must be IEC61850");
     const auto role = value.value("local_role", value.value("role", std::string("client")));
+
     const auto role_is_server = [](const std::string& name) {
         return name == "server" || name == "server_readonly";
     };
+
     require(role == "client" || role_is_server(role), "invalid MMS role");
     const auto other_role = value.value("role", role);
     require((role == "client" && other_role == "client") ||
@@ -224,11 +235,13 @@ Config configuration(const std::string& text) {
             "connection must be host:port");
     config.host = endpoint.substr(0, colon);
     const auto port = endpoint.substr(colon + 1);
+
     require(config.host.size() <= 253 &&
                 config.host.find_first_not_of(
                     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-") ==
                     std::string::npos,
             "only IPv4 addresses or DNS hostnames are supported");
+
     require(port.size() <= 5 && port.find_first_not_of("0123456789") == std::string::npos,
             "invalid port");
     config.port = std::stoi(port);
@@ -236,10 +249,12 @@ Config configuration(const std::string& text) {
     config.timeout = integer(value, "timeout_ms", 3000, 1, 60000);
     const auto& options = value.at("iec61850");
     require(options.is_object(), "iec61850 must be an object");
+
     if (config.server) {
         config.server_options = options.dump();
         return config;
     }
+
     fields(options, {"connect_timeout_ms", "discovery_timeout_ms", "read_mode", "stale_ms",
                      "allow_writes", "max_points", "max_model_nodes", "max_model_depth",
                      "report_queue_size", "datasets", "reports", "points"});
@@ -279,6 +294,7 @@ Config configuration(const std::string& text) {
             require(config.allow_writes, "write points require allow_writes=true");
             require(point.ref.find('(') == std::string::npos,
                     "array element writes are not supported");
+
             if (point.write_mode == "attribute") {
                 require(fc == "SP" && !item.contains("control"),
                         "attribute write requires SP and no control settings");
@@ -303,10 +319,12 @@ Config configuration(const std::string& text) {
                 point.interlock = control.at("interlock_check").get<bool>();
                 point.synchro = control.at("synchro_check").get<bool>();
             }
+
             require(!item.contains("quality_ref") && !item.contains("timestamp_ref") &&
                         !item.contains("invalid_values"),
                     "write points cannot contain read metadata");
         }
+
         point.type = item.value("mms_type", std::string());
         require(
             std::set<std::string>{"", "boolean", "integer", "unsigned", "float32", "float64"}.count(
@@ -316,17 +334,21 @@ Config configuration(const std::string& text) {
         point.timestamp = item.value("timestamp_ref", std::string());
         if (!point.quality.empty()) reference(point.quality);
         if (!point.timestamp.empty()) reference(point.timestamp);
+
         if (item.contains("invalid_values")) {
             require(item.at("invalid_values").is_array() && item.at("invalid_values").size() <= 256,
                     "invalid_values must be a bounded array");
+
             for (const auto& invalid : item.at("invalid_values")) {
                 require(invalid.is_number() && std::isfinite(invalid.get<double>()),
                         "invalid_values must contain finite numbers");
                 point.invalid.insert(invalid.get<double>());
             }
         }
+
         config.points.push_back(std::move(point));
     }
+
     if (options.contains("datasets")) {
         require(options.at("datasets").is_array() && options.at("datasets").size() <= 4096,
                 "datasets must be a bounded array");
@@ -338,6 +360,7 @@ Config configuration(const std::string& text) {
             config.required_datasets.insert(config.datasets.back());
         }
     }
+
     if (options.contains("reports")) {
         const auto& reports = options.at("reports");
         require(reports.is_array() && reports.size() <= 128, "invalid reports list");
@@ -360,6 +383,7 @@ Config configuration(const std::string& text) {
             report.required = item.value("required", true);
             report.gi = item.value("gi_on_connect", true);
             report.integrity = integer(item, "integrity_period_ms", 10000, 1000, 86400000);
+
             if (item.contains("trigger_options")) {
                 require(item.at("trigger_options").is_array(), "invalid trigger_options");
                 report.triggers = 0;
@@ -374,19 +398,23 @@ Config configuration(const std::string& text) {
                     report.triggers |= found->second;
                 }
             }
+
             require(!report.gi || (report.triggers & TRG_OPT_GI), "GI requires gi trigger");
             require(report.ref.find(".BR.") == std::string::npos || report.gi ||
                         (report.triggers & TRG_OPT_INTEGRITY),
                     "BRCB requires GI or integrity for a current-value baseline");
             require(config.read_mode != "report" || report.required,
                     "optional reports require hybrid mode");
+
             if (std::find(config.datasets.begin(), config.datasets.end(), report.dataset) ==
                 config.datasets.end())
                 config.datasets.push_back(report.dataset);
+
             if (report.required) config.required_datasets.insert(report.dataset);
             config.reports.push_back(std::move(report));
         }
     }
+
     require(config.read_mode == "poll" ? config.reports.empty() : !config.reports.empty(),
             "reports and read_mode do not match");
     return config;
@@ -428,6 +456,7 @@ std::vector<std::string> directory(IedConnection connection, const std::string& 
         require(data && std::strlen(data) <= 160, "invalid DataSet directory member");
         result.emplace_back(data);
     }
+
     return result;
 }
 
@@ -452,6 +481,7 @@ MmsVariableSpecification* descend(MmsVariableSpecification* spec, const std::vec
             require(spec && index >= 0, "model child does not exist: " + steps[i].name);
             path.push_back(index);
         }
+
         if (steps[i].index >= 0) {
             require(spec && MmsVariableSpecification_getType(spec) == MMS_ARRAY &&
                         steps[i].index < MmsVariableSpecification_getSize(spec),
@@ -460,6 +490,7 @@ MmsVariableSpecification* descend(MmsVariableSpecification* spec, const std::vec
             spec = MmsVariableSpecification_getArrayElementSpecification(spec);
         }
     }
+
     return spec;
 }
 
@@ -485,11 +516,13 @@ std::string type_name(MmsVariableSpecification* spec) {
 double number(MmsValue* value, MmsVariableSpecification* spec, Json& result) {
     const auto type = MmsValue_getType(value);
     if (type == MMS_BOOLEAN) return MmsValue_getBoolean(value) ? 1.0 : 0.0;
+
     if (type == MMS_FLOAT) {
         const double decoded = MmsValue_toDouble(value);
         require(std::isfinite(decoded), "non_finite_value");
         return decoded;
     }
+
     require(type == MMS_INTEGER || type == MMS_UNSIGNED, "non_numeric_value");
     // 公开 API 的 toUint32 会截断大整数；从有界 BER 编码解出完整整数。
     const int size = MmsValue_encodeMmsData(value, nullptr, 0, false);
@@ -502,6 +535,7 @@ double number(MmsValue* value, MmsVariableSpecification* spec, Json& result) {
     if (size == 11) {
         require(type == MMS_UNSIGNED && encoded[start++] == 0, "integer_encoding_out_of_range");
     }
+
     std::uint64_t raw = type == MMS_INTEGER && (encoded[start] & 0x80) ? UINT64_MAX : 0;
     for (int i = start; i < size; ++i) raw = (raw << 8) | encoded[i];
     const int width = MmsVariableSpecification_getSize(spec);
@@ -514,6 +548,7 @@ double number(MmsValue* value, MmsVariableSpecification* spec, Json& result) {
         require(raw <= exact, "integer_precision_loss");
         return static_cast<double>(raw);
     }
+
     std::int64_t signed_value;
     std::memcpy(&signed_value, &raw, sizeof(raw));
     require(width > 0 && width <= 64 &&
@@ -535,6 +570,7 @@ Value write_value(double value, MmsVariableSpecification* spec) {
         require(value == 0 || value == 1, "boolean_requires_zero_or_one");
         return Value(MmsValue_newBoolean(value != 0), MmsValue_delete);
     }
+
     if (type == MMS_FLOAT) {
         require(width == 32 || width == 64, "unsupported_float_width");
         require(width != 32 || std::abs(value) <= std::numeric_limits<float>::max(),
@@ -543,6 +579,7 @@ Value write_value(double value, MmsVariableSpecification* spec) {
             width == 32 ? MmsValue_newFloat(static_cast<float>(value)) : MmsValue_newDouble(value),
             MmsValue_delete);
     }
+
     require((type == MMS_INTEGER || type == MMS_UNSIGNED) && width > 0 && width <= 64,
             "unsupported_write_type");
     require(std::trunc(value) == value && std::abs(value) <= 9007199254740991.0,
@@ -562,6 +599,7 @@ Value write_value(double value, MmsVariableSpecification* spec) {
             encoded[i] = static_cast<std::uint8_t>(raw);
             raw >>= 8;
         }
+
         int start = 2;
         while (start < 9 && encoded[start] == 0 && !(encoded[start + 1] & 0x80)) ++start;
         encoded[start - 2] = 0x86;
@@ -571,6 +609,7 @@ Value write_value(double value, MmsVariableSpecification* spec) {
                                             static_cast<int>(encoded.size()), &end));
         require(result && end == encoded.size(), "cannot_encode_unsigned_value");
     }
+
     require(result != nullptr, "cannot_allocate_write_value");
     return result;
 }
@@ -664,16 +703,25 @@ class Iec61850Protocol::Impl {
     std::atomic<bool> stopping{false};
     bool resync{false}, fatal_report{false};
     std::thread worker;
+
     int poll_batch(const std::vector<std::string>& codes, std::string& output,
                    bool cache_only = false, Clock::time_point deadline = Clock::time_point::max());
+
     int render(const std::vector<std::string>& codes, const std::map<std::string, Sample>& samples,
                std::string& output);
+
     static void report_callback(void* parameter, ClientReport report) noexcept;
+
     void start_reports(Clock::time_point deadline);
+
     void stop_reports();
+
     void drain_reports();
+
     void invalidate(Subscription& subscription, const std::string& reason);
+
     bool refresh(Clock::time_point deadline);
+
     void run_reports() noexcept;
 
     ~Impl() { close(); }
@@ -683,11 +731,13 @@ class Iec61850Protocol::Impl {
         if (server) server->disconnect();
         cache.clear();
         datasets.clear();
+
         if (connection) {
             IedConnection_close(connection);
             IedConnection_destroy(connection);
             connection = nullptr;
         }
+
         // destroy joins the receiver before callback parameters and model specs are freed.
         controls.clear();
         targets.clear();
@@ -723,6 +773,7 @@ class Iec61850Protocol::Impl {
         } else if (type == MMS_STRUCTURE) {
             const int count = MmsVariableSpecification_getSize(spec);
             require(count >= 0 && count <= config.max_nodes, "model structure limit exceeded");
+
             for (int i = 0; i < count; ++i)
                 count_spec(MmsVariableSpecification_getChildSpecificationByIndex(spec, i),
                            depth + 1);
@@ -744,6 +795,7 @@ class Iec61850Protocol::Impl {
             count_spec(spec.get(), 1);
             found = roots.emplace(root_key, std::move(spec)).first;
         }
+
         std::vector<int> path;
         auto* spec = descend(found->second.get(), parsed.steps, path, true);
         require(spec != nullptr, "model object is absent: " + ref);
@@ -757,6 +809,7 @@ class Iec61850Protocol::Impl {
 
     void prepare(Clock::time_point deadline) {
         model_nodes = 0;
+
         for (std::size_t i = 0; i < config.points.size(); ++i) {
             budget(deadline);
             const auto& point = config.points[i];
@@ -769,6 +822,7 @@ class Iec61850Protocol::Impl {
                 points.emplace(point.code, i);
                 continue;
             }
+
             if (point.write_mode == "control") {
                 auto target = lookup(point.ref, point.fc, deadline);
                 require(MmsVariableSpecification_getType(target.spec) == MMS_STRUCTURE,
@@ -780,6 +834,7 @@ class Iec61850Protocol::Impl {
                          : nullptr;
                 if (!value_spec && oper)
                     value_spec = MmsVariableSpecification_getNamedVariableRecursive(oper, "setMag");
+
                 const bool composite =
                     value_spec && MmsVariableSpecification_getType(value_spec) == MMS_STRUCTURE;
                 if (composite) {
@@ -788,10 +843,12 @@ class Iec61850Protocol::Impl {
                     value_spec =
                         MmsVariableSpecification_getChildSpecificationByIndex(value_spec, 0);
                 }
+
                 require(value_spec && scalar(MmsVariableSpecification_getType(value_spec)),
                         "control has no scalar ctlVal: " + point.ref);
                 require(point.type.empty() || type_name(value_spec) == point.type,
                         "MMS ctlVal type mismatch: " + point.ref);
+
                 if (!controls.count(point.ref)) {
                     budget(deadline);
                     IedClientError code = IED_ERROR_OK;
@@ -807,22 +864,27 @@ class Iec61850Protocol::Impl {
                         ControlObjectClient_createEx(point.ref.c_str(), connection,
                                                      static_cast<ControlModel>(model), target.spec);
                     require(control->client != nullptr, "invalid control model: " + point.ref);
+
                     ControlObjectClient_setCommandTerminationHandler(
                         control->client,
                         [](void* parameter, ControlObjectClient client) {
                             auto& pending = *static_cast<Control*>(parameter);
                             std::lock_guard<std::mutex> lock(pending.mutex);
                             if (!pending.waiting) return;
+
                             pending.termination = ControlObjectClient_getLastApplError(client);
                             pending.terminated = true;
                             pending.wake.notify_all();
                         },
                         control.get());
+
                     controls.emplace(point.ref, std::move(control));
                 }
+
                 points.emplace(point.code, i);
                 continue;
             }
+
             add_target(point.ref, point.fc, deadline);
             auto* spec = targets.at(key(point.ref, point.fc)).spec;
             require(scalar(MmsVariableSpecification_getType(spec)),
@@ -831,6 +893,7 @@ class Iec61850Protocol::Impl {
                     "MMS type mismatch: " + point.ref);
             add_target(point.quality, point.fc, deadline);
             add_target(point.timestamp, point.fc, deadline);
+
             if (!point.quality.empty()) {
                 auto* quality = targets.at(key(point.quality, point.fc)).spec;
                 const int bits = MmsVariableSpecification_getSize(quality);
@@ -838,18 +901,22 @@ class Iec61850Protocol::Impl {
                             ((bits >= 13 && bits <= 16) || (bits >= -16 && bits <= -13)),
                         "quality_ref is not an IEC quality: " + point.quality);
             }
+
             if (!point.timestamp.empty())
                 require(MmsVariableSpecification_getType(
                             targets.at(key(point.timestamp, point.fc)).spec) == MMS_UTC_TIME,
                         "timestamp_ref is not UTC time: " + point.timestamp);
+
             points.emplace(point.code, i);
         }
+
         for (const auto& ref : config.datasets) {
             try {
                 budget(deadline);
                 Dataset dataset;
                 dataset.ref = ref;
                 dataset.directory = directory(connection, ref);
+
                 for (const auto& entry : dataset.directory) {
                     budget(deadline);
                     auto member = member_target(entry);
@@ -868,10 +935,12 @@ class Iec61850Protocol::Impl {
                              (target.ref[member.ref.size()] != '.' &&
                               target.ref[member.ref.size()] != '(')))
                             continue;
+
                         // 从共同 FCD 根构建两条模型索引路径，再取后缀，避免靠字段位置猜测。
                         const auto target_parsed = reference(target.ref);
                         const auto member_parsed = reference(member.ref);
                         if (target_parsed.base != member_parsed.base) continue;
+
                         std::vector<int> member_path, target_path;
                         auto* root = roots.at(key(target_parsed.base, target.fc)).get();
                         descend(root, member_parsed.steps, member_path, true);
@@ -880,19 +949,24 @@ class Iec61850Protocol::Impl {
                             !std::equal(member_path.begin(), member_path.end(),
                                         target_path.begin()))
                             continue;
+
                         compiled.projections.push_back(
                             {target_key, std::vector<int>(target_path.begin() + member_path.size(),
                                                           target_path.end())});
                     }
+
                     dataset.members.push_back(std::move(compiled));
                 }
+
                 datasets.push_back(std::move(dataset));
             } catch (const std::exception& failure) {
                 if (config.required_datasets.count(ref)) throw;
+
                 report_warning += ref + ": " + failure.what() + "; ";
                 if (report_warning.size() > 2048) report_warning.resize(2048);
             }
         }
+
         require(Clock::now() < deadline, "model discovery budget exceeded");
     }
 };
@@ -905,6 +979,7 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
             std::lock_guard<std::mutex> lock(owner.queue_mutex);
             if (!owner.accepting) return;
         }
+
         Event event;
         event.subscription = subscription.index;
         event.has_sequence = ClientReport_hasSeqNum(report);
@@ -912,23 +987,30 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
         event.has_conf_rev = ClientReport_hasConfRev(report);
         if (event.has_conf_rev) event.conf_rev = ClientReport_getConfRev(report);
         event.segmented = ClientReport_hasSubSeqNum(report);
+
         if (event.segmented) {
             event.sub_sequence = ClientReport_getSubSeqNum(report);
             event.more = ClientReport_getMoreSeqmentsFollow(report);
         }
+
         event.overflow = ClientReport_hasBufOvfl(report) && ClientReport_getBufOvfl(report);
         Json diagnostic{{"rcb_ref", subscription.config.ref}, {"buffered", subscription.buffered}};
         if (event.has_sequence) diagnostic["sequence"] = event.sequence;
         if (event.has_conf_rev) diagnostic["conf_rev"] = event.conf_rev;
+
         if (event.segmented) {
             diagnostic["sub_sequence"] = event.sub_sequence;
             diagnostic["more_segments"] = event.more;
         }
+
         if (ClientReport_hasBufOvfl(report)) diagnostic["buffer_overflow"] = event.overflow;
+
         if (ClientReport_hasTimestamp(report))
             diagnostic["time_of_entry"] = ClientReport_getTimestamp(report);
+
         if (const auto* id = ClientReport_getRptId(report))
             diagnostic["rpt_id"] = std::string(id).substr(0, 129);
+
         if (auto* entry = ClientReport_getEntryId(report)) {
             const int count = MmsValue_getOctetStringSize(entry);
             require(count <= 64, "report EntryID limit exceeded");
@@ -939,15 +1021,19 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
                 hex += digits[byte >> 4];
                 hex += digits[byte & 15];
             }
+
             diagnostic["entry_id"] = hex;
         }
+
         const auto& dataset = owner.datasets.at(subscription.dataset_index);
         if (!ClientReport_hasDataSetName(report) || !ClientReport_getDataSetName(report) ||
             dataset_ref(ClientReport_getDataSetName(report)) != dataset.ref)
             event.failure = "report_dataset_mismatch";
+
         auto* values = ClientReport_getDataSetValues(report);
         if (!values || MmsValue_getArraySize(values) != dataset.members.size())
             event.failure = "report_member_count_changed";
+
         const auto received = now_ms();
         const auto arrival = Clock::now();
         const auto group = subscription.config.ref + ":" + std::to_string(event.sequence);
@@ -955,6 +1041,7 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
             for (std::size_t i = 0; i < dataset.members.size(); ++i) {
                 const int reason = ClientReport_getReasonForInclusion(report, static_cast<int>(i));
                 if (reason == IEC61850_REASON_NOT_INCLUDED) continue;
+
                 event.included.push_back(i);
                 event.bytes += sizeof(std::size_t);
                 event.baseline_reasons =
@@ -968,6 +1055,7 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
                     auto* leaf = valid ? value : nullptr;
                     for (const int index : projection.path)
                         if (leaf) leaf = MmsValue_getElement(leaf, index);
+
                     Sample sample{
                         nullptr,  "report", group, leaf ? "" : "report_member_type_or_access_error",
                         received, arrival,  {},    {}};
@@ -979,6 +1067,7 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
                         require(sample.owned != nullptr, "cannot copy report scalar");
                         sample.value = sample.owned.get();
                     }
+
                     sample.report = diagnostic;
                     sample.report["reason"] = reason;
                     event.bytes +=
@@ -990,9 +1079,11 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
                 }
             }
         }
+
         {
             std::lock_guard<std::mutex> lock(owner.queue_mutex);
             if (!owner.accepting) return;
+
             if (owner.events.size() >= static_cast<std::size_t>(owner.config.queue_size) ||
                 owner.queued_bytes + event.bytes >
                     static_cast<std::size_t>(enum_value(PluginLimits::MaxResultBytes))) {
@@ -1002,6 +1093,7 @@ void Iec61850Protocol::Impl::report_callback(void* parameter, ClientReport repor
                 owner.events.push_back(std::move(event));
             }
         }
+
         owner.wake.notify_one();
     } catch (...) {
         try {
@@ -1019,10 +1111,13 @@ void Iec61850Protocol::Impl::stop_reports() {
         accepting = false;
         stopping = true;
     }
+
     wake.notify_all();
     if (worker.joinable()) worker.join();
+
     for (auto& subscription : subscriptions) {
         if (!connection) break;
+
         if (IedConnection_getState(connection) == IED_STATE_CONNECTED && subscription->rcb) {
             IedConnection_setRequestTimeout(
                 connection, static_cast<std::uint32_t>(std::min(config.timeout, 1000)));
@@ -1032,28 +1127,34 @@ void Iec61850Protocol::Impl::stop_reports() {
                 IedConnection_setRCBValues(connection, &ignored, subscription->rcb,
                                            RCB_ELEMENT_RPT_ENA, true);
             }
+
             if (subscription->reserved) {
                 if (subscription->buffered)
                     ClientReportControlBlock_setResvTms(subscription->rcb, 0);
                 else
                     ClientReportControlBlock_setResv(subscription->rcb, false);
+
                 IedConnection_setRCBValues(
                     connection, &ignored, subscription->rcb,
                     subscription->buffered ? RCB_ELEMENT_RESV_TMS : RCB_ELEMENT_RESV, true);
             }
         }
+
         // 底层函数等待持锁的接收回调退出；此处不能持有 queue_mutex。
         if (subscription->installed)
             IedConnection_uninstallReportHandler(connection, subscription->config.ref.c_str());
     }
+
     subscriptions.clear();
     assembly_bytes = 0;
+
     {
         std::lock_guard<std::mutex> lock(queue_mutex);
         events.clear();
         lost.clear();
         queued_bytes = 0;
     }
+
     resync = false;
     fatal_report = false;
     report_warning.clear();
@@ -1064,6 +1165,7 @@ void Iec61850Protocol::Impl::start_reports(Clock::time_point deadline) {
         std::lock_guard<std::mutex> lock(queue_mutex);
         accepting = true;
     }
+
     std::set<std::string> ids, coverage;
     for (const auto& configured : config.reports) {
         auto runtime = std::make_unique<Subscription>();
@@ -1074,6 +1176,7 @@ void Iec61850Protocol::Impl::start_reports(Clock::time_point deadline) {
             return item.ref == configured.dataset;
         });
         if (dataset == datasets.end() && !configured.required) continue;
+
         require(dataset != datasets.end(), "report DataSet has not been prepared");
         runtime->dataset_index = static_cast<std::size_t>(dataset - datasets.begin());
         subscriptions.push_back(std::move(runtime));
@@ -1097,28 +1200,35 @@ void Iec61850Protocol::Impl::start_reports(Clock::time_point deadline) {
                     require(MmsValue_getOctetStringOctet(const_cast<MmsValue*>(owner), i) == 0,
                             "RCB is owned by another association");
             }
+
             const auto* remote_dataset = ClientReportControlBlock_getDataSetReference(rcb);
             require(remote_dataset && dataset_ref(remote_dataset) == configured.dataset,
                     "RCB DataSet mismatch");
+
             if (!subscription.buffered)
                 require(!ClientReportControlBlock_getResv(rcb), "URCB is reserved");
+
             if (subscription.buffered && ClientReportControlBlock_hasResvTms(rcb))
                 require(ClientReportControlBlock_getResvTms(rcb) == 0, "BRCB is reserved");
+
             const auto* remote_id = ClientReportControlBlock_getRptId(rcb);
             std::string id = remote_id ? remote_id : "";
             if (id.empty()) {
                 id = configured.ref;
                 std::replace(id.begin(), id.end(), '.', '$');
             }
+
             require(ids.insert(id).second, "ambiguous RptId in one MMS association");
             subscription.rpt_id = id;
             subscription.id_claimed = true;
             subscription.conf_rev = ClientReportControlBlock_getConfRev(rcb);
+
             if (!subscription.buffered || ClientReportControlBlock_hasResvTms(rcb)) {
                 if (subscription.buffered)
                     ClientReportControlBlock_setResvTms(rcb, 1);
                 else
                     ClientReportControlBlock_setResv(rcb, true);
+
                 budget(deadline);
                 subscription.reserved = true;
                 IedConnection_setRCBValues(
@@ -1126,6 +1236,7 @@ void Iec61850Protocol::Impl::start_reports(Clock::time_point deadline) {
                     subscription.buffered ? RCB_ELEMENT_RESV_TMS : RCB_ELEMENT_RESV, true);
                 require(status == IED_ERROR_OK, "RCB reservation failed");
             }
+
             const int options =
                 RPT_OPT_SEQ_NUM | RPT_OPT_TIME_STAMP | RPT_OPT_REASON_FOR_INCLUSION |
                 RPT_OPT_DATA_SET | RPT_OPT_CONF_REV |
@@ -1140,12 +1251,14 @@ void Iec61850Protocol::Impl::start_reports(Clock::time_point deadline) {
             require(status == IED_ERROR_OK, "RCB trigger/options configuration failed");
             budget(deadline);
             IedConnection_getRCBValues(connection, &status, configured.ref.c_str(), rcb);
+
             require(status == IED_ERROR_OK &&
                         ClientReportControlBlock_getTrgOps(rcb) == configured.triggers &&
                         ClientReportControlBlock_getIntgPd(rcb) ==
                             static_cast<std::uint32_t>(configured.integrity) &&
                         (ClientReportControlBlock_getOptFlds(rcb) & options) == options,
                     "RCB readback mismatch");
+
             IedConnection_installReportHandler(connection, configured.ref.c_str(), id.c_str(),
                                                report_callback, &subscription);
             subscription.installed = true;
@@ -1154,23 +1267,28 @@ void Iec61850Protocol::Impl::start_reports(Clock::time_point deadline) {
             subscription.enabled = true;
             IedConnection_setRCBValues(connection, &status, rcb, RCB_ELEMENT_RPT_ENA, true);
             require(status == IED_ERROR_OK, "RCB enable failed");
+
             if (configured.gi) {
                 ClientReportControlBlock_setGI(rcb, true);
                 budget(deadline);
                 IedConnection_setRCBValues(connection, &status, rcb, RCB_ELEMENT_GI, true);
                 require(status == IED_ERROR_OK, "RCB GI failed");
             }
+
             for (const auto& member : dataset->members)
                 for (const auto& projection : member.projections)
                     coverage.insert(projection.target);
         } catch (const std::exception& failure) {
             if (configured.required) throw;
+
             report_warning += configured.ref + ": " + failure.what() + "; ";
             if (report_warning.size() > 2048) report_warning.resize(2048);
+
             if (subscription.installed) {
                 IedConnection_uninstallReportHandler(connection, configured.ref.c_str());
                 subscription.installed = false;
             }
+
             if (subscription.rcb && IedConnection_getState(connection) == IED_STATE_CONNECTED) {
                 IedConnection_setRequestTimeout(
                     connection, static_cast<std::uint32_t>(std::min(config.timeout, 1000)));
@@ -1181,25 +1299,30 @@ void Iec61850Protocol::Impl::start_reports(Clock::time_point deadline) {
                                                RCB_ELEMENT_RPT_ENA, true);
                     require(ignored == IED_ERROR_OK, "cannot disable optional RCB after failure");
                 }
+
                 if (subscription.reserved) {
                     if (subscription.buffered)
                         ClientReportControlBlock_setResvTms(subscription.rcb, 0);
                     else
                         ClientReportControlBlock_setResv(subscription.rcb, false);
+
                     IedConnection_setRCBValues(
                         connection, &ignored, subscription.rcb,
                         subscription.buffered ? RCB_ELEMENT_RESV_TMS : RCB_ELEMENT_RESV, true);
                     require(ignored == IED_ERROR_OK, "cannot release optional RCB after failure");
                 }
             }
+
             subscription.enabled = false;
             subscription.reserved = false;
+
             if (subscription.id_claimed) {
                 ids.erase(subscription.rpt_id);
                 subscription.id_claimed = false;
             }
         }
     }
+
     if (config.read_mode == "report")
         for (const auto& [target, _] : targets)
             require(coverage.count(target) != 0, "report mode target is not covered: " + target);
@@ -1218,6 +1341,7 @@ void Iec61850Protocol::Impl::invalidate(Subscription& subscription, const std::s
                                  {"resync_count", subscription.resync_count},
                                  {"last_resync_reason", reason}};
         }
+
     subscription.assembling = false;
     subscription.sequence_known = false;
     subscription.segments.clear();
@@ -1237,13 +1361,17 @@ void Iec61850Protocol::Impl::drain_reports() {
         missing.swap(lost);
         queued_bytes = 0;
     }
+
     for (const auto index : missing)
         if (index < subscriptions.size())
             invalidate(*subscriptions[index], "report_queue_overflow_or_copy_failure");
+
     for (auto& event : pending) {
         if (fatal_report) continue;
+
         auto& subscription = *subscriptions.at(event.subscription);
         if (!subscription.enabled || missing.count(event.subscription)) continue;
+
         if (!event.failure.empty() || !event.has_conf_rev ||
             event.conf_rev != subscription.conf_rev) {
             invalidate(subscription,
@@ -1253,11 +1381,13 @@ void Iec61850Protocol::Impl::drain_reports() {
                              (event.failure.empty() ? std::string("conf_rev") : event.failure);
             continue;
         }
+
         if (event.overflow || !event.has_sequence) {
             invalidate(subscription,
                        event.overflow ? "report_buffer_overflow" : "report_sequence_missing");
             continue;
         }
+
         if (event.segmented) {
             if (event.sub_sequence == 0) {
                 if (subscription.assembling) invalidate(subscription, "report_segment_restarted");
@@ -1269,38 +1399,48 @@ void Iec61850Protocol::Impl::drain_reports() {
                 subscription.segment_deadline =
                     Clock::now() + std::chrono::milliseconds(config.timeout);
             }
+
             if (!subscription.assembling || event.sequence != subscription.segment_sequence ||
                 event.sub_sequence != subscription.next_segment ||
                 Clock::now() > subscription.segment_deadline) {
                 invalidate(subscription, "report_segment_missing_or_expired");
                 continue;
             }
+
             ++subscription.next_segment;
+
             if (assembly_bytes + event.bytes >
                 static_cast<std::size_t>(enum_value(PluginLimits::MaxResultBytes))) {
                 invalidate(subscription, "report_assembly_byte_limit_exceeded");
                 continue;
             }
+
             bool duplicate = false;
             for (const auto member : event.included)
                 if (subscription.segment_included.count(member)) duplicate = true;
+
             if (duplicate) {
                 invalidate(subscription, "report_segment_duplicate_member");
                 continue;
             }
+
             assembly_bytes += event.bytes;
             subscription.segment_bytes += event.bytes;
+
             if ((event.more && subscription.next_segment == 0) ||
                 subscription.segment_bytes >
                     static_cast<std::size_t>(enum_value(PluginLimits::MaxResultBytes))) {
                 invalidate(subscription, "report_segment_limit_exceeded");
                 continue;
             }
+
             for (auto& [target, sample] : event.updates)
                 subscription.segments[target] = std::move(sample);
+
             subscription.segment_included.insert(event.included.begin(), event.included.end());
             subscription.segment_baseline = subscription.segment_baseline && event.baseline_reasons;
             if (event.more) continue;
+
             event.updates.swap(subscription.segments);
             event.included.assign(subscription.segment_included.begin(),
                                   subscription.segment_included.end());
@@ -1313,34 +1453,42 @@ void Iec61850Protocol::Impl::drain_reports() {
         } else if (subscription.assembling) {
             invalidate(subscription, "report_segment_interrupted");
         }
+
         const unsigned mask = subscription.buffered ? 65535 : 255;
         const bool gap = subscription.sequence_known &&
                          event.sequence != ((subscription.last_sequence + 1U) & mask);
         subscription.last_sequence = event.sequence;
         subscription.sequence_known = true;
+
         if (gap) {
             invalidate(subscription, "report_sequence_gap");
             continue;
         }
+
         if (subscription.awaiting_baseline) {
             if (!event.baseline_reasons ||
                 event.included.size() != datasets.at(subscription.dataset_index).members.size())
                 continue;
             subscription.awaiting_baseline = false;
         }
+
         for (auto& [target, sample] : event.updates) {
             sample.report["resync_count"] = subscription.resync_count;
+
             if (!subscription.last_resync_reason.empty())
                 sample.report["last_resync_reason"] = subscription.last_resync_reason;
+
             const auto previous = cache.find(target);
             if (previous == cache.end() || previous->second.source != "report" ||
                 previous->second.arrival <= sample.arrival)
                 cache[target] = std::move(sample);
         }
     }
+
     for (auto& subscription : subscriptions)
         if (subscription->assembling && Clock::now() > subscription->segment_deadline)
             invalidate(*subscription, "report_segment_timeout");
+
     if (fatal_report && connection) IedConnection_close(connection);
 }
 
@@ -1349,10 +1497,12 @@ bool Iec61850Protocol::Impl::refresh(Clock::time_point deadline) {
     std::vector<std::string> codes;
     for (const auto& point : config.points)
         if (point.write_mode.empty()) codes.push_back(point.code);
+
     std::string unused;
     const int result = poll_batch(codes, unused, true, deadline);
     if (result == 0) {
         resync = false;
+
         if (recovering)
             for (auto& subscription : subscriptions) {
                 if (!subscription->enabled || !subscription->buffered || !subscription->config.gi)
@@ -1369,6 +1519,7 @@ bool Iec61850Protocol::Impl::refresh(Clock::time_point deadline) {
                 }
             }
     }
+
     return result == 0;
 }
 
@@ -1381,10 +1532,13 @@ void Iec61850Protocol::Impl::run_reports() noexcept {
                 wake.wait_for(lock, std::chrono::milliseconds(100),
                               [&] { return stopping || !events.empty() || !lost.empty(); });
             }
+
             if (stopping) break;
+
             std::lock_guard<std::timed_mutex> lock(io_mutex);
             drain_reports();
             if (!connected() || fatal_report) continue;
+
             if (resync || (config.read_mode == "hybrid" && Clock::now() >= next_poll)) {
                 refresh(Clock::now() + std::chrono::milliseconds(config.timeout));
                 drain_reports();
@@ -1411,6 +1565,7 @@ void Iec61850Protocol::set_traffic_handler(ems_plugin_traffic_callback callback,
 
 int Iec61850Protocol::initialize(const std::string& text) {
     impl_->write_lock_timeout = false;
+
     try {
         require(!impl_->connected(), "disconnect before reconfiguring IEC61850");
         auto candidate = configuration(text);
@@ -1418,6 +1573,7 @@ int Iec61850Protocol::initialize(const std::string& text) {
         if (candidate.server)
             server = std::make_unique<MmsReadOnlyServer>(candidate.server_options, candidate.host,
                                                          candidate.port, impl_->traffic);
+
         impl_->close();
         impl_->server = std::move(server);
         impl_->config = std::move(candidate);
@@ -1433,16 +1589,19 @@ int Iec61850Protocol::initialize(const std::string& text) {
 int Iec61850Protocol::connect() {
     impl_->write_lock_timeout = false;
     if (impl_->connected()) return 0;
+
     if (impl_->server) {
         const int result = impl_->server->connect();
         impl_->error = impl_->server->last_error();
         return result;
     }
+
     try {
         require(impl_->initialized, "initialize before connecting IEC61850");
         impl_->close();
         impl_->connection = IedConnection_create();
         require(impl_->connection != nullptr, "cannot allocate IedConnection");
+
         MmsConnection_setRawMessageHandler(
             IedConnection_getMmsConnection(impl_->connection),
             [](void* user, uint8_t* bytes, int size, bool received) {
@@ -1450,6 +1609,7 @@ int Iec61850Protocol::connect() {
                     received ? EMS_TRAFFIC_RX : EMS_TRAFFIC_TX, bytes, size);
             },
             impl_->traffic.get());
+
         IedConnection_setConnectTimeout(impl_->connection, impl_->config.connect_timeout);
         IedConnection_setRequestTimeout(impl_->connection, impl_->config.timeout);
         IedClientError code = IED_ERROR_OK;
@@ -1460,6 +1620,7 @@ int Iec61850Protocol::connect() {
         const auto deadline =
             Clock::now() + std::chrono::milliseconds(impl_->config.discovery_timeout);
         impl_->prepare(deadline);
+
         if (impl_->config.read_mode != "poll") {
             impl_->stopping = false;
             impl_->start_reports(deadline);
@@ -1467,6 +1628,7 @@ int Iec61850Protocol::connect() {
             impl_->drain_reports();
             impl_->worker = std::thread([owner = impl_.get()] { owner->run_reports(); });
         }
+
         impl_->error.clear();
         return 0;
     } catch (const std::exception& error) {
@@ -1500,20 +1662,25 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
         impl_->write_lock_timeout = true;
         return -1;
     }
+
     impl_->write_lock_timeout = false;
+
     if (impl_->server) {
         const int result = impl_->server->write(code, value);
         impl_->error = impl_->server->last_error();
         return result;
     }
+
     bool sent = false, selected = false;
     Impl::Control* pending = nullptr;
+
     auto finish_pending = [&] {
         if (pending) {
             std::lock_guard<std::mutex> guard(pending->mutex);
             pending->waiting = false;
         }
     };
+
     try {
         require(impl_->initialized && impl_->config.allow_writes, "writes_not_enabled");
         require(impl_->connected(), "association_not_connected");
@@ -1521,11 +1688,13 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
         require(found != impl_->points.end(), "write_point_not_found");
         const auto& point = impl_->config.points[found->second];
         require(!point.write_mode.empty(), "point_is_read_only");
+
         deadline = std::min(
             deadline,
             Clock::now() + std::chrono::milliseconds(point.write_mode == "control"
                                                          ? point.control_timeout
                                                          : std::min(impl_->config.timeout, 3000)));
+
         if (point.write_mode == "attribute") {
             auto data = write_value(value, impl_->attributes.at(point.code).spec);
             require(data != nullptr, "cannot_allocate_write_value");
@@ -1534,9 +1703,11 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
             sent = true;
             IedConnection_writeObject(impl_->connection, &error, point.ref.c_str(), point.fc,
                                       data.get());
+
             if (error != IED_ERROR_OK) {
                 if (!explicit_rejection(error))
                     throw std::runtime_error("attribute_write ied_error=" + std::to_string(error));
+
                 impl_->error =
                     "IEC61850 rejected: attribute_write ied_error=" + std::to_string(error);
                 return -1;
@@ -1546,18 +1717,21 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
             auto* client = pending->client;
             auto data = write_value(value, pending->value_spec);
             require(data != nullptr, "cannot_allocate_control_value");
+
             if (pending->composite) {
                 Value structure(MmsValue_createEmptyStructure(1), MmsValue_delete);
                 require(structure != nullptr, "cannot_allocate_control_structure");
                 MmsValue_setElement(structure.get(), 0, data.release());
                 data = std::move(structure);
             }
+
             ControlObjectClient_setOrigin(client, point.origin_identifier.c_str(),
                                           point.origin_category);
             ControlObjectClient_setTestMode(client, point.test);
             ControlObjectClient_setInterlockCheck(client, point.interlock);
             ControlObjectClient_setSynchroCheck(client, point.synchro);
             const auto model = ControlObjectClient_getControlModel(client);
+
             auto failure = [&](const char* stage, bool may_execute) {
                 const auto error = ControlObjectClient_getLastError(client);
                 const auto application = ControlObjectClient_getLastApplError(client);
@@ -1569,8 +1743,10 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
                     sent = may_execute;
                     throw std::runtime_error(details);
                 }
+
                 impl_->error = "IEC61850 rejected: " + details;
             };
+
             if (model == 2 || model == 4) {
                 impl_->budget(deadline);
                 selected = true;
@@ -1582,32 +1758,41 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
                     return -1;
                 }
             }
+
             impl_->budget(deadline);
+
             {
                 std::lock_guard<std::mutex> guard(pending->mutex);
                 pending->waiting = true;
                 pending->terminated = false;
             }
+
             sent = true;
             const bool ok = ControlObjectClient_operate(client, data.get(), 0);
             if (!ok || ControlObjectClient_getLastError(client) != IED_ERROR_OK) {
                 failure("operate", true);
                 finish_pending();
+
                 if (selected && Clock::now() < deadline) {
                     impl_->budget(deadline);
                     if (!ControlObjectClient_cancel(client)) impl_->error += " cancel_failed";
                 }
+
                 return -1;
             }
+
             selected = false;
+
             if (model == 3 || model == 4) {
                 std::unique_lock<std::mutex> guard(pending->mutex);
                 while (!pending->terminated && impl_->connected() && Clock::now() < deadline)
                     pending->wake.wait_until(
                         guard, std::min(deadline, Clock::now() + std::chrono::milliseconds(20)));
+
                 require(pending->terminated, "command_termination_timeout_or_disconnect");
                 const auto application = pending->termination;
                 pending->waiting = false;
+
                 if (application.error != CONTROL_ERROR_NO_ERROR ||
                     application.addCause != ADD_CAUSE_UNKNOWN) {
                     impl_->error = "IEC61850 rejected: termination appl_error=" +
@@ -1616,8 +1801,10 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
                     return -1;
                 }
             }
+
             finish_pending();
         }
+
         impl_->error.clear();
         return 0;
     } catch (const std::exception& error) {
@@ -1632,6 +1819,7 @@ int Iec61850Protocol::write_until(const std::string& code, double value,
 
 std::string Iec61850Protocol::last_error() const {
     if (impl_->write_lock_timeout) return "IEC61850 not_sent: request_budget_exceeded";
+
     std::lock_guard<std::timed_mutex> lock(impl_->io_mutex);
     return impl_->error;
 }
@@ -1639,10 +1827,12 @@ std::string Iec61850Protocol::last_error() const {
 int Iec61850Protocol::update_image(const std::string& samples_json) {
     std::lock_guard<std::timed_mutex> lock(impl_->io_mutex);
     impl_->write_lock_timeout = false;
+
     if (!impl_->server) {
         impl_->error = "image update requires an initialized server";
         return -1;
     }
+
     const int result = impl_->server->update_image(samples_json);
     impl_->error = impl_->server->last_error();
     return result;
@@ -1651,21 +1841,26 @@ int Iec61850Protocol::update_image(const std::string& samples_json) {
 int Iec61850Protocol::read_batch(const std::vector<std::string>& codes, std::string& output) {
     std::lock_guard<std::timed_mutex> lock(impl_->io_mutex);
     impl_->write_lock_timeout = false;
+
     if (impl_->server) {
         const int result = impl_->server->read_batch(codes, output);
         impl_->error = impl_->server->last_error();
         return result;
     }
+
     if (impl_->config.read_mode == "poll") return impl_->poll_batch(codes, output);
+
     if (!impl_->initialized || codes.size() > static_cast<std::size_t>(impl_->config.max_points)) {
         impl_->error = "invalid batch";
         return -1;
     }
+
     for (const auto& code : codes)
         if (code.size() > 256) {
             impl_->error = "point code exceeds 256 bytes";
             return -1;
         }
+
     impl_->drain_reports();
     return impl_->render(codes, impl_->cache, output);
 }
@@ -1683,8 +1878,10 @@ int Iec61850Protocol::Impl::poll_batch(const std::vector<std::string>& codes, st
             require(code.size() <= 256, "point code exceeds 256 bytes");
             auto point = points.find(code);
             if (point == points.end()) continue;
+
             const auto& p = config.points[point->second];
             if (!p.write_mode.empty()) continue;
+
             requested.insert(key(p.ref, p.fc));
             if (!p.quality.empty()) requested.insert(key(p.quality, p.fc));
             if (!p.timestamp.empty()) requested.insert(key(p.timestamp, p.fc));
@@ -1700,7 +1897,9 @@ int Iec61850Protocol::Impl::poll_batch(const std::vector<std::string>& codes, st
                     for (const auto& projection : member.projections)
                         if (requested.count(projection.target) && !samples.count(projection.target))
                             needed = true;
+
                 if (!needed) continue;
+
                 auto received = now_ms();
                 auto arrival = Clock::now();
                 std::string failure;
@@ -1724,6 +1923,7 @@ int Iec61850Protocol::Impl::poll_batch(const std::vector<std::string>& codes, st
                 } catch (const std::exception& error) {
                     failure = error.what();
                 }
+
                 for (std::size_t i = 0; i < dataset.members.size(); ++i) {
                     const auto& member = dataset.members[i];
                     MmsValue* member_value =
@@ -1734,9 +1934,11 @@ int Iec61850Protocol::Impl::poll_batch(const std::vector<std::string>& codes, st
                                                            member.target.spec, member_value);
                     for (const auto& projection : member.projections) {
                         if (!requested.count(projection.target)) continue;
+
                         auto* leaf = valid ? member_value : nullptr;
                         for (const int index : projection.path)
                             if (leaf) leaf = MmsValue_getElement(leaf, index);
+
                         samples.emplace(
                             projection.target,
                             Sample{leaf,
@@ -1751,11 +1953,14 @@ int Iec61850Protocol::Impl::poll_batch(const std::vector<std::string>& codes, st
                     }
                 }
             }
+
             for (const auto& target_key : requested) {
                 if (samples.count(target_key)) continue;
+
                 Sample sample;
                 sample.source = "read";
                 sample.group = target_key;
+
                 try {
                     budget(deadline);
                     const auto& target = targets.at(target_key);
@@ -1771,11 +1976,13 @@ int Iec61850Protocol::Impl::poll_batch(const std::vector<std::string>& codes, st
                 } catch (const std::exception& error) {
                     sample.error = error.what();
                 }
+
                 sample.received = now_ms();
                 sample.arrival = Clock::now();
                 samples.emplace(target_key, std::move(sample));
             }
         }
+
         if (config.read_mode != "poll") {
             for (auto& [target, sample] : samples) {
                 if (sample.value) {
@@ -1784,20 +1991,26 @@ int Iec61850Protocol::Impl::poll_batch(const std::vector<std::string>& codes, st
                     require(sample.owned != nullptr, "cannot copy cached sample");
                     sample.value = sample.owned.get();
                 }
+
                 const auto previous = cache.find(target);
                 if (previous != cache.end() && previous->second.report.contains("resync_reason")) {
                     sample.report = previous->second.report;
                     sample.report["recovered"] = sample.value && sample.error.empty();
                 }
+
                 cache[target] = sample;
             }
         }
+
         if (cache_only) {
             output.clear();
+
             for (const auto& [_, sample] : samples)
                 if (!sample.value || !sample.error.empty()) return -1;
+
             return active && connected() ? 0 : -1;
         }
+
         return render(codes, samples, output);
     } catch (const std::exception& failure) {
         output.clear();
@@ -1828,6 +2041,7 @@ int Iec61850Protocol::Impl::render(const std::vector<std::string>& codes,
                 if (found != samples.end() && !found->second.report.is_null())
                     item["report"] = found->second.report;
             }
+
             try {
                 require(still_connected, "disconnected");
                 const auto found = points.find(code);
@@ -1848,17 +2062,21 @@ int Iec61850Protocol::Impl::render(const std::vector<std::string>& codes,
                 bool coherent = true;
                 bool good_quality = true;
                 bool good_time = true;
+
                 auto metadata = [&](const std::string& ref) -> MmsValue* {
                     auto& extra = samples.at(key(ref, p.fc));
                     coherent = coherent && sample.group == extra.group;
                     require(extra.value && extra.error.empty(),
                             "metadata_read_failed: " + ref + " " + extra.error);
+
                     if (!extra.report.is_null() && extra.arrival >= sample.arrival) {
                         item["report"] = extra.report;
                         item["source"] = extra.source;
                     }
+
                     return extra.value;
                 };
+
                 if (!p.quality.empty()) {
                     auto* q = metadata(p.quality);
                     require(
@@ -1869,6 +2087,7 @@ int Iec61850Protocol::Impl::render(const std::vector<std::string>& codes,
                     item["quality_source"] = "device";
                     good_quality = (quality & 0x1fff) == 0;
                 }
+
                 if (!p.timestamp.empty()) {
                     auto* timestamp = metadata(p.timestamp);
                     const auto time_quality = MmsValue_getUtcTimeQuality(timestamp);
@@ -1877,6 +2096,7 @@ int Iec61850Protocol::Impl::render(const std::vector<std::string>& codes,
                     item["time_quality"] = time_quality;
                     good_time = (time_quality & 0x60) == 0;
                 }
+
                 item["metadata_coherent"] = coherent;
                 require(!config.stale || Clock::now() - sample.arrival <=
                                              std::chrono::milliseconds(config.stale),
@@ -1890,13 +2110,16 @@ int Iec61850Protocol::Impl::render(const std::vector<std::string>& codes,
             } catch (const std::exception& error) {
                 item["error"] = error.what();
             }
+
             bytes += item.dump().size() + 1;
             require(bytes <= static_cast<std::size_t>(enum_value(PluginLimits::MaxResultBytes)),
                     "result size exceeds 8 MiB; split the batch");
             result.push_back(std::move(item));
         }
+
         if (!report_warning.empty())
             for (auto& item : result) item["report_warning"] = report_warning;
+
         output = result.dump();
         require(
             output.size() + 1 <= static_cast<std::size_t>(enum_value(PluginLimits::MaxResultBytes)),

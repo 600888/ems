@@ -6,10 +6,12 @@ import DeviceToolbar from '@/components/admin/DeviceToolbar.vue'
 import UnderlineTabs from '@/components/common/UnderlineTabs.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import { useDeviceStore } from '@/stores/device'
+
 const device = useDeviceStore(),
   route = useRoute(),
   router = useRouter()
 const id = computed(() => String(route.params.id))
+
 const tabs = [
   { key: 'basic', label: '基本信息', path: 'basic' },
   { key: 'channels', label: '通道绑定', path: 'channels' },
@@ -17,7 +19,9 @@ const tabs = [
   { key: 'mapping', label: '四遥点位', path: 'points/mapping' },
   { key: 'validate', label: '配置检查', path: 'release' },
 ]
+
 const active = computed(() => tabs.find((t) => route.path.endsWith(t.path))?.key ?? 'basic')
+
 watch(
   id,
   () => {
@@ -32,9 +36,9 @@ watch(
     <section class="workspace-content">
       <DeviceToolbar>
         <h2 class="text-title font-semibold">{{ device.current?.name ?? id }}</h2>
-        <span class="text-small text-muted"
-          >{{ device.current?.code }} · {{ device.current?.device_type_code }}</span
-        >
+        <span class="text-small text-muted">
+          {{ device.current?.code }} · {{ device.current?.device_type_code }}
+        </span>
       </DeviceToolbar>
       <section class="panel shrink-0 overflow-hidden">
         <UnderlineTabs

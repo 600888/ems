@@ -19,6 +19,7 @@ void configure_framework_logging() {
     trantor::Logger::setLogLevel(static_cast<trantor::Logger::LogLevel>(
         level == LV::off ? trantor::Logger::kNumberOfLogLevels : static_cast<int>(level)));
     trantor::Logger::setDisplayLocalTime(true);
+
     trantor::Logger::setOutputFunction(
         [logger](const char* data, std::uint64_t length) {
             std::string_view message(data, static_cast<std::size_t>(length));

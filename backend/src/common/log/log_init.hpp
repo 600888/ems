@@ -106,6 +106,7 @@ class LogInitializer {
                 std::cerr << "无法打开日志配置文件: " << logConfPath() << std::endl;
                 return logConfMap;
             }
+
             std::string jsonContent((std::istreambuf_iterator<char>(in)),
                                     std::istreambuf_iterator<char>());
             in.close();
@@ -125,19 +126,23 @@ class LogInitializer {
                             logInfo.level = logLevelMap[levelStr];
                         }
                     }
+
                     if (mod.contains("file_size") && mod["file_size"].is_number_integer()) {
                         auto fileSize = mod["file_size"].get<int>();
                         if (fileSize > 0) logInfo.fileSize = fileSize;
                     }
+
                     if (mod.contains("count") && mod["count"].is_number_integer()) {
                         auto count = mod["count"].get<int>();
                         if (count > 0) logInfo.count = count;
                     }
+
                     logConfMap[modulesStr] = logInfo;
                 }
             }
         } catch (...) {
         }
+
         return logConfMap;
     }
 

@@ -35,11 +35,13 @@ const task = useAsyncTask(),
   sessionTask = useAsyncTask(),
   saveTask = useAsyncTask()
 const access = reactive<UserAccess>({ role_code: 'observer', scope_mode: 'selected', scopes: [] })
+
 const tabs = [
   { key: 'basic', label: '基本资料' },
   { key: 'access', label: '角色与范围' },
   { key: 'security', label: '安全与会话' },
 ]
+
 const active = computed(() =>
   tabs.some((tab) => tab.key === route.params.tab) ? String(route.params.tab) : 'basic',
 )
@@ -47,28 +49,35 @@ const own = computed(() => user.value?.user_id === auth.user?.user_id)
 const locked = computed(() =>
   Boolean(user.value?.locked_until && Date.parse(user.value.locked_until) > Date.now()),
 )
+
 async function loadSessions() {
   if (user.value)
     await sessionTask.run(async () => {
       sessions.value = (await usersApi.sessions(user.value!.user_id)).items
     })
 }
+
 async function load() {
   await task.run(async () => {
     const id = String(route.params.userId)
     const [result] = await Promise.all([usersApi.detail(id), users.loadCapabilities()])
     if (id !== String(route.params.userId)) return
+
     user.value = result
     name.value = result.display_name
+
     Object.assign(access, {
       role_code: result.role_code,
       scope_mode: result.scope_mode,
       scopes: result.scopes.map((scope) => ({ ...scope })),
     })
+
     await loadSessions()
   })
 }
+
 const security = useSecurityAction(load)
+
 watch(
   () => route.params.userId,
   () => {
@@ -77,6 +86,7 @@ watch(
   },
   { immediate: true },
 )
+
 watch(
   () => access.role_code,
   (role) => {
@@ -86,9 +96,12 @@ watch(
     }
   },
 )
+
 function saveAccess() {
   if (!user.value || own.value) return
+
   const current = user.value
+
   security.request(
     {
       title: '保存角色与设备授权',
@@ -102,11 +115,14 @@ function saveAccess() {
     },
   )
 }
+
 async function saveName() {
   if (!user.value || own.value) return
+
   nameError.value =
     name.value.trim() && Array.from(name.value.trim()).length <= 64 ? '' : '姓名应为 1–64 个字符'
   if (nameError.value) return
+
   await saveTask.run(async () => {
     user.value = await usersApi.update(
       user.value!.user_id,
@@ -116,9 +132,12 @@ async function saveName() {
     ElMessage.success('用户资料已保存')
   })
 }
+
 function resetPassword() {
   if (!user.value || own.value) return
+
   const current = user.value
+
   security.request(
     {
       title: '重置临时密码',
@@ -137,9 +156,12 @@ function resetPassword() {
     },
   )
 }
+
 function unlock() {
   if (!user.value || own.value) return
+
   const current = user.value
+
   security.request(
     {
       title: '解除账号锁定',
@@ -152,9 +174,12 @@ function unlock() {
     },
   )
 }
+
 function revoke(session?: SessionSummary) {
   if (!user.value) return
+
   const current = user.value
+
   security.request(
     {
       title: session ? '退出会话' : '退出全部会话',
@@ -184,16 +209,18 @@ function revoke(session?: SessionSummary) {
         </p>
       </div>
       <AdminPageActions>
-        <ActionBtn icon="chevron-left" @click="router.push({ name: 'users' })"
-          >返回用户列表</ActionBtn
-        ><ActionBtn
+        <ActionBtn icon="chevron-left" @click="router.push({ name: 'users' })">
+          返回用户列表
+        </ActionBtn>
+        <ActionBtn
           v-if="active === 'access' && auth.can('user.grant') && !own"
           variant="primary"
           icon="check"
           :disabled="task.busy.value || !user"
           @click="saveAccess"
-          >保存授权</ActionBtn
         >
+          保存授权
+        </ActionBtn>
       </AdminPageActions>
     </div>
     <UnderlineTabs
@@ -217,7 +244,8 @@ function revoke(session?: SessionSummary) {
         >
           <section class="panel flex min-h-0 flex-col gap-[22px] p-6">
             <h2 class="text-section font-semibold">用户角色</h2>
-            <RolePicker v-model="access.role_code" :disabled="own" /><ScopePicker
+            <RolePicker v-model="access.role_code" :disabled="own" />
+            <ScopePicker
               v-model="access.scopes"
               v-model:scope-mode="access.scope_mode"
               :role="access.role_code"
@@ -245,15 +273,17 @@ function revoke(session?: SessionSummary) {
                 :key="row.label"
                 class="flex items-center gap-3"
               >
-                <PermissionMark :allowed="row.roles.includes(access.role_code)" /><span
+                <PermissionMark :allowed="row.roles.includes(access.role_code)" />
+                <span
                   class="text-body"
                   :class="!row.roles.includes(access.role_code) && 'text-muted'"
-                  >{{ row.label }}</span
                 >
+                  {{ row.label }}
+                </span>
               </div>
-              <router-link :to="{ name: 'roles' }" class="identity-text-action"
-                >查看三类角色权限矩阵 ↗</router-link
-              >
+              <router-link :to="{ name: 'roles' }" class="identity-text-action">
+                查看三类角色权限矩阵 ↗
+              </router-link>
             </section>
             <InfoBar
               title="保存后将使该用户退出"
@@ -279,10 +309,10 @@ function revoke(session?: SessionSummary) {
               </div>
             </div>
             <div class="flex gap-3">
-              <RoleBadge :role="user.role_code" /><span
-                :class="user.status === 'enabled' ? 'text-ok' : 'text-muted'"
-                >{{ user.status === 'enabled' ? '已启用' : '已停用' }}</span
-              >
+              <RoleBadge :role="user.role_code" />
+              <span :class="user.status === 'enabled' ? 'text-ok' : 'text-muted'">
+                {{ user.status === 'enabled' ? '已启用' : '已停用' }}
+              </span>
             </div>
             <dl class="flex flex-col gap-5">
               <div>
@@ -307,15 +337,16 @@ function revoke(session?: SessionSummary) {
               </div>
             </dl>
             <div class="flex-1" />
-            <template v-if="!own && auth.can('user.security')"
-              ><ActionBtn v-if="locked" icon="lock-keyhole" @click="unlock">解除锁定</ActionBtn
-              ><ActionBtn icon="key-round" @click="resetPassword">重置临时密码</ActionBtn
-              ><InfoBar
+            <template v-if="!own && auth.can('user.security')">
+              <ActionBtn v-if="locked" icon="lock-keyhole" @click="unlock">解除锁定</ActionBtn>
+              <ActionBtn icon="key-round" @click="resetPassword">重置临时密码</ActionBtn>
+              <InfoBar
                 title="重置后需重新登录"
                 text="将撤销全部会话，并要求用户首次登录设置个人密码。"
                 tone="warn"
                 size="md"
-            /></template>
+              />
+            </template>
           </aside>
           <SessionList
             :sessions="sessions"
@@ -333,18 +364,22 @@ function revoke(session?: SessionSummary) {
         >
           <h2 class="text-section font-semibold">基本资料</h2>
           <div class="grid gap-6 sm:grid-cols-2">
-            <FormField label="用户名" hint="用户名创建后不可修改" v-slot="field"
-              ><el-input :id="field.id" :model-value="user.username" disabled /></FormField
-            ><FormField label="姓名" :error="nameError" v-slot="field"
-              ><el-input :id="field.id" v-model="name" :disabled="own || saveTask.busy.value"
-            /></FormField>
+            <FormField label="用户名" hint="用户名创建后不可修改" v-slot="field">
+              <el-input :id="field.id" :model-value="user.username" disabled />
+            </FormField>
+            <FormField label="姓名" :error="nameError" v-slot="field">
+              <el-input :id="field.id" v-model="name" :disabled="own || saveTask.busy.value" />
+            </FormField>
           </div>
           <div class="flex items-center gap-4">
-            <RoleBadge :role="user.role_code" /><span class="text-body text-muted">{{
-              user.scope_mode === 'all'
-                ? '全部站与设备'
-                : scopeLabels(user.scopes, users.tree).join('；') || '未分配设备范围'
-            }}</span>
+            <RoleBadge :role="user.role_code" />
+            <span class="text-body text-muted">
+              {{
+                user.scope_mode === 'all'
+                  ? '全部站与设备'
+                  : scopeLabels(user.scopes, users.tree).join('；') || '未分配设备范围'
+              }}
+            </span>
           </div>
           <InfoBar
             v-if="saveTask.error.value"
@@ -353,10 +388,10 @@ function revoke(session?: SessionSummary) {
             size="md"
           />
           <div class="flex justify-end">
-            <ActionBtn v-if="own" @click="router.push('/profile')">进入个人中心</ActionBtn
-            ><ActionBtn v-else type="submit" variant="primary" :loading="saveTask.busy.value"
-              >保存资料</ActionBtn
-            >
+            <ActionBtn v-if="own" @click="router.push('/profile')">进入个人中心</ActionBtn>
+            <ActionBtn v-else type="submit" variant="primary" :loading="saveTask.busy.value">
+              保存资料
+            </ActionBtn>
           </div>
         </form>
       </template>

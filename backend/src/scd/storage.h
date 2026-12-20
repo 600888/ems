@@ -79,6 +79,7 @@ class HistoryConsumer {
      */
     core::Status process(const messaging::Delivery& delivery, const core::CallContext& ctx,
                          BatchReport& report);
+
     IHistoryFeed& feed_;
     database::IDatabase& database_;
     database::IHistoryCatalogRepository& repository_;

@@ -25,9 +25,9 @@ const emit = defineEmits<{ 'update:modelValue': [key: string] }>()
       @click="emit('update:modelValue', item.key)"
     >
       {{ item.label }}
-      <span v-if="item.count !== undefined" class="text-caption font-normal text-subtle">{{
-        item.count
-      }}</span>
+      <span v-if="item.count !== undefined" class="text-caption font-normal text-subtle">
+        {{ item.count }}
+      </span>
       <span
         v-if="item.key === modelValue"
         class="absolute -bottom-px left-0 right-0 h-[2px] bg-accent"

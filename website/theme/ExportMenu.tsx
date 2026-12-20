@@ -28,6 +28,7 @@ function downloadBlob(blob: Blob, filename: string) {
 function rawCandidates(pathname: string): string[] {
   const clean = pathname.replace(/\/+$/, '')
   if (!clean) return ['/raw/index.mdx', '/raw/index.md']
+
   return [`${clean}.md`, `${clean}.mdx`, `${clean}/index.md`, `${clean}/index.mdx`]
 }
 
@@ -36,8 +37,10 @@ async function exportMarkdown() {
     try {
       const res = await fetch(url)
       if (!res.ok) continue
+
       const text = await res.text()
       if (!text.trim()) continue
+
       downloadBlob(
         new Blob([text], { type: 'text/markdown;charset=utf-8' }),
         `${safeName(docTitle())}.md`,
@@ -47,6 +50,7 @@ async function exportMarkdown() {
       // 尝试下一个候选路径
     }
   }
+
   alert('未找到当前页面的 Markdown 源文件')
 }
 
@@ -60,6 +64,7 @@ function buildWordHtml(content: Element, title: string): string {
   clone
     .querySelectorAll('script, style, button, input, nav, [data-export-ignore]')
     .forEach((el) => el.remove())
+
   clone.querySelectorAll('svg').forEach((svg) => {
     const p = document.createElement('p')
     p.textContent = '[图表：请在网页版或导出的 PDF 中查看]'
@@ -67,6 +72,7 @@ function buildWordHtml(content: Element, title: string): string {
     p.style.fontStyle = 'italic'
     svg.replaceWith(p)
   })
+
   const body = escapeHtml(title)
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">
@@ -101,10 +107,12 @@ function escapeHtml(s: string): string {
 
 async function exportWord() {
   const content = document.querySelector('.rp-doc, .rp-doc-layout__overview')
+
   if (!content) {
     alert('当前页面没有可导出的正文')
     return
   }
+
   try {
     const { default: htmlDocx } = await import('html-docx-js/dist/html-docx')
     const title = docTitle()
@@ -131,12 +139,15 @@ export function ExportMenu() {
 
   useEffect(() => {
     if (!open) return
+
     const onDown = (e: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false)
     }
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
     }
+
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {

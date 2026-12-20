@@ -49,13 +49,16 @@ DeviceTypeDefinition PcsDeviceModel::definition() const {
     add_point(type, "reactive_power_setpoint", PointType::YC, ValueType::Double, "kvar");
     add_point(type, "dc_voltage", PointType::YC, ValueType::Double, "V");
     add_point(type, "dc_current", PointType::YC, ValueType::Double, "A");
+
     for (const char* code : {"ac_voltage_a", "ac_voltage_b", "ac_voltage_c", "ac_voltage_ab",
                              "ac_voltage_bc", "ac_voltage_ca"}) {
         add_point(type, code, PointType::YC, ValueType::Double, "V");
     }
+
     for (const char* code : {"ac_current_a", "ac_current_b", "ac_current_c"}) {
         add_point(type, code, PointType::YC, ValueType::Double, "A");
     }
+
     add_point(type, "frequency", PointType::YC, ValueType::Double, "Hz");
     add_point(type, "max_charge_power", PointType::YC, ValueType::Double, "kW");
     add_point(type, "max_discharge_power", PointType::YC, ValueType::Double, "kW");

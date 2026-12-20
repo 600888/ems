@@ -30,6 +30,7 @@ struct WiringReference {
 class IWiringRepository {
    public:
     virtual ~IWiringRepository() = default;
+
     /** @brief 查询站内摘要和总数。
      * @param[in,out] tx 活动事务。
      * @param[in] station 站根 ID。
@@ -41,6 +42,7 @@ class IWiringRepository {
     virtual core::Result<WiringPage> list(ITransaction& tx, const std::string& station,
                                           std::size_t offset, std::size_t limit,
                                           const core::CallContext& ctx) = 0;
+
     /** @brief 按站和图纸 ID 查询，缺失返回空值。
      * @param[in,out] tx 活动事务。
      * @param[in] station 站根 ID。
@@ -53,6 +55,7 @@ class IWiringRepository {
                                                         const std::string& station,
                                                         const std::string& id, bool lock,
                                                         const core::CallContext& ctx) = 0;
+
     /** @brief 写入完整图纸，更新时调用方须先锁行。
      * @param[in,out] tx 活动事务。
      * @param[in] row 完整图纸。
@@ -62,6 +65,7 @@ class IWiringRepository {
      */
     virtual core::Result<bool> save(ITransaction& tx, const WiringRow& row, bool create,
                                     const core::CallContext& ctx) = 0;
+
     /** @brief 删除已锁定的图纸。
      * @param[in,out] tx 活动事务。
      * @param[in] station 站根 ID。
@@ -71,6 +75,7 @@ class IWiringRepository {
      */
     virtual core::Result<core::Unit> erase(ITransaction& tx, const std::string& station,
                                            const std::string& id, const core::CallContext& ctx) = 0;
+
     /** @brief 批量读取设备父链或遥测、遥信定义。
      * @param[in,out] tx 活动事务。
      * @param[in] source 指定工程表。
@@ -82,6 +87,7 @@ class IWiringRepository {
                                                                   WiringSource source,
                                                                   const std::set<std::string>& ids,
                                                                   const core::CallContext& ctx) = 0;
+
     /** @brief 按 ID 游标锁定一小批整站清空涉及的图纸。
      * @param[in,out] tx 活动事务。
      * @param[in] station 站根 ID。

@@ -41,11 +41,13 @@ TEST(TaosLive, AlarmWritesRetainEqualTimeEventsAndReplayWithoutDuplicates) {
 
         ~Cleanup() {
             if (!connection) return;
+
             for (const auto* prefix : {"alarm_event_", "alarm_state_"}) {
                 const auto sql =
                     "DROP TABLE IF EXISTS ems_history." + std::string(prefix) + station_hex;
                 if (auto result = taos_query(connection, sql.c_str())) taos_free_result(result);
             }
+
             taos_close(connection);
         }
     } cleanup{taos_connect(options.taos.host.c_str(), options.taos.user.c_str(),
@@ -54,6 +56,7 @@ TEST(TaosLive, AlarmWritesRetainEqualTimeEventsAndReplayWithoutDuplicates) {
               {}};
 
     ASSERT_NE(cleanup.connection, nullptr);
+
     for (const unsigned char c : station) {
         cleanup.station_hex += "0123456789abcdef"[c >> 4];
         cleanup.station_hex += "0123456789abcdef"[c & 15];
@@ -64,6 +67,7 @@ TEST(TaosLive, AlarmWritesRetainEqualTimeEventsAndReplayWithoutDuplicates) {
         ASSERT_TRUE(core::is_ok(status))
             << (core::is_ok(status) ? "" : core::error_of(status).message);
     }
+
     AlarmArchiveQuery query{occurred.station_id, 1, {}, now, now};
     const auto snapshots = store->read_alarms(query, ctx);
     ASSERT_TRUE(core::is_ok(snapshots))
@@ -76,6 +80,7 @@ TEST(TaosLive, AlarmWritesRetainEqualTimeEventsAndReplayWithoutDuplicates) {
     const auto events = store->read_alarms(query, ctx);
     ASSERT_TRUE(core::is_ok(events)) << (core::is_ok(events) ? "" : core::error_of(events).message);
     EXPECT_EQ(core::value_of(events).size(), 2u);
+
     for (const auto* prefix : {"alarm_event_", "alarm_state_"}) {
         const bool state = std::string_view(prefix) == "alarm_state_";
         const auto sql = "SELECT event_id,payload FROM ems_history." + std::string(prefix) +
@@ -84,6 +89,7 @@ TEST(TaosLive, AlarmWritesRetainEqualTimeEventsAndReplayWithoutDuplicates) {
             taos_query(cleanup.connection, sql.c_str()), &taos_free_result);
         ASSERT_TRUE(rows);
         ASSERT_EQ(taos_errno(rows.get()), 0);
+
         for (const auto* expected : {&occurred, &cleared}) {
             auto row = taos_fetch_row(rows.get());
             ASSERT_NE(row, nullptr);
@@ -96,6 +102,7 @@ TEST(TaosLive, AlarmWritesRetainEqualTimeEventsAndReplayWithoutDuplicates) {
             EXPECT_EQ(std::string(static_cast<const char*>(row[1]), lengths[1]),
                       state ? expected->state_json : expected->event_json);
         }
+
         EXPECT_EQ(taos_fetch_row(rows.get()), nullptr);
         EXPECT_EQ(taos_errno(rows.get()), 0);
     }
@@ -130,11 +137,13 @@ TEST(TaosLive, TypedRoundTripCompositeIdentityAndCursor) {
                     ("DROP TABLE IF EXISTS ems_history.`" + mapping.series_key + "`").c_str());
                 if (result) taos_free_result(result);
             }
+
             taos_close(connection);
         }
     } cleanup{admin, mappings};
 
     const auto context = [] { return core::make_call_context(std::chrono::seconds(10)); };
+
     std::vector<Sample> expected;
     for (const auto type :
          {ValueType::Numeric, ValueType::Integer, ValueType::Boolean, ValueType::Text}) {
@@ -164,6 +173,7 @@ TEST(TaosLive, TypedRoundTripCompositeIdentityAndCursor) {
             << (core::is_ok(result) ? "" : core::error_of(result).message);
         expected.push_back(sample);
     }
+
     auto second = expected[0];
     second.event_id = "event-2";
     second.value = std::monostate{};
@@ -210,11 +220,14 @@ TEST(TaosLive, TypedRoundTripCompositeIdentityAndCursor) {
         mappings.push_back(batch_mappings.back());
         batch.push_back(std::move(sample));
     }
+
     const auto statuses = store->write_batch(batch, context());
     ASSERT_EQ(statuses.size(), batch.size());
+
     for (const auto& status : statuses)
         ASSERT_TRUE(core::is_ok(status))
             << (core::is_ok(status) ? "" : core::error_of(status).message);
+
     query.cursor.reset();
     query.point_ids.clear();
     for (const auto& mapping : batch_mappings) query.point_ids.push_back(mapping.point_id);
@@ -243,9 +256,12 @@ TEST(TaosLive, HistoryServiceReadsArchivedEngineeringPoints) {
     const auto mysql_config = std::getenv("EMS_MYSQL_LIVE_CONFIG");
     if (!series_config || !mysql_config)
         GTEST_SKIP() << "Requires explicitly selected live configuration";
+
     auto options = load_mysql_options(mysql_config);
     ASSERT_TRUE(core::is_ok(options));
+
     const auto context = [] { return core::make_call_context(std::chrono::seconds(10)); };
+
     auto connected = connect_mysql_database(core::value_of(options), context());
     ASSERT_TRUE(core::is_ok(connected));
     auto db = core::value_of(connected);
@@ -264,6 +280,7 @@ TEST(TaosLive, HistoryServiceReadsArchivedEngineeringPoints) {
         const auto identity = std::visit(
             [](const auto& row) -> std::pair<std::string, std::string> {
                 using T = std::decay_t<decltype(row)>;
+
                 if constexpr (std::is_same_v<T, CfgPointYcRow> || std::is_same_v<T, CfgPointYxRow>)
                     return {row.owner_device_id, row.point_id};
                 else
@@ -282,11 +299,13 @@ TEST(TaosLive, HistoryServiceReadsArchivedEngineeringPoints) {
                             {"interval_ms", 0}};
         const auto raw = history.execute(body, actor, context());
         ASSERT_FALSE(raw.data.at("items").empty()) << kind;
+
         for (const auto& item : raw.data.at("items")) {
             EXPECT_EQ(item.at("point_id"), identity.second);
             EXPECT_EQ(item.at("timestamp").get<std::int64_t>() % 5000, 0);
             if (item.at("value").is_null()) EXPECT_NE(item.at("quality_code"), 0);
         }
+
         body["interval_ms"] = 60000;
         const auto sampled = history.execute(body, actor, context());
         ASSERT_FALSE(sampled.data.at("items").empty());

@@ -81,15 +81,18 @@ TEST_F(InfluxDbTest, TypedBatchRoundTripAndIdempotency) {
         row.quality_reason = "missing";
         expected.push_back(row);
     }
+
     for (int retry = 0; retry < 2; ++retry) {
         const auto statuses = database->write_batch(expected, context());
         ASSERT_EQ(statuses.size(), expected.size());
         for (const auto& status : statuses) ASSERT_TRUE(core::is_ok(status));
     }
+
     const auto result = database->scan(query(expected[0]), mappings, 100, context());
     ASSERT_TRUE(core::is_ok(result));
     const auto& rows = core::value_of(result);
     ASSERT_EQ(rows.size(), expected.size());
+
     for (std::size_t i = 0; i < rows.size(); ++i) {
         EXPECT_EQ(rows[i].value, expected[i].value);
         EXPECT_EQ(rows[i].event_id, expected[i].event_id);
@@ -159,6 +162,7 @@ TEST_F(InfluxDbTest, CursorOrdersEqualTimestampEventsAcrossPoints) {
         events.push_back(rows[0].point_id + ":" + rows[0].event_id);
         request.cursor = QueryCursor{rows[0].source_time_us, rows[0].point_id, rows[0].event_id};
     }
+
     EXPECT_EQ(events, (std::vector<std::string>{"point-0:event-a", "point-0:event-b",
                                                 "point-9:event-a", "point-0:event-a"}));
     auto end = database->scan(request, {mapping(first), mapping(third)}, 1, context());
@@ -204,11 +208,13 @@ TEST_F(InfluxDbTest, PartialWriteAndLostResponseAreUnknownAndNotRetained) {
         row.event_id = "fail";
         auto result = store->write_batch({row, row}, context());
         ASSERT_EQ(result.size(), 2u);
+
         for (const auto& status : result) {
             ASSERT_FALSE(core::is_ok(status));
             EXPECT_EQ(core::error_of(status).effect, core::WriteEffect::Unknown);
             EXPECT_EQ(core::error_of(status).message.find("test-secret"), std::string::npos);
         }
+
         row.event_id = "success";
         ASSERT_TRUE(core::is_ok(store->write(row, context())));
     }
@@ -249,6 +255,7 @@ TEST_F(InfluxDbTest, ExactIntegerLimitsEmptyTextAndFalseRemainDistinctFromNull) 
         row.value = value;
         rows.push_back(row);
     }
+
     auto empty = sample(ValueType::Text);
     empty.value = std::string{};
     rows.push_back(empty);
@@ -257,6 +264,7 @@ TEST_F(InfluxDbTest, ExactIntegerLimitsEmptyTextAndFalseRemainDistinctFromNull) 
     rows.push_back(boolean);
     auto statuses = database->write_batch(rows, context());
     for (const auto& status : statuses) ASSERT_TRUE(core::is_ok(status));
+
     for (const auto& row : rows) {
         auto read = database->scan(query(row), {mapping(row)}, 100, context());
         ASSERT_TRUE(core::is_ok(read));
@@ -267,6 +275,7 @@ TEST_F(InfluxDbTest, ExactIntegerLimitsEmptyTextAndFalseRemainDistinctFromNull) 
                 EXPECT_EQ(actual.value, row.value);
             }
         }
+
         EXPECT_TRUE(found);
     }
 }
@@ -277,12 +286,15 @@ TEST_F(InfluxDbTest, RejectsMoreThan1001EventsAtSameTimestamp) {
     for (int i = 0; i < 1002; ++i) {
         row.event_id = "event-" + std::to_string(i);
         batch.push_back(row);
+
         if (batch.size() == 256 || i == 1001) {
             for (const auto& status : database->write_batch(batch, context()))
                 ASSERT_TRUE(core::is_ok(status));
+
             batch.clear();
         }
     }
+
     auto read = database->scan(query(row), {mapping(row)}, 1, context());
     ASSERT_FALSE(core::is_ok(read));
     EXPECT_EQ(core::error_of(read).code, core::ErrorCode::ResourceExhausted);

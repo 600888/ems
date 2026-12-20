@@ -4,10 +4,12 @@ import LineChart from '@/components/charts/LineChart.vue'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
 import { useMonitorStore } from '@/stores/monitor'
+
 const monitor = useMonitorStore()
 const times = computed(() =>
   [...new Set(monitor.history.map((s) => s.timestamp))].sort((a, b) => a - b),
 )
+
 const series = computed(() =>
   monitor.ycList
     .filter((p) => monitor.selectedYcCodes.includes(p.code))
@@ -23,6 +25,7 @@ const series = computed(() =>
       }
     }),
 )
+
 const ticks = computed(() => {
   const values = series.value
     .flatMap((s) => s.values)
@@ -32,6 +35,7 @@ const ticks = computed(() => {
     span = hi - lo || 1
   return [hi + span * 0.1, lo + span * 0.75, lo + span * 0.5, lo + span * 0.25, lo - span * 0.1]
 })
+
 const labels = computed(() =>
   (times.value.length
     ? Array.from(
@@ -42,6 +46,7 @@ const labels = computed(() =>
     : []
   ).map((t) => new Date(t).toLocaleTimeString('zh-CN', { hour12: false })),
 )
+
 function exportData() {
   const csv = [
     'point_id,timestamp,value,quality',
@@ -51,6 +56,7 @@ function exportData() {
         .join(','),
     ),
   ].join('\r\n')
+
   const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
@@ -58,6 +64,7 @@ function exportData() {
   a.click()
   URL.revokeObjectURL(url)
 }
+
 onMounted(() => {
   void monitor.queryHistory()
 })
@@ -65,26 +72,26 @@ onMounted(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4">
     <div class="panel flex shrink-0 flex-wrap items-center gap-3 p-4">
-      <el-select v-model="monitor.curveWindow" class="w-[180px]!"
-        ><el-option label="最近 30 分钟" value="最近 30 分钟" /><el-option
-          label="最近 2 小时"
-          value="最近 2 小时" /></el-select
-      ><el-select
+      <el-select v-model="monitor.curveWindow" class="w-[180px]!">
+        <el-option label="最近 30 分钟" value="最近 30 分钟" />
+        <el-option label="最近 2 小时" value="最近 2 小时" />
+      </el-select>
+      <el-select
         v-model="monitor.selectedYcCodes"
         multiple
         :multiple-limit="6"
         placeholder="选择测点（最多 6 项）"
         class="min-w-[300px]!"
-        ><el-option
-          v-for="p in monitor.ycList"
-          :key="p.code"
-          :label="p.name"
-          :value="p.code" /></el-select
-      ><ActionBtn variant="primary" :loading="monitor.historyBusy" @click="monitor.queryHistory"
-        >查询</ActionBtn
-      ><ActionBtn :disabled="!monitor.history.length" @click="exportData">导出采样</ActionBtn>
+      >
+        <el-option v-for="p in monitor.ycList" :key="p.code" :label="p.name" :value="p.code" />
+      </el-select>
+      <ActionBtn variant="primary" :loading="monitor.historyBusy" @click="monitor.queryHistory">
+        查询
+      </ActionBtn>
+      <ActionBtn :disabled="!monitor.history.length" @click="exportData">导出采样</ActionBtn>
     </div>
-    <InfoBar v-if="monitor.historyError" :text="monitor.historyError" tone="danger" /><InfoBar
+    <InfoBar v-if="monitor.historyError" :text="monitor.historyError" tone="danger" />
+    <InfoBar
       v-if="monitor.historyTruncated"
       text="结果已达到 10000 条上限，请缩小查询范围。"
       tone="warn"

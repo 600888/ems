@@ -13,6 +13,7 @@ const device = useDeviceStore()
 const templates = ref(false),
   stationImport = ref(false),
   stationClear = ref(false)
+
 const canClearStation = computed(
   () =>
     auth.session?.scope_mode === 'all' &&
@@ -29,12 +30,17 @@ const canClearStation = computed(
     </div>
     <AdminPageActions>
       <ActionBtn icon="layers" @click="templates = true">型号模板</ActionBtn>
-      <ActionBtn v-if="auth.can('import.write')" icon="upload" @click="stationImport = true"
-        >整站导入</ActionBtn
+      <ActionBtn v-if="auth.can('import.write')" icon="upload" @click="stationImport = true">
+        整站导入
+      </ActionBtn>
+      <ActionBtn
+        v-if="canClearStation"
+        variant="danger"
+        icon="trash-2"
+        @click="stationClear = true"
       >
-      <ActionBtn v-if="canClearStation" variant="danger" icon="trash-2" @click="stationClear = true"
-        >清空整站</ActionBtn
-      >
+        清空整站
+      </ActionBtn>
       <ActionBtn
         v-if="auth.can('device.write')"
         variant="primary"

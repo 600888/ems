@@ -10,17 +10,20 @@ import Field from '@/components/strategy/StrategyField.vue'
 import StrategyPanel from '@/components/strategy/StrategyPanel.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
+
 const props = defineProps<{
   data: Workspace
   readings: PowerReadings
   editable: boolean
   saved: Emergency
 }>()
+
 const d = defineModel<Emergency>({ required: true })
 const ports = computed(
   () => props.readings.devices.find((v) => v.value === d.value.device)?.ports ?? [],
 )
 const signal = computed(() => props.readings.emergency)
+
 const chain = computed(() => [
   [
     'cable',
@@ -58,9 +61,9 @@ const chain = computed(() => [
       <h3 class="strategy-section">联动动作</h3>
       <Field v-model="d.mode" label="急停模式" :options="options(stopModes)" />
       <Field v-model="d.restart" label="信号解除后" :options="options(restartModes)" />
-      <template #hint
-        ><InfoBar tone="warn" text="修改触发状态可能立即引发停机。保存前请确认现场条件。"
-      /></template>
+      <template #hint>
+        <InfoBar tone="warn" text="修改触发状态可能立即引发停机。保存前请确认现场条件。" />
+      </template>
     </PowerForm>
     <div class="strategy-stack">
       <StrategyPanel title="急停信号监视" icon="activity">
@@ -70,9 +73,8 @@ const chain = computed(() => [
             <div
               class="flex w-full sm:flex-1 flex-col items-center justify-center gap-2 min-h-32 bg-sidebox border border-line rounded-md"
             >
-              <AppIcon :name="icon" :size="26" class="text-accent" /><span class="text-muted">{{
-                label
-              }}</span>
+              <AppIcon :name="icon" :size="26" class="text-accent" />
+              <span class="text-muted">{{ label }}</span>
               <b
                 class="text-section"
                 :class="
@@ -82,10 +84,11 @@ const chain = computed(() => [
                       ? 'text-muted'
                       : 'text-accent'
                 "
-                >{{ value }}</b
               >
-            </div></template
-          >
+                {{ value }}
+              </b>
+            </div>
+          </template>
         </div>
         <InfoBar
           :text="

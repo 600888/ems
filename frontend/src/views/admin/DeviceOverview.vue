@@ -10,9 +10,11 @@ import { useDeviceStore } from '@/stores/device'
 import { deviceApi, revisionOf } from '@/api/device'
 import { errorMessage } from '@/api/http'
 import type { EngineeringRecord } from '@/types/engineering'
+
 const device = useDeviceStore(),
   router = useRouter(),
   route = useRoute()
+
 const stats = computed(() => [
   { label: '当前结果', value: device.total },
   { label: '本页设备', value: device.rows.filter((r) => r.node_kind === 'device').length },
@@ -22,6 +24,7 @@ const stats = computed(() => [
     value: device.rows.filter((r) => r.config_completeness === 'incomplete').length,
   },
 ])
+
 function open(row: EngineeringRecord) {
   void router.push(
     row.node_kind === 'device'
@@ -29,6 +32,7 @@ function open(row: EngineeringRecord) {
       : `/admin/hierarchy/${row.device_id}`,
   )
 }
+
 async function remove(row: EngineeringRecord) {
   try {
     await ElMessageBox.confirm(`确认删除“${row.name}”？关联配置也会受影响。`, '删除设备', {
@@ -37,6 +41,7 @@ async function remove(row: EngineeringRecord) {
   } catch {
     return
   }
+
   try {
     await deviceApi.remove(row.device_id, revisionOf(row))
     ElMessage.success('设备已删除')
@@ -45,18 +50,22 @@ async function remove(row: EngineeringRecord) {
     ElMessage.error(errorMessage(cause))
   }
 }
+
 function search() {
   device.page = 1
   void device.load()
 }
+
 function exportRows() {
   const fields = ['name', 'code', 'node_kind', 'device_type_code', 'vendor', 'model'] as const
+
   const csv = [
     fields.join(','),
     ...device.rows.map((r) =>
       fields.map((k) => `"${String(r[k] ?? '').replaceAll('"', '""')}"`).join(','),
     ),
   ].join('\r\n')
+
   const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }))
   const a = document.createElement('a')
   a.href = url
@@ -64,6 +73,7 @@ function exportRows() {
   a.click()
   URL.revokeObjectURL(url)
 }
+
 onMounted(() => {
   void device.load()
   if (route.query.new) device.createDrawerOpen = true
@@ -73,9 +83,9 @@ onMounted(() => {
   <div class="device-workspace">
     <AdminDeviceTree />
     <section class="workspace-content">
-      <DeviceToolbar
-        ><span class="text-muted">{{ device.tree[0]?.name ?? '设备目录' }}</span></DeviceToolbar
-      >
+      <DeviceToolbar>
+        <span class="text-muted">{{ device.tree[0]?.name ?? '设备目录' }}</span>
+      </DeviceToolbar>
       <div class="grid shrink-0 grid-cols-4 gap-3">
         <article v-for="item in stats" :key="item.label" class="panel p-4">
           <p class="text-small text-muted">{{ item.label }}</p>
@@ -89,9 +99,10 @@ onMounted(() => {
             class="max-w-[330px]"
             placeholder="搜索设备名称 / 编码"
             clearable
-          /><ActionBtn type="submit" variant="primary">查询</ActionBtn
-          ><ActionBtn :loading="device.loading" @click="device.load">刷新</ActionBtn
-          ><ActionBtn class="ml-auto" icon="download" @click="exportRows">导出本页</ActionBtn>
+          />
+          <ActionBtn type="submit" variant="primary">查询</ActionBtn>
+          <ActionBtn :loading="device.loading" @click="device.load">刷新</ActionBtn>
+          <ActionBtn class="ml-auto" icon="download" @click="exportRows">导出本页</ActionBtn>
         </form>
         <AsyncContent
           :loading="device.loading"
@@ -99,7 +110,8 @@ onMounted(() => {
           :empty="!device.rows.length"
           empty-title="暂无设备"
           @retry="device.load"
-          ><div class="min-h-0 flex-1 overflow-x-auto">
+        >
+          <div class="min-h-0 flex-1 overflow-x-auto">
             <table class="identity-table">
               <thead>
                 <tr>
@@ -124,8 +136,8 @@ onMounted(() => {
                   <td>{{ row.config_completeness === 'incomplete' ? '待补充' : '完整' }}</td>
                   <td>
                     <div class="flex gap-4">
-                      <button class="identity-text-action" @click="open(row)">查看配置</button
-                      ><button
+                      <button class="identity-text-action" @click="open(row)">查看配置</button>
+                      <button
                         v-if="row.node_kind !== 'station'"
                         class="text-danger"
                         @click="remove(row)"
@@ -137,11 +149,11 @@ onMounted(() => {
                 </tr>
               </tbody>
             </table>
-          </div></AsyncContent
-        >
+          </div>
+        </AsyncContent>
         <footer class="flex shrink-0 items-center justify-between border-t border-line p-4">
-          <span class="text-small text-muted">共 {{ device.total }} 项</span
-          ><el-pagination
+          <span class="text-small text-muted">共 {{ device.total }} 项</span>
+          <el-pagination
             v-model:current-page="device.page"
             :page-size="device.pageSize"
             :total="device.total"

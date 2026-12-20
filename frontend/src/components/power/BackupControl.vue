@@ -7,14 +7,17 @@ import PowerRange from './PowerRange.vue'
 import Field from '@/components/strategy/StrategyField.vue'
 import TrendPanel from '@/components/strategy/TrendPanel.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
+
 const props = defineProps<{
   readings: PowerReadings
   saved: Backup
   zone: string
   editable: boolean
 }>()
+
 const b = defineModel<Backup>({ required: true })
 const soc = computed(() => props.readings.soc.at(-1)?.actual ?? null)
+
 const state = computed(() =>
   !props.saved.enabled
     ? '备电已退出'
@@ -39,13 +42,16 @@ const state = computed(() =>
       <div class="hairline" />
       <h3 class="strategy-section">补电条件</h3>
       <p class="switch-line py-2">
-        开始补电 <b class="text-warn">SOC ≤ {{ fmt(b.trigger) }}%</b>
+        开始补电
+        <b class="text-warn">SOC ≤ {{ fmt(b.trigger) }}%</b>
       </p>
       <p class="switch-line py-2">
-        结束补电 <b class="text-ok">SOC ≥ {{ fmt(b.reserve) }}%</b>
+        结束补电
+        <b class="text-ok">SOC ≥ {{ fmt(b.reserve) }}%</b>
       </p>
       <p class="switch-line py-2">
-        当前状态 <b class="text-accent">{{ state }}</b>
+        当前状态
+        <b class="text-accent">{{ state }}</b>
       </p>
       <template #hint><InfoBar text="优先充电功率按储能额定有功功率与 K 值计算。" /></template>
     </PowerForm>

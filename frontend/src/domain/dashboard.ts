@@ -3,6 +3,7 @@ import type { ChartSeries } from '@/types/ui'
 export const branches = ['pv', 'grid', 'storage', 'load'] as const
 export type Branch = (typeof branches)[number]
 export const labels = { pv: '光伏', grid: '电网', storage: '储能', load: '负载' }
+
 export const legend = {
   pv: '光伏发电',
   grid: '电网  购电 (+) / 上网 (−)',
@@ -31,14 +32,17 @@ export const metrics = {
   purchase: ['今日购电量', 'MWh', 'import_today'],
   feed: ['今日上网量', 'MWh', 'export_today'],
 } as const
+
 export type Metric = keyof typeof metrics
 export const metricKeys = Object.keys(metrics) as Metric[]
 export type Readings = Partial<Record<Metric, number>>
+
 export interface Source {
   device: string
   point: string
   reverse?: boolean
 }
+
 export type Sources = Partial<Record<Metric, Source>>
 export type PowerSource = Source & { key: Branch; scale: number }
 
@@ -46,12 +50,14 @@ export function flowState(key: Branch, power?: number) {
   const valid = power != null && Number.isFinite(power)
   const idle = !valid || power === 0
   const inward = key === 'load' ? power! < 0 : power! > 0
+
   const states = {
     pv: ['发电', '反送'],
     grid: ['购电', '上网'],
     storage: ['放电', '充电'],
     load: ['回馈', '用电'],
   }
+
   return {
     direction: idle ? 'idle' : inward ? 'in' : 'out',
     state: !valid ? '未知' : idle ? '待机' : states[key][inward ? 0 : 1],
@@ -63,10 +69,12 @@ export function scaleFor(key: Metric, unit: string) {
   const target = metrics[key][1]
   if (unit === target) return 1
   if (target === 'kV' && unit === 'V') return 0.001
+
   if (target === 'MW' || target === 'MWh') {
     if (unit === 'k' + target.slice(1)) return 0.001
     if (unit === target.slice(1)) return 0.000001
   }
+
   return null
 }
 
@@ -86,6 +94,7 @@ export interface DashboardMetric {
   timestamp?: number
   source?: Source & { scale: number }
 }
+
 export interface DashboardResult {
   station_device_id: string
   queried_at_ms: number
@@ -95,17 +104,22 @@ export interface DashboardResult {
 export function resolveReadings(station: string, data: DashboardResult) {
   if (data.station_device_id !== station || !Number.isFinite(data.queried_at_ms))
     throw new Error('电站响应不匹配')
+
   const readings: Readings = {}
   const powers: PowerSource[] = []
+
   for (const key of metricKeys) {
     const row = data.metrics[key]
     if (!row || row.unit !== metrics[key][1]) continue
+
     if (row.quality === 'good' && row.value != null && Number.isFinite(row.value))
       readings[key] = row.value
   }
+
   for (const key of branches) {
     const row = data.metrics[key]
     const source = row?.source
+
     if (
       row?.unit === 'MW' &&
       source?.device &&
@@ -115,7 +129,9 @@ export function resolveReadings(station: string, data: DashboardResult) {
     )
       powers.push({ key, ...source })
   }
+
   const qualities = branches.map((key) => data.metrics[key]?.quality)
+
   const status = qualities.includes('ambiguous')
     ? '多个候选点，请设置来源'
     : qualities.some((q) => q === 'unresolved' || q === 'unit_mismatch')
@@ -125,9 +141,12 @@ export function resolveReadings(station: string, data: DashboardResult) {
         : branches.some((key) => readings[key] == null)
           ? '部分功率无数据'
           : '实时更新'
+
   return { readings, powers, status }
 }
+
 export const formatValue = (n?: number, digits = 2) => (n == null ? '—' : n.toFixed(digits))
+
 export function chartSeries(
   key: Branch,
   timestamps: number[],

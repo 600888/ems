@@ -60,6 +60,7 @@ export const HISTORY_LIMIT = 6
 export const HISTORY_COLORS = ['#55d9ef', '#287bff', '#48d8ad', '#f5bc62', '#ff7883', '#a6a0ff']
 export const HISTORY_INTERVALS = Object.keys(HISTORY_INTERVAL_MS)
 const DEFAULT_HISTORY_INTERVAL = '30s'
+
 const QUICK_SPANS: Record<QuickRangeKey, number> = {
   '1h': 3600_000,
   '24h': 86_400_000,
@@ -68,6 +69,7 @@ const QUICK_SPANS: Record<QuickRangeKey, number> = {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
+
 /** 与画板一致的时间文案：MM-dd HH:mm */
 function fmtTime(ts: number) {
   const d = new Date(ts)
@@ -76,6 +78,7 @@ function fmtTime(ts: number) {
 
 export const useHistoryStore = defineStore('history', () => {
   const auth = useAuthStore()
+
   const accessKey = computed(() => {
     const session = auth.session
     return session
@@ -90,6 +93,7 @@ export const useHistoryStore = defineStore('history', () => {
         ])
       : ''
   })
+
   const tree = ref<HistoryDeviceNode[]>([])
   const keyword = ref('')
   const loading = ref(false)
@@ -123,6 +127,7 @@ export const useHistoryStore = defineStore('history', () => {
 
   const range = computed<[number, number]>(() => {
     if (customRange.value) return customRange.value
+
     const end = rangeAnchor.value
     return [end - QUICK_SPANS[quickRange.value], end]
   })
@@ -134,7 +139,9 @@ export const useHistoryStore = defineStore('history', () => {
 
   const filteredTree = computed<HistoryDeviceNode[]>(() => {
     if (!keyword.value.trim()) return tree.value
+
     const search = keyword.value.trim().toLocaleLowerCase()
+
     const filter = (nodes: HistoryTreeChild[]): HistoryTreeChild[] =>
       nodes.flatMap((n) => {
         const children = filter((n as HistoryDeviceNode).children ?? [])
@@ -142,6 +149,7 @@ export const useHistoryStore = defineStore('history', () => {
         const self = `${n.name} ${code}`.toLocaleLowerCase().includes(search)
         return self ? [n] : children.length ? [{ ...n, children }] : []
       })
+
     return filter(tree.value) as HistoryDeviceNode[]
   })
 
@@ -156,8 +164,10 @@ export const useHistoryStore = defineStore('history', () => {
   function deviceCheckState(node: HistoryDeviceNode): 'all' | 'some' | 'none' {
     const device = keyword.value.trim() ? findDevice(node.id) : node
     if (!device?.pointsLoaded) return 'none'
+
     const pts = (device.children ?? []).filter((c): c is HistoryPointNode => c.isPoint === true)
     if (!pts.length) return 'none'
+
     const hits = pts.filter((p) => isSelected(p.pointId)).length
     return hits === pts.length ? 'all' : hits ? 'some' : 'none'
   }
@@ -188,6 +198,7 @@ export const useHistoryStore = defineStore('history', () => {
     for (const node of nodes) {
       if (node.isPoint) continue
       if (node.id === id) return node
+
       const found = findDevice(id, node.children ?? [])
       if (found) return found
     }
@@ -201,30 +212,40 @@ export const useHistoryStore = defineStore('history', () => {
       return (node.children ?? []).filter(
         (child): child is HistoryPointNode => child.isPoint === true,
       )
+
     const attach = (items: HistoryPointNode[]) => {
       node.children = [...(node.children ?? []).filter((child) => !child.isPoint), ...items]
       node.pointsLoaded = true
       return items
     }
+
     if (pointsCache.has(node.id)) return attach(pointsCache.get(node.id)!)
+
     const pending = pendingPoints.get(node.id)
     if (pending) return pending
+
     const epoch = sessionEpoch
+
     const loadKind = async (kind: 'yc' | 'yx') => {
       const items: HistoryPointNode[] = []
+
       for (let page = 1; page <= 500; page++) {
         const result = await deviceApi.points(node.id, kind, page)
         if (epoch !== sessionEpoch) return []
+
         items.push(...result.items.map((point) => pointNodeOf(point, kind, node)))
         if (page * 200 >= result.total) return items
         if (!result.items.length) throw new Error('测点分页已变化，请重新加载设备目录。')
       }
+
       throw new Error('测点数量超出目录加载限制。')
     }
+
     const promise = (async () => {
       try {
         const groups = await Promise.all([loadKind('yc'), loadKind('yx')])
         if (epoch !== sessionEpoch) return []
+
         const items = groups.flat()
         pointsCache.set(node.id, items)
         error.value = ''
@@ -236,6 +257,7 @@ export const useHistoryStore = defineStore('history', () => {
         if (epoch === sessionEpoch) pendingPoints.delete(node.id)
       }
     })()
+
     pendingPoints.set(node.id, promise)
     return promise
   }
@@ -244,8 +266,10 @@ export const useHistoryStore = defineStore('history', () => {
     const addable = pts
       .filter((p) => !isSelected(p.pointId))
       .slice(0, Math.max(0, HISTORY_LIMIT - selected.value.length))
+
     if (addable.length < pts.filter((p) => !isSelected(p.pointId)).length)
       notice.value = `最多同时对比 ${HISTORY_LIMIT} 个测点，超出部分未加入。`
+
     for (const p of addable) {
       selected.value.push({
         deviceId: p.deviceId,
@@ -264,31 +288,39 @@ export const useHistoryStore = defineStore('history', () => {
     notice.value = ''
     const epoch = sessionEpoch
     let pts: HistoryPointNode[]
+
     try {
       pts = await ensurePoints(node)
     } catch (e) {
       error.value = errorMessage(e)
       return
     }
+
     if (epoch !== sessionEpoch) return
+
     if (!pts.length) {
       notice.value = `${node.name} 下没有遥测 / 遥信点位。`
       return
     }
+
     const ids = pts.map((p) => p.pointId)
+
     if (ids.every((id) => isSelected(id))) {
       selected.value = selected.value.filter((p) => !ids.includes(p.pointId))
       return
     }
+
     addPoints(pts)
   }
 
   function togglePoint(point: HistoryPointNode) {
     notice.value = ''
+
     if (isSelected(point.pointId)) {
       selected.value = selected.value.filter((p) => p.pointId !== point.pointId)
       return
     }
+
     addPoints([point])
   }
 
@@ -314,13 +346,16 @@ export const useHistoryStore = defineStore('history', () => {
     loadOwner = owner
     loading.value = true
     error.value = ''
+
     try {
       const nextTree = await deviceApi.tree()
       if (loadOwner !== owner) return
+
       const convert = (n: DeviceNode): HistoryDeviceNode => ({
         ...n,
         children: n.children?.map(convert),
       })
+
       sessionEpoch++
       pointsCache.clear()
       pendingPoints.clear()
@@ -333,6 +368,7 @@ export const useHistoryStore = defineStore('history', () => {
       if (loadOwner === owner) loading.value = false
     }
   }
+
   function invalidateQuery() {
     queryOwner = null
     queryController?.abort()
@@ -350,13 +386,16 @@ export const useHistoryStore = defineStore('history', () => {
     invalidateQuery()
     notice.value = ''
     const pts = [...visiblePoints.value]
+
     if (!pts.length) {
       notice.value = '请先勾选要查询的测点。'
       return
     }
+
     rangeAnchor.value = Date.now()
     const [start, end] = range.value
     const samplingInterval = intervalMs.value
+
     if (
       !Number.isSafeInteger(start) ||
       !Number.isSafeInteger(end) ||
@@ -368,16 +407,19 @@ export const useHistoryStore = defineStore('history', () => {
       queryError.value = '请选择有效时间范围（开始时间早于结束时间，跨度不超过 30 天）和采样间隔。'
       return
     }
+
     const owner = Symbol('history-query')
     queryOwner = owner
     const controller = new AbortController()
     queryController = controller
     busy.value = true
     const groups = new Map<string, SelectedPoint[]>()
+
     for (const point of pts) {
       const key = `${point.deviceId}:${point.kind}`
       groups.set(key, [...(groups.get(key) ?? []), point])
     }
+
     try {
       const results = await Promise.allSettled(
         [...groups.values()].map((points) =>
@@ -394,10 +436,13 @@ export const useHistoryStore = defineStore('history', () => {
           ),
         ),
       )
+
       if (queryOwner !== owner) return
+
       const merged = new Map<string, HistorySample[]>()
       const failures: string[] = []
       let successes = 0
+
       results.forEach((result, index) => {
         if (result.status === 'rejected') {
           const group = [...groups.values()][index]!
@@ -406,14 +451,17 @@ export const useHistoryStore = defineStore('history', () => {
           )
           return
         }
+
         successes++
         truncated.value ||= result.value.truncated
+
         for (const sample of result.value.items) {
           const list = merged.get(sample.point_id) ?? []
           list.push(sample)
           merged.set(sample.point_id, list)
         }
       })
+
       seriesData.value = pts.map((p) => ({
         pointId: p.pointId,
         samples: (merged.get(p.pointId) ?? []).sort((a, b) => a.timestamp - b.timestamp),
@@ -453,6 +501,7 @@ export const useHistoryStore = defineStore('history', () => {
       .flatMap((s) => s.values)
       .filter((v): v is number => typeof v === 'number')
     if (!values.length) return [1, 0.75, 0.5, 0.25, 0]
+
     const lo = Math.min(...values),
       hi = Math.max(...values),
       span = hi - lo || Math.abs(hi) || 1
@@ -466,8 +515,10 @@ export const useHistoryStore = defineStore('history', () => {
     type Cell = { text: string; good: boolean }
     const rows = new Map<number, Cell[]>()
     const points = visiblePoints.value
+
     for (const p of points) {
       const samples = seriesData.value.find((s) => s.pointId === p.pointId)?.samples ?? []
+
       for (const s of samples) {
         const cells: Cell[] =
           rows.get(s.timestamp) ??
@@ -482,6 +533,7 @@ export const useHistoryStore = defineStore('history', () => {
         rows.set(s.timestamp, cells)
       }
     }
+
     return [...rows.entries()]
       .sort((a, b) => a[0] - b[0])
       .map(([ts, cells]) => ({
@@ -499,11 +551,13 @@ export const useHistoryStore = defineStore('history', () => {
   function exportCsv() {
     const points = visiblePoints.value
     if (!points.length || !tableRows.value.length) return
+
     const head = [
       '时间',
       ...points.map((p) => `${p.deviceName} · ${p.name}${p.unit ? `(${p.unit})` : ''}`),
       '质量',
     ]
+
     const lines = [
       head.map(csvCell).join(','),
       ...tableRows.value.map((row) =>
@@ -512,6 +566,7 @@ export const useHistoryStore = defineStore('history', () => {
           .join(','),
       ),
     ]
+
     const url = URL.createObjectURL(
       new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
     )

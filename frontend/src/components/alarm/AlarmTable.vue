@@ -12,11 +12,13 @@ const props = defineProps<{
   canAck: boolean
   disabled?: boolean
 }>()
+
 const emit = defineEmits<{ select: [ids: string[]]; detail: [id: string] }>()
 const all = computed(
   () => props.rows.length > 0 && props.rows.every((row) => props.selected.includes(row.alarm_id)),
 )
 const some = computed(() => props.rows.some((row) => props.selected.includes(row.alarm_id)))
+
 function toggle(id: string, checked: boolean) {
   emit(
     'select',
@@ -31,9 +33,7 @@ function toggle(id: string, checked: boolean) {
   <div class="hidden overflow-x-auto md:block">
     <table class="alarm-table w-full" :class="history ? 'min-w-[1360px]' : 'min-w-[1150px]'">
       <caption class="sr-only">
-        {{
-          history ? '历史告警记录' : '当前活动告警'
-        }}
+        {{ history ? '历史告警记录' : '当前活动告警' }}
       </caption>
       <thead>
         <tr>
@@ -154,11 +154,9 @@ function toggle(id: string, checked: boolean) {
           :label="alarmLevels[row.severity].label"
           :dot="false"
         />
-        <span
-          class="ml-auto text-small"
-          :class="row.acknowledgement ? 'text-muted' : 'text-warn'"
-          >{{ row.acknowledgement ? '已确认' : '未确认' }}</span
-        >
+        <span class="ml-auto text-small" :class="row.acknowledgement ? 'text-muted' : 'text-warn'">
+          {{ row.acknowledgement ? '已确认' : '未确认' }}
+        </span>
       </div>
       <h3 class="text-body font-medium">{{ row.name }}</h3>
       <p class="text-small text-muted">{{ row.trigger_summary }}</p>
@@ -168,12 +166,12 @@ function toggle(id: string, checked: boolean) {
         <dd>{{ alarmTime(row.occurred_at_ms) }}</dd>
         <dt class="text-muted">持续时长</dt>
         <dd>{{ alarmDuration(row, now) }}</dd>
-        <template v-if="history"
-          ><dt class="text-muted">恢复时间</dt>
+        <template v-if="history">
+          <dt class="text-muted">恢复时间</dt>
           <dd :class="row.cleared_at_ms == null ? 'text-danger' : 'text-ok'">
             {{ row.cleared_at_ms == null ? '未恢复' : alarmTime(row.cleared_at_ms) }}
-          </dd></template
-        >
+          </dd>
+        </template>
       </dl>
       <button
         type="button"

@@ -11,6 +11,7 @@ import ThemeToggle from '@/components/common/ThemeToggle.vue'
 import AccountMenu from '@/components/identity/AccountMenu.vue'
 import { monitorNav } from '@/domain/navigation'
 import { useClock } from '@/composables/useClock'
+
 defineProps<{ admin?: boolean }>()
 const route = useRoute(),
   router = useRouter()
@@ -25,6 +26,7 @@ const inPower = computed(() => route.name === 'power')
 const inStrategy = computed(() => route.name === 'strategy')
 const inWiring = computed(() => route.name === 'wiring')
 const inDashboard = computed(() => route.name === 'dashboard')
+
 const serviceLabel = computed(() =>
   inAlarms.value
     ? alarm.error
@@ -38,7 +40,9 @@ const serviceLabel = computed(() =>
         ? '数据待加载'
         : '数据已更新',
 )
+
 const { text: nowText } = useClock()
+
 function go(to?: string) {
   if (to) void router.push(to)
   else ElMessage.info('该业务模块尚未接入')
@@ -49,11 +53,11 @@ function go(to?: string) {
     class="app-header flex shrink-0 items-center gap-3 border-b border-line bg-nav px-3 sm:gap-8 sm:px-6"
   >
     <div class="flex shrink-0 items-center gap-[10px]">
-      <AppIcon name="zap" :size="26" class="text-accent" /><span class="text-title font-bold"
-        >EMS</span
-      ><span class="hidden text-lead text-muted sm:block">{{
-        admin ? '后台管理' : '能源管理系统'
-      }}</span>
+      <AppIcon name="zap" :size="26" class="text-accent" />
+      <span class="text-title font-bold">EMS</span>
+      <span class="hidden text-lead text-muted sm:block">
+        {{ admin ? '后台管理' : '能源管理系统' }}
+      </span>
     </div>
     <nav
       v-if="!admin"
@@ -85,7 +89,8 @@ function go(to?: string) {
         "
         @click="go(item.to)"
       >
-        <AppIcon :name="item.icon" :size="16" />{{ item.label }}
+        <AppIcon :name="item.icon" :size="16" />
+        {{ item.label }}
       </button>
     </nav>
     <el-dropdown v-if="!admin" class="xl:hidden!" trigger="click" @command="go">
@@ -94,26 +99,29 @@ function go(to?: string) {
         class="flex items-center gap-1 text-small text-muted"
         aria-label="运行模块导航"
       >
-        <AppIcon name="menu" :size="18" /><span class="hidden sm:inline">运行模块</span>
+        <AppIcon name="menu" :size="18" />
+        <span class="hidden sm:inline">运行模块</span>
       </button>
-      <template #dropdown
-        ><el-dropdown-menu
-          ><el-dropdown-item
+      <template #dropdown>
+        <el-dropdown-menu>
+          <el-dropdown-item
             v-for="item in navigation.filter((item) => item.to)"
             :key="item.key"
             :command="item.to"
-            >{{ item.label }}</el-dropdown-item
-          ></el-dropdown-menu
-        ></template
-      >
+          >
+            {{ item.label }}
+          </el-dropdown-item>
+        </el-dropdown-menu>
+      </template>
     </el-dropdown>
     <div class="flex-1" />
     <div class="flex min-w-0 shrink-0 items-center gap-2 sm:gap-4">
       <span
         v-if="!admin && !inStrategy && !inPower && !inWiring && !inDashboard"
         class="hidden rounded-[5px] border border-line bg-panel px-3 py-2 text-small text-muted 2xl:inline-flex"
-        >{{ (inAlarms ? alarm.allowedTree.tree[0]?.name : monitor.tree[0]?.name) ?? '站端' }}</span
       >
+        {{ (inAlarms ? alarm.allowedTree.tree[0]?.name : monitor.tree[0]?.name) ?? '站端' }}
+      </span>
       <StatusTag
         v-if="!inStrategy && !inPower && !inWiring && !inDashboard"
         class="hidden! lg:inline-flex!"
@@ -130,7 +138,8 @@ function go(to?: string) {
       >
         <AppIcon name="bell" :size="17" />
       </button>
-      <ThemeToggle /><AccountMenu :admin="admin" />
+      <ThemeToggle />
+      <AccountMenu :admin="admin" />
     </div>
   </header>
 </template>

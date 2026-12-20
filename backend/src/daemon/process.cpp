@@ -29,6 +29,7 @@ std::string Process::description() const {
 #endif
             converted = std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &local_time);
         }
+
         if (converted > 0) {
             last_start_text = buffer;
         }

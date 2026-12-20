@@ -46,9 +46,11 @@ std::vector<char*> build_argv(const Process& proc, const std::string& command) {
     std::vector<char*> argv;
     argv.reserve(proc.args.size() + 2);
     argv.push_back(const_cast<char*>(command.c_str()));
+
     for (const auto& arg : proc.args) {
         argv.push_back(const_cast<char*>(arg.c_str()));
     }
+
     argv.push_back(nullptr);
     return argv;
 }
@@ -76,6 +78,7 @@ std::vector<std::string> build_env_storage(const Process& proc) {
     for (const auto& [key, value] : proc.env) {
         storage.push_back(fmt::format("{}={}", key, value));
     }
+
     return storage;
 }
 
@@ -106,11 +109,14 @@ std::string resolve_command(const std::string& cmd) {
                 return candidate;
             }
         }
+
         if (end == std::string_view::npos) {
             break;
         }
+
         begin = end + 1;
     }
+
     return cmd;
 }
 
@@ -133,6 +139,7 @@ int lock_child_pid_file(const std::string& path, int report_fd) {
     struct flock file_lock{};
     file_lock.l_type = F_WRLCK;
     file_lock.l_whence = SEEK_SET;
+
     if (::fcntl(fd, F_SETLK, &file_lock) < 0) {
         const int code = (errno == EACCES || errno == EAGAIN) ? EEXIST : errno;
         report_child_error(report_fd, code);
@@ -147,6 +154,7 @@ int lock_child_pid_file(const std::string& path, int report_fd) {
         (void)::ftruncate(fd, 0);
         (void)::write(fd, buffer, static_cast<std::size_t>(converted.ptr - buffer));
     }
+
     return fd;
 }
 
@@ -158,9 +166,11 @@ bool Process::spawn(std::string& error) {
     std::vector<std::string> env_storage = build_env_storage(*this);
     std::vector<char*> envp;
     envp.reserve(env_storage.size() + 1);
+
     for (auto& item : env_storage) {
         envp.push_back(item.data());
     }
+
     envp.push_back(nullptr);
 
     int pipe_fds[2] = {-1, -1};
@@ -213,6 +223,7 @@ bool Process::spawn(std::string& error) {
     do {
         read_size = ::read(pipe_fds[0], &child_error, sizeof(child_error));
     } while (read_size < 0 && errno == EINTR);
+
     ::close(pipe_fds[0]);
 
     if (read_size == static_cast<ssize_t>(sizeof(child_error))) {
@@ -222,12 +233,14 @@ bool Process::spawn(std::string& error) {
         }
 
         ++start_count;
+
         if (child_error == EEXIST) {
             error = "已有实例在运行，停止托管";
             stop_requested = true;
         } else {
             error = std::strerror(child_error);
         }
+
         return false;
     }
 
@@ -243,9 +256,11 @@ bool Process::is_running() const {
     if (pid <= 0) {
         return false;
     }
+
     if (::kill(pid, 0) == 0) {
         return true;
     }
+
     // 无权限说明进程存在，只是不属于当前用户。
     return errno == EPERM;
 }
@@ -284,6 +299,7 @@ void ProcessManager::reap_children() {
         } else if (WIFSIGNALED(wait_status)) {
             term_signal = WTERMSIG(wait_status);
         }
+
         finish_exit(*proc, exited, exit_code, term_signal);
     }
 }
@@ -311,6 +327,7 @@ bool acquire_instance_lock(const std::string& name, void*& guard, std::string& e
     struct flock file_lock{};
     file_lock.l_type = F_WRLCK;
     file_lock.l_whence = SEEK_SET;
+
     if (::fcntl(fd, F_SETLK, &file_lock) < 0) {
         error =
             (errno == EACCES || errno == EAGAIN) ? "已有实例持有 pid 文件锁" : std::strerror(errno);
@@ -342,6 +359,7 @@ bool daemonize(std::string& error) {
         error = std::strerror(errno);
         return false;
     }
+
     if (pid > 0) {
         ::_exit(EXIT_SUCCESS);
     }
@@ -353,10 +371,12 @@ bool daemonize(std::string& error) {
 
     // 第二次 fork：保证后台进程不是会话首进程，无法重新获得控制终端。
     pid = ::fork();
+
     if (pid < 0) {
         error = std::strerror(errno);
         return false;
     }
+
     if (pid > 0) {
         ::_exit(EXIT_SUCCESS);
     }
@@ -370,6 +390,7 @@ bool daemonize(std::string& error) {
         error = std::strerror(errno);
         return false;
     }
+
     for (const int target : {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO}) {
         if (::dup2(null_fd, target) < 0) {
             error = std::strerror(errno);
@@ -377,9 +398,11 @@ bool daemonize(std::string& error) {
             return false;
         }
     }
+
     if (null_fd > STDERR_FILENO) {
         ::close(null_fd);
     }
+
     return true;
 }
 
@@ -387,11 +410,13 @@ bool install_quit_handler(void (*on_quit)(), std::string& error) {
     g_quit_callback = on_quit;
 
     struct sigaction action{};
+
     action.sa_handler = [](int) {
         if (g_quit_callback != nullptr) {
             g_quit_callback();
         }
     };
+
     ::sigemptyset(&action.sa_mask);
     action.sa_flags = SA_RESTART;
 

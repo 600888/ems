@@ -7,6 +7,7 @@
 namespace ems::database {
 /** @brief 返回命令运行表名。 @return 固定表名。 */
 constexpr std::string_view get_alias_struct_name(CollectorCommandRow*) { return "ops_command"; }
+
 YLT_REFL(CollectorCommandRow, id, command_id, scope_code, point_id, value, config_revision,
          expires_at_ms, payload_json, status, reason, sent_at_ms, updated_at_ms)
 inline const auto collector_command_auto =
@@ -60,6 +61,7 @@ class OrmCollectorCommandRepository final : public ICollectorCommandRepository {
                         (row_lock_ == CommandRowLock::ForUpdate && lock ? " FOR UPDATE" : ""),
                     scope, id);
                 if (rows.empty()) return std::nullopt;
+
                 return rows.front();
             });
     }
@@ -112,6 +114,7 @@ class OrmCollectorCommandRepository final : public ICollectorCommandRepository {
     core::Result<T> run(ITransaction& tx, const core::CallContext& ctx, Op op) {
         auto acquired = acquire_(tx, ctx);
         if (!core::is_ok(acquired)) return core::error_of(acquired);
+
         CheckedConfigurationSession<Driver> db(*core::value_of(acquired), ctx, failure_);
         try {
             return op(db);

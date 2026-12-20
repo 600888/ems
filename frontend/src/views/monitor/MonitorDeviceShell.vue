@@ -51,10 +51,8 @@ onBeforeUnmount(() => window.clearInterval(timer))
 
     <section v-if="monitor.selectedId" class="workspace-content">
       <div v-if="monitor.error" class="flex shrink-0 items-center gap-3">
-        <InfoBar class="flex-1" :text="monitor.error" tone="danger" /><ActionBtn
-          @click="monitor.load"
-          >重试</ActionBtn
-        >
+        <InfoBar class="flex-1" :text="monitor.error" tone="danger" />
+        <ActionBtn @click="monitor.load">重试</ActionBtn>
       </div>
       <MonitorHeader />
       <MetricStrip />
@@ -72,7 +70,8 @@ onBeforeUnmount(() => window.clearInterval(timer))
       :desc="monitor.error || '请联系管理员确认设备接入与授权范围。'"
       icon="inbox"
       class="flex-1"
-      ><ActionBtn @click="monitor.load">重新加载</ActionBtn></EmptyState
     >
+      <ActionBtn @click="monitor.load">重新加载</ActionBtn>
+    </EmptyState>
   </div>
 </template>

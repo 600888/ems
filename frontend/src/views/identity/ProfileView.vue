@@ -22,22 +22,26 @@ const auth = useAuthStore(),
   router = useRouter()
 const profile = ref<ManagedUser | null>(null),
   sessions = ref<SessionSummary[]>([])
+
 const name = ref(''),
   nameError = ref(''),
   oldPassword = ref(''),
   password = ref(''),
   confirmation = ref('')
+
 const minimum = ref(12)
 const errors = reactive<Record<string, string>>({})
 const task = useAsyncTask(),
   nameTask = useAsyncTask(),
   passwordTask = useAsyncTask(),
   sessionTask = useAsyncTask()
+
 async function loadSessions() {
   await sessionTask.run(async () => {
     sessions.value = (await identityApi.sessions()).items
   })
 }
+
 async function load() {
   await task.run(async () => {
     const [user, options] = await Promise.all([identityApi.profile(), identityApi.options()])
@@ -47,34 +51,43 @@ async function load() {
     await loadSessions()
   })
 }
+
 const security = useSecurityAction(loadSessions)
+
 async function saveProfile() {
   nameError.value =
     name.value.trim() && Array.from(name.value.trim()).length <= 64 ? '' : '姓名应为 1–64 个字符'
   if (nameError.value) return
+
   await nameTask.run(async () => {
     profile.value = await identityApi.updateProfile(name.value.trim())
     await auth.restore(true)
     ElMessage.success('个人资料已保存')
   })
 }
+
 async function changePassword() {
   errors.old = oldPassword.value ? '' : '请输入当前密码'
+
   errors.password = passwordError(
     password.value,
     profile.value?.username ?? '',
     minimum.value,
     oldPassword.value,
   )
+
   errors.confirmation = confirmation.value === password.value ? '' : '两次输入的新密码不一致'
   if (Object.values(errors).some(Boolean)) return
+
   await passwordTask.run(async () => {
     await identityApi.changePassword(oldPassword.value, password.value)
     auth.clear('password-changed')
     await router.replace({ name: 'login', query: { reason: 'password-changed' } })
   })
+
   oldPassword.value = ''
 }
+
 function revoke(session?: SessionSummary) {
   security.request(
     {
@@ -90,12 +103,15 @@ function revoke(session?: SessionSummary) {
     async () => {
       if (session) await identityApi.revokeSession(session.session_id)
       else await auth.logout(true)
+
       ElMessage.success('会话已退出')
       if (session?.current) auth.clear('logout')
     },
   )
 }
+
 onMounted(load)
+
 onBeforeUnmount(() => {
   oldPassword.value = ''
   password.value = ''
@@ -104,15 +120,16 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="identity-page px-0 py-2 lg:px-8 xl:px-14">
-    <AsyncContent :loading="task.busy.value" :error="task.error.value" @retry="load"
-      ><div v-if="profile" class="grid min-h-0 flex-1 gap-7 xl:grid-cols-[390px_minmax(0,1fr)]">
+    <AsyncContent :loading="task.busy.value" :error="task.error.value" @retry="load">
+      <div v-if="profile" class="grid min-h-0 flex-1 gap-7 xl:grid-cols-[390px_minmax(0,1fr)]">
         <aside class="panel flex flex-col gap-6 p-7">
           <ActionBtn
             class="self-start"
             icon="chevron-left"
             @click="router.push(auth.landing === '/profile' ? '/profile' : auth.landing)"
-            >返回工作台</ActionBtn
           >
+            返回工作台
+          </ActionBtn>
           <AppIcon name="circle-user" :size="64" class="text-accent" />
           <h2 class="text-metric font-semibold">{{ profile.display_name }}</h2>
           <p class="text-lead text-muted">{{ profile.username }}</p>
@@ -130,7 +147,8 @@ onBeforeUnmount(() => {
                 :key="`${scope.station_id}/${scope.device_root_id}`"
                 class="flex items-center gap-2"
               >
-                <AppIcon name="list-tree" class="text-accent" />{{
+                <AppIcon name="list-tree" class="text-accent" />
+                {{
                   profile.scope_labels?.[index] ??
                   (scope.device_root_id ? `${scope.device_root_id} 及全部下级` : '已授权全站')
                 }}
@@ -148,11 +166,12 @@ onBeforeUnmount(() => {
           <form class="panel flex flex-col gap-5 p-7" @submit.prevent="saveProfile">
             <h2 class="text-section font-semibold">基本资料</h2>
             <div class="grid gap-6 sm:grid-cols-2">
-              <FormField label="用户名" hint="用户名创建后不可修改" v-slot="field"
-                ><el-input :id="field.id" :model-value="profile.username" disabled /></FormField
-              ><FormField label="姓名" :error="nameError" v-slot="field"
-                ><el-input :id="field.id" v-model="name" :disabled="nameTask.busy.value"
-              /></FormField>
+              <FormField label="用户名" hint="用户名创建后不可修改" v-slot="field">
+                <el-input :id="field.id" :model-value="profile.username" disabled />
+              </FormField>
+              <FormField label="姓名" :error="nameError" v-slot="field">
+                <el-input :id="field.id" v-model="name" :disabled="nameTask.busy.value" />
+              </FormField>
             </div>
             <InfoBar
               v-if="nameTask.error.value"
@@ -161,9 +180,9 @@ onBeforeUnmount(() => {
               size="md"
             />
             <div class="flex justify-end">
-              <ActionBtn type="submit" variant="primary" :loading="nameTask.busy.value"
-                >保存资料</ActionBtn
-              >
+              <ActionBtn type="submit" variant="primary" :loading="nameTask.busy.value">
+                保存资料
+              </ActionBtn>
             </div>
           </form>
           <form class="panel flex flex-col gap-5 p-7" @submit.prevent="changePassword">
@@ -175,7 +194,8 @@ onBeforeUnmount(() => {
               :minimum="minimum"
               :errors="errors"
               horizontal
-            /><InfoBar
+            />
+            <InfoBar
               v-if="passwordTask.error.value"
               :text="passwordTask.error.value"
               tone="danger"
@@ -188,8 +208,9 @@ onBeforeUnmount(() => {
                 variant="primary"
                 icon="key-round"
                 :loading="passwordTask.busy.value"
-                >修改密码</ActionBtn
               >
+                修改密码
+              </ActionBtn>
             </div>
           </form>
           <SessionList
@@ -201,11 +222,9 @@ onBeforeUnmount(() => {
             @revoke="revoke"
             @revoke-all="revoke()"
           />
-        </div></div></AsyncContent
-    ><SecurityDialog
-      v-bind="security.state"
-      @confirm="security.confirm"
-      @cancel="security.cancel"
-    />
+        </div>
+      </div>
+    </AsyncContent>
+    <SecurityDialog v-bind="security.state" @confirm="security.confirm" @cancel="security.cancel" />
   </div>
 </template>

@@ -32,10 +32,12 @@ class TrafficObserver {
     void emit(int direction, const uint8_t* data, size_t size, uint64_t connection_id = 0,
               int64_t timestamp_us = 0) noexcept {
         if (!data || !size) return;
+
         if (!timestamp_us)
             timestamp_us = std::chrono::duration_cast<std::chrono::microseconds>(
                                std::chrono::system_clock::now().time_since_epoch())
                                .count();
+
         try {
             std::lock_guard<std::mutex> lock(mutex_);
             if (callback_) callback_(user_, direction, data, size, timestamp_us, connection_id);

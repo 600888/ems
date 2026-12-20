@@ -66,6 +66,7 @@ struct Store final : ITimeSeriesStore {
 
     core::Status write(const Sample& sample, const core::CallContext&) override {
         if (fail) return core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::Unknown);
+
         samples.push_back(sample);
         return core::ok_status();
     }
@@ -152,6 +153,7 @@ TEST(StorageSampling, RejectsAmbiguousCodesDuplicatePathsAndOverlongPaths) {
         config.points_yc[0].code = code;
         EXPECT_FALSE(core::is_ok(build_archive_directory(config))) << code;
     }
+
     auto config = records();
     config.points_yx[0].code = "power";
     EXPECT_FALSE(core::is_ok(build_archive_directory(config)));
@@ -179,6 +181,7 @@ TEST(StorageSampling, RejectsAmbiguousCodesDuplicatePathsAndOverlongPaths) {
 
 TEST(StorageSampling, SeriesKeyValidationRejectsLegacyNamesAndSqlSyntax) {
     EXPECT_TRUE(valid_series_key("Station:unit-01:bms_01:DC.Voltage"));
+
     for (const auto& key : {"p_123", "station::point", ":point", "station:", "station:point`",
                             "station:point;DROP", "station:point/other"})
         EXPECT_FALSE(valid_series_key(key)) << key;
@@ -207,6 +210,7 @@ TEST(StorageSampling, RepeatsUnchangedValuesAtFiveSecondSlotsAndRetainsMeasureme
         live[point.series.point_id] = payload(
             point.series.point_id,
             point.series.value_type == ValueType::Boolean ? Json(true) : Json::parse("12.5"));
+
     PeriodicArchiveSampler sampler(
         [&](const auto&, const auto& id, const auto&) -> core::Result<std::string> {
             return live.at(id).dump();
@@ -237,6 +241,7 @@ TEST(StorageSampling, ArchivesMissingDisabledStaleAndInvalidAsNullWithQuality) {
                 return core::make_error(core::ErrorCode::NotFound,
                                         core::WriteEffect::NotApplicable);
             if (id == "command") return payload(id, true, 70000).dump();
+
             return payload(id, "corrupt").dump();
         },
         store);
@@ -249,6 +254,7 @@ TEST(StorageSampling, ArchivesMissingDisabledStaleAndInvalidAsNullWithQuality) {
     EXPECT_EQ(store.samples[1].quality, 10);
     EXPECT_EQ(store.samples[2].quality, 8);
     EXPECT_EQ(store.samples[3].quality, 2);
+
     for (const auto& sample : store.samples)
         EXPECT_TRUE(std::holds_alternative<std::monostate>(sample.value));
 }
@@ -263,13 +269,16 @@ TEST(StorageSampling, PreservesSignedIntegerAndUnsignedTextWithoutDoubleConversi
         [&](const auto&, const auto& id, const auto&) -> core::Result<std::string> {
             if (id == "power") return payload(id, Json(std::int64_t{9007199254740993LL})).dump();
             if (id == "setpoint") return payload(id, "18446744073709551615").dump();
+
             auto item = payload(id, Json::parse("1.0"));
             return item.dump();
         },
         store);
     EXPECT_EQ(sampler.sample(directory, core::now_utc_micros(), context()).invalid, 0u);
+
     for (const auto& sample : store.samples)
         EXPECT_EQ(sample.quality, 0) << sample.point_id << ": " << sample.quality_reason;
+
     ASSERT_TRUE(std::holds_alternative<std::int64_t>(store.samples[0].value));
     EXPECT_EQ(std::get<std::int64_t>(store.samples[0].value), 9007199254740993LL);
     EXPECT_EQ(std::get<std::string>(store.samples[3].value), "18446744073709551615");

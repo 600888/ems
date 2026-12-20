@@ -17,6 +17,7 @@ Json parse_vendor_xlsx(const std::string& bytes, const std::string& workspace,
     mz_zip_archive zip{};
     if (!mz_zip_reader_init_mem(&zip, bytes.data(), bytes.size(), 0))
         throw ApiError(422, "InvalidArgument", "invalid_xlsx_zip");
+
     std::uint64_t expanded = 0;
     bool safe = mz_zip_reader_get_num_files(&zip) <= 10000;
     for (mz_uint i = 0; safe && i < mz_zip_reader_get_num_files(&zip); ++i) {
@@ -25,9 +26,11 @@ Json parse_vendor_xlsx(const std::string& bytes, const std::string& workspace,
             safe = false;
             break;
         }
+
         expanded += stat.m_uncomp_size;
         safe = expanded <= 100 * 1024 * 1024;
     }
+
     mz_zip_reader_end(&zip);
     if (!safe) throw ApiError(413, "ResourceExhausted", "xlsx_expanded_limit");
 
@@ -48,6 +51,7 @@ Json parse_vendor_xlsx(const std::string& bytes, const std::string& workspace,
         output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         if (!output) throw ApiError(503, "ResourceExhausted", "upload_workspace_failed");
     }
+
     {
         util::Excel excel;
         excel.open(path);
@@ -61,15 +65,19 @@ Json parse_vendor_xlsx(const std::string& bytes, const std::string& workspace,
                                Json::array({{{"field", "workbook"}, {"message", error.what()}}}));
             }
         }
+
         if (protocol != "modbus")
             throw ApiError(422, "Unsupported", "register_table_requires_modbus");
+
         const auto sheet = excel.hasSheet("点表")
                                ? std::string("点表")
                                : (names.size() == 1 ? names.front() : std::string{});
         if (sheet.empty()) throw ApiError(422, "Unsupported", "xlsx_sheet_not_supported");
+
         const auto size = excel.usedSize(sheet);
         if (size.first > 10001 || size.second > 64)
             throw ApiError(413, "ResourceExhausted", "xlsx_sheet_limit");
+
         const std::set<std::string> supported = {
             "template_key",   "standard_code", "vendor_name", "address_space",
             "address_offset", "access",        "wire_type",   "byte_order",
@@ -81,6 +89,7 @@ Json parse_vendor_xlsx(const std::string& bytes, const std::string& workspace,
                 throw ApiError(422, "Unsupported", "import_column_not_supported");
         }
     }
+
     // 文件层只解析内容，真实设备和绑定由请求层校验；公共解析器要求非空上下文。
     config::PointTableImportResult parsed = config::import_point_table_file(
         path.u8string(), core::DeviceId("xlsx-preview"), "xlsx-preview");
@@ -98,9 +107,11 @@ Json parse_vendor_xlsx(const std::string& bytes, const std::string& workspace,
                                   {"scale_factor", row.scale},
                                   {"offset_value", row.offset},
                                   {"unit", row.unit}});
+
     for (const auto& issue : parsed.issues)
         result["issues"].push_back(
             {{"line_no", issue.line}, {"field", issue.column}, {"message", issue.reason}});
+
     return result;
 }
 
@@ -113,11 +124,13 @@ Json parse_upload(const Json& metadata, const Upload& upload, const std::string&
     if (upload.bytes.empty() || upload.bytes.size() > 2 * 1024 * 1024)
         throw ApiError(413, "ResourceExhausted", "parser_file_limit");
     if (upload.filename.size() > 255) throw ApiError(400, "InvalidArgument", "filename_too_long");
+
     config::PointTableImportResult parsed;
 
     if (source == "vendor_csv") {
         if (protocol != "modbus")
             throw ApiError(422, "Unsupported", "register_table_requires_modbus");
+
         // 不忽略专有扩展列，防止文件看似导入成功却遗失写入规则。
         auto first = upload.bytes.substr(0, upload.bytes.find_first_of("\r\n"));
         if (first.compare(0, 3, "\xEF\xBB\xBF") == 0) first.erase(0, 3);
@@ -132,11 +145,14 @@ Json parse_upload(const Json& metadata, const Upload& upload, const std::string&
             auto column = first.substr(start, end - start);
             if (column.size() > 1 && column.front() == '"' && column.back() == '"')
                 column = column.substr(1, column.size() - 2);
+
             if (!supported.count(column))
                 throw ApiError(422, "Unsupported", "import_column_not_supported");
             if (end == first.size()) break;
+
             start = end + 1;
         }
+
         parsed = config::parse_point_table_csv(upload.bytes, core::DeviceId(device), binding);
     } else if (source == "vendor_xlsx" || source == "telemetry_xlsx") {
         parsed.rows.clear();
@@ -144,6 +160,7 @@ Json parse_upload(const Json& metadata, const Upload& upload, const std::string&
         if (preview.value("source_kind", "") == "telemetry_xlsx") return preview;
         if (source == "telemetry_xlsx")
             throw ApiError(422, "Unsupported", "telemetry_workbook_required");
+
         for (const auto& row : preview.at("rows")) {
             config::PointTableRow restored;
             restored.line = row.at("line_no").get<int>();
@@ -160,6 +177,7 @@ Json parse_upload(const Json& metadata, const Upload& upload, const std::string&
             restored.unit = row.at("unit").get<std::string>();
             parsed.rows.push_back(std::move(restored));
         }
+
         for (const auto& issue : preview.at("issues"))
             parsed.issues.push_back({issue.at("line_no").get<std::size_t>(),
                                      issue.at("field").get<std::string>(),
@@ -181,9 +199,11 @@ Json parse_upload(const Json& metadata, const Upload& upload, const std::string&
                                   {"scale_factor", row.scale},
                                   {"offset_value", row.offset},
                                   {"unit", row.unit}});
+
     for (const auto& issue : parsed.issues)
         result["issues"].push_back(
             {{"line_no", issue.line}, {"field", issue.column}, {"message", issue.reason}});
+
     return result;
 }
 }  // namespace ems::web

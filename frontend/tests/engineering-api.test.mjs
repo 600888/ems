@@ -3,7 +3,9 @@ import { after, before, test } from 'node:test'
 import { createServer } from 'vite'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
+
 let server, api, http, originalFetch, originalWindow, originalStorage
+
 before(async () => {
   process.env.EMS_IDENTITY_MOCK = 'false'
   server = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' })
@@ -13,24 +15,32 @@ before(async () => {
   originalWindow = globalThis.window
   originalStorage = globalThis.sessionStorage
   const storage = new Map()
+
   globalThis.sessionStorage = {
     getItem: (key) => storage.get(key) ?? null,
+
     setItem: (key, value) => storage.set(key, String(value)),
+
     removeItem: (key) => storage.delete(key),
   }
+
   globalThis.window = { setTimeout, clearTimeout, dispatchEvent() {} }
 })
+
 after(async () => {
   globalThis.fetch = originalFetch
   globalThis.window = originalWindow
   globalThis.sessionStorage = originalStorage
   await server.close()
 })
+
 const response = (data, revision = '1') =>
   Response.json({ data, meta: { config_revision: revision } })
+
 test('设备树在一次请求中读取整站并按稳定 ID 还原层级', async () => {
   api.clearEngineeringSession()
   const calls = []
+
   globalThis.fetch = async (path, options) => {
     const body = JSON.parse(options.body)
     calls.push([path, body])
@@ -55,14 +65,17 @@ test('设备树在一次请求中读取整站并按稳定 ID 还原层级', asyn
       total: 2,
     })
   }
+
   const tree = await api.deviceApi.tree()
   assert.equal(tree[0].children[0].id, 'pcs')
   assert.equal(tree[0].children[0].isDevice, true)
   assert.deepEqual(calls, [['/api/devices/tree', { recursive: true, page: 1, page_size: 500 }]])
 })
+
 test('旧 Web 后端不接受递归参数时仍能加载设备树', async () => {
   api.clearEngineeringSession()
   const calls = []
+
   globalThis.fetch = async (_path, options) => {
     const body = JSON.parse(options.body)
     calls.push(body)
@@ -71,6 +84,7 @@ test('旧 Web 后端不接受递归参数时仍能加载设备树', async () => 
         { error: { reason: 'unknown_field', details: [{ field: 'recursive' }] } },
         { status: 400 },
       )
+
     return response({
       items: body.parent_device_id
         ? [{ device_id: 'pcs', node_kind: 'device', child_count: 0, has_children: false }]
@@ -78,25 +92,30 @@ test('旧 Web 后端不接受递归参数时仍能加载设备树', async () => 
       total: 1,
     })
   }
+
   const tree = await api.deviceApi.tree()
   assert.equal(tree[0].children[0].id, 'pcs')
   assert.equal(calls.length, 3)
   assert.equal(calls[2].parent_device_id, 'station')
 })
+
 test('编辑保留读取时的修订号，后台查询不能覆盖过期表单', async () => {
   api.clearEngineeringSession()
   const calls = []
+
   globalThis.fetch = async (path, options) => {
     const body = options.body ? JSON.parse(options.body) : undefined
     calls.push([path, body])
     if (path === '/api/devices/detail') return response({ device_id: 'pcs', name: 'old' }, '7')
     if (path === '/api/device-management/configuration')
       return response({ config_revision: '9' }, '9')
+
     return Response.json(
       { error: { reason: 'config_revision_mismatch', message: 'stale', effect: 'NotApplied' } },
       { status: 409 },
     )
   }
+
   const row = await api.deviceApi.detail('pcs')
   const expected = api.revisionOf(reactive(row))
   await api.deviceApi.configuration()
@@ -109,8 +128,10 @@ test('编辑保留读取时的修订号，后台查询不能覆盖过期表单',
   assert.equal(sent.fields.enabled, true)
   assert.equal(calls.filter((c) => c[0] === '/api/devices/update').length, 1)
 })
+
 test('缺少必需点仍可启用，保留保存警告及生效修订号', async () => {
   api.clearEngineeringSession()
+
   const warning = {
     severity: 'warning',
     reason: 'required_point_unconfigured',
@@ -118,11 +139,13 @@ test('缺少必需点仍可启用，保留保存警告及生效修订号', async
     device_id: 'pcs',
     point_id: '',
   }
+
   globalThis.fetch = async () =>
     Response.json({
       data: { device_id: 'pcs', enabled: true },
       meta: { config_revision: '8', warnings: [warning] },
     })
+
   const saved = await api.deviceApi.update('pcs', { enabled: true }, '7')
   assert.equal(saved.enabled, true)
   assert.equal(api.engineeringRevision(), '8')
@@ -131,9 +154,11 @@ test('缺少必需点仍可启用，保留保存警告及生效修订号', async
   const disabled = await api.deviceApi.update('pcs', { enabled: false }, '8')
   assert.deepEqual(api.warningsOf(disabled), [])
 })
+
 test('清空整站提交读取时的修订号、确认编码和新站信息', async () => {
   api.clearEngineeringSession()
   const calls = []
+
   globalThis.fetch = async (path, options) => {
     calls.push([path, JSON.parse(options.body)])
     return response(
@@ -141,7 +166,9 @@ test('清空整站提交读取时的修订号、确认编码和新站信息', as
       '8',
     )
   }
+
   await api.deviceApi.clearStation('station', 'old', 'new', '新站', '7')
+
   assert.deepEqual(calls, [
     [
       '/api/device-management/clear',
@@ -154,8 +181,10 @@ test('清空整站提交读取时的修订号、确认编码和新站信息', as
       },
     ],
   ])
+
   assert.equal(api.engineeringRevision(), '8')
 })
+
 test('清空后重载站目录，移除旧设备选择、搜索和分页', async () => {
   const { useDeviceStore } = await server.ssrLoadModule('/src/stores/device.ts')
   setActivePinia(createPinia())
@@ -165,6 +194,7 @@ test('清空后重载站目录，移除旧设备选择、搜索和分页', async
   store.page = 4
   store.keyword = 'old'
   store.createDrawerOpen = true
+
   globalThis.fetch = async (path, options) => {
     if (path === '/api/device-management/configuration')
       return response({ station_device_id: 'station', config_revision: '8' }, '8')
@@ -178,14 +208,18 @@ test('清空后重载站目录，移除旧设备选择、搜索和分页', async
         },
         '8',
       )
+
     if (path === '/api/devices/list') {
       assert.equal(JSON.parse(options.body).page, 1)
       assert.deepEqual(JSON.parse(options.body).filters, {})
       return response({ items: [{ device_id: 'station', name: '新站' }], total: 1 }, '8')
     }
+
     if (path === '/api/devices/detail') return response({ device_id: 'station', name: '新站' }, '8')
+
     throw new Error(`Unexpected route ${path}`)
   }
+
   await store.reloadStation()
   assert.equal(store.currentId, 'station')
   assert.equal(store.current.name, '新站')
@@ -193,6 +227,7 @@ test('清空后重载站目录，移除旧设备选择、搜索和分页', async
   assert.equal(store.createDrawerOpen, false)
   assert.equal(store.total, 1)
 })
+
 test('上传使用 multipart 文件和 metadata，保留返回修订号', async () => {
   api.clearEngineeringSession()
   let sent
@@ -201,22 +236,27 @@ test('上传使用 multipart 文件和 metadata，保留返回修订号', async 
     return response({ import_job_id: 'imp', status: 'parsed' }, '4')
   }
   const file = new File(['code,name\nx,X'], 'points.csv', { type: 'text/csv' })
+
   await api.deviceApi.upload(file, {
     device_id: 'pcs',
     binding_id: 'binding',
     source_kind: 'vendor_csv',
   })
+
   assert.equal(sent.path, '/api/point-imports/create')
   assert.ok(sent.body instanceof FormData)
   assert.equal(sent.headers['Content-Type'], undefined)
   assert.equal(sent.body.get('file').name, 'points.csv')
+
   assert.deepEqual(JSON.parse(sent.body.get('metadata')), {
     device_id: 'pcs',
     binding_id: 'binding',
     source_kind: 'vendor_csv',
   })
+
   assert.equal(api.engineeringRevision(), '4')
 })
+
 test('HTTP 响应封装保留 meta，账号切换后丢弃旧请求', async () => {
   const resultPromise = Promise.withResolvers()
   globalThis.fetch = () => resultPromise.promise
@@ -264,6 +304,7 @@ test('字符串参数错误显示后端指出的字段', async () => {
 
 test('整站站编码检查只调用只读检查接口，取消前不会发起导入', async () => {
   const calls = []
+
   globalThis.fetch = async (path, options) => {
     calls.push([path, options.body])
     return response(
@@ -271,6 +312,7 @@ test('整站站编码检查只调用只读检查接口，取消前不会发起�
       '8',
     )
   }
+
   const inspection = await api.deviceApi.inspectStationPackage(new File(['PK'], 'station.zip'))
   assert.equal(inspection.station_code_match, false)
   assert.equal(inspection.station_code, 'current')
@@ -284,13 +326,16 @@ test('实时服务故障不伪造样本，历史仍可按配置点位查询', as
   const { useAuthStore } = await server.ssrLoadModule('/src/stores/auth.ts')
   const { useMonitorStore } = await server.ssrLoadModule('/src/stores/monitor.ts')
   setActivePinia(createPinia())
+
   useAuthStore().apply({
     kind: 'full',
     user: { user_id: 'reader' },
     csrf_token: 'test',
     permissions: ['monitor.read', 'history.read'],
   })
+
   const calls = []
+
   globalThis.fetch = async (path, options) => {
     const body = options.body ? JSON.parse(options.body) : {}
     calls.push([path, body])
@@ -339,8 +384,10 @@ test('实时服务故障不伪造样本，历史仍可按配置点位查询', as
         items: [{ point_id: 'temperature', timestamp: 1000, value: 12, quality_code: 0 }],
         truncated: false,
       })
+
     throw new Error(`Unexpected route ${path}`)
   }
+
   const monitor = useMonitorStore()
   await monitor.load()
   assert.match(monitor.error, /实时库/)

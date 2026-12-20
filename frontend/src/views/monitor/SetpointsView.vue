@@ -12,6 +12,7 @@ const busy = ref(false)
 
 const changed = computed(() => monitor.changedSetpoints)
 const allValid = computed(() => !monitor.setpointValidationError)
+
 const disabledReason = computed(() =>
   busy.value
     ? '正在下发，请等待执行结果'
@@ -24,13 +25,17 @@ const activeRow = computed(() => changed.value[0] ?? monitor.ytList[0])
 
 async function submit() {
   if (busy.value) return
+
   if (disabledReason.value) {
     ElMessage.warning(disabledReason.value)
     return
   }
+
   busy.value = true
+
   try {
     const result = await monitor.submitSetpoints(reason.value)
+
     if (result.acknowledged) ElMessage.warning('设备已返回协议确认，未配置反馈，实际状态尚未核验')
     else ElMessage.success('遥调下发成功，设备已执行')
   } catch (error) {
@@ -54,9 +59,9 @@ async function submit() {
       <section class="panel flex min-w-0 flex-1 flex-col overflow-hidden">
         <div class="panel-bar">
           <h3 class="text-body font-semibold text-ink">遥调 · 运行设定值</h3>
-          <span class="text-small text-muted"
-            >{{ monitor.profile.tabCounts.setpoint }} 个调节测点</span
-          >
+          <span class="text-small text-muted">
+            {{ monitor.profile.tabCounts.setpoint }} 个调节测点
+          </span>
         </div>
 
         <template v-if="monitor.ytList.length">
@@ -70,12 +75,12 @@ async function submit() {
 
           <div class="min-h-0 flex-1">
             <div v-for="row in monitor.ytList" :key="row.pointId" class="dt-row h-[56px]">
-              <span class="dt-cell min-w-0 flex-1 truncate text-table text-ink">{{
-                row.name
-              }}</span>
-              <span class="dt-cell w-[120px] shrink-0 text-table text-muted">{{
-                row.current
-              }}</span>
+              <span class="dt-cell min-w-0 flex-1 truncate text-table text-ink">
+                {{ row.name }}
+              </span>
+              <span class="dt-cell w-[120px] shrink-0 text-table text-muted">
+                {{ row.current }}
+              </span>
               <div class="dt-cell w-[160px] shrink-0">
                 <el-input
                   class="ctl w-[110px]!"
@@ -128,7 +133,8 @@ async function submit() {
             <div class="flex items-center justify-between">
               <span class="text-small text-muted">当前设定</span>
               <span class="text-body text-muted">
-                {{ activeRow?.current }} <span class="text-caption">{{ activeRow?.unit }}</span>
+                {{ activeRow?.current }}
+                <span class="text-caption">{{ activeRow?.unit }}</span>
               </span>
             </div>
             <AppIcon name="arrow-right" :size="14" class="self-center text-subtle" />
@@ -158,9 +164,10 @@ async function submit() {
             </div>
           </div>
 
-          <span class="flex items-center gap-2 text-small text-ok"
-            ><i class="dot" />当前控制权与操作权限有效</span
-          >
+          <span class="flex items-center gap-2 text-small text-ok">
+            <i class="dot" />
+            当前控制权与操作权限有效
+          </span>
 
           <div class="flex flex-col gap-[7px]">
             <span class="text-small text-muted">调整原因</span>

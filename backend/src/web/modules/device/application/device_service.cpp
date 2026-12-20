@@ -47,6 +47,7 @@ DeviceRequest::DeviceRequest(MySqlDatabaseContext& db, const Principal& actor,
     if (!principal.session_id.empty() && principal.scope_mode == "selected") {
         principal.device_roots.clear();
         principal.station_ids.clear();
+
         for (const auto& scope : principal.scopes)
             if (scope.station_id == id) {
                 principal.station_ids.insert(id);
@@ -54,6 +55,7 @@ DeviceRequest::DeviceRequest(MySqlDatabaseContext& db, const Principal& actor,
                                                                            : scope.device_root_id);
             }
     }
+
     if (!principal.station_ids.count("*") && !principal.station_ids.count(id)) {
         throw ApiError(403, "PermissionDenied", "station_not_allowed");
     }
@@ -77,6 +79,7 @@ Json DeviceRequest::one(DeviceTable table, const std::string& field, const std::
     q.for_update = lock;
     auto rows = query(q).at("items");
     if (rows.size() != 1) throw ApiError(404, "NotFound", "object_not_found");
+
     return rows.front();
 }
 
@@ -90,14 +93,18 @@ Json DeviceRequest::device(const std::string& id) {
     for (int depth = 0; depth <= 8; ++depth) {
         auto node = cursor.at("device_id").get<std::string>();
         if (!seen.insert(node).second) throw ApiError(500, "CorruptData", "device_cycle");
+
         allowed = allowed || principal.device_roots.count(node) != 0;
+
         if (cursor.at("node_kind") == "station") {
             if (node != station.at("device_id") || !allowed)
                 throw ApiError(404, "NotFound", "device_not_found");
             return target;
         }
+
         cursor = one(DeviceTable::Device, "device_id", text(cursor, "parent_device_id"));
     }
+
     throw ApiError(500, "CorruptData", "device_depth");
 }
 
@@ -120,10 +127,13 @@ bool DeviceRequest::navigation_visible(const std::string& id) {
                 if (error.status == 404) break;
                 throw;
             }
+
             if (current == id) return true;
+
             current = row.at("parent_device_id").get<std::string>();
         }
     }
+
     return false;
 }
 
@@ -151,6 +161,7 @@ DeviceResult DeviceRequest::finish(DeviceResult result) {
         auto revision = station.at("config_revision").get<std::int64_t>();
         if (revision == std::numeric_limits<std::int64_t>::max())
             throw ApiError(409, "Conflict", "revision_exhausted");
+
         station["config_revision"] = revision + 1;
         put(DeviceTable::Device, station, false);
     }
@@ -172,10 +183,12 @@ Json DeviceRequest::validate(const std::string& device_id) {
     std::map<std::string, Json> confirmation_jobs;
     std::map<std::string, std::string> owner_paths;
     for (const auto& owner : records.devices) owner_paths.emplace(owner.device_id, owner.path);
+
     auto confirmed = [&](const auto& points) {
         for (const auto& point : points) {
             const auto separator = point.source_import_row_id.find_last_of(':');
             if (separator == std::string::npos) continue;
+
             auto job = point.source_import_row_id.substr(0, separator);
             auto line = point.source_import_row_id.substr(separator + 1);
             if (!confirmation_rows.count(job)) {
@@ -189,12 +202,15 @@ Json DeviceRequest::validate(const std::string& device_id) {
                         entries.emplace(std::to_string(row.at("line_no").get<int>()),
                                         std::move(row));
             }
+
             const auto found = confirmation_rows.at(job).find(line);
             if (found == confirmation_rows.at(job).end()) continue;
+
             const auto& row = found->second;
             const auto owner = owner_paths.find(point.owner_device_id);
             if (owner == owner_paths.end() || row.at("target_device_path") != owner->second)
                 continue;
+
             if (!confirmation_jobs.count(job)) {
                 DeviceQuery jobs;
                 jobs.table = DeviceTable::ImportJob;
@@ -203,8 +219,10 @@ Json DeviceRequest::validate(const std::string& device_id) {
                 auto task = rows(jobs);
                 confirmation_jobs[job] = task.empty() ? Json::object() : task.front();
             }
+
             const auto& task = confirmation_jobs.at(job);
             if (task.empty() || task.at("binding_id") != point.binding_id) continue;
+
             if (row.at("address_space") == point.address_space &&
                 row.at("address_offset") == point.address_offset &&
                 row.at("register_count") == point.register_count &&
@@ -212,13 +230,16 @@ Json DeviceRequest::validate(const std::string& device_id) {
                 confirmations.push_back(point.point_id);
         }
     };
+
     confirmed(records.points_yc);
     confirmed(records.points_yx);
     confirmed(records.points_yk);
     confirmed(records.points_yt);
+
     for (const auto& finding : database::validate_device_management(records, confirmations)) {
         if (!device_id.empty() && !finding.device_id.empty() && finding.device_id != device_id)
             continue;
+
         auto visible_device = finding.device_id;
         auto visible_point = finding.point_id;
         if (!visible_device.empty()) {
@@ -226,17 +247,20 @@ Json DeviceRequest::validate(const std::string& device_id) {
                 device(visible_device);
             } catch (const ApiError& error) {
                 if (error.status != 404) throw;
+
                 // 全局约束仍然阻止提交，但错误详情不能泄露授权范围之外的 ID。
                 visible_device.clear();
                 visible_point.clear();
             }
         }
+
         issues.push_back({{"severity", finding.severity},
                           {"reason", finding.reason},
                           {"message", finding.message},
                           {"device_id", visible_device},
                           {"point_id", visible_point}});
     }
+
     return issues;
 }
 
@@ -259,28 +283,35 @@ DeviceResult DeviceService::execute(const std::string& path, const Json& body,
             if (owner.at("node_kind") != "device" ||
                 binding.at("device_id") != owner.at("device_id"))
                 throw ApiError(422, "InvalidArgument", "binding_owner_mismatch");
+
             protocol = preflight.one(DeviceTable::Channel, "channel_id", binding.at("channel_id"))
                            .at("protocol")
                            .get<std::string>();
             preflight.finish({Json::object()});
         }
+
         prepared.parsed = parse_upload(body, upload, workspace_, protocol);
     } else if (path == "/api/station-imports/create" || path == "/api/station-imports/inspect") {
         // 整站包解析在事务之外完成；结构错误在进入工程事务前整包拒绝。
         prepared.package = std::make_shared<StationPackage>(parse_station_package(prepared));
+
         if (path == "/api/station-imports/create") {
             {
                 DeviceRequest preflight(database_, actor, ctx, false);
                 for (const auto* permission : {"device.write", "channel.write", "binding.write",
                                                "import.write", "point.write"})
                     preflight.principal.require(permission);
+
                 if (!preflight.principal.device_roots.count("*"))
                     throw ApiError(403, "PermissionDenied", "unscoped_station_import");
+
                 preflight.finish({Json::object()});
             }
+
             prepare_station_point_files(*prepared.package, workspace_);
         }
     }
+
     const auto action = path.substr(path.find_last_of('/') + 1);
     const bool write = action == "create" || action == "update" || action == "delete" ||
                        action == "batch-change" || action == "apply" || action == "validate" ||
@@ -316,6 +347,7 @@ DeviceResult DeviceService::execute(const std::string& path, const Json& body,
             std::to_string(request.station.at("config_revision").get<std::int64_t>());
         return result;
     }
+
     if (request.changed) {
         auto issues = request.validate();
         Json errors = Json::array(), warnings = Json::array();
@@ -325,10 +357,12 @@ DeviceResult DeviceService::execute(const std::string& path, const Json& body,
             else
                 errors.push_back(issue);
         }
+
         if (!errors.empty())
             throw ApiError(422, "InvalidArgument", "configuration_invalid", "NotApplied", errors);
         if (!warnings.empty()) result.meta["warnings"] = std::move(warnings);
     }
+
     if (write && !actor.session_id.empty()) {
         AuditRecord event;
         event.event_id = random_token();
@@ -345,6 +379,7 @@ DeviceResult DeviceService::execute(const std::string& path, const Json& body,
         auto audit = database_.audit->append(*request.transaction, event, ctx);
         if (!core::is_ok(audit)) throw ApiError(503, "Unavailable", "audit_unavailable");
     }
+
     return request.finish(std::move(result));
 }
 
@@ -356,11 +391,13 @@ void DeviceService::check_schema(const core::CallContext& context) {
         q.limit = 1;
         take(database_.device_management->query(*tx, q, context));
     }
+
     DeviceQuery roots;
     roots.filters = {{"node_kind", "station"}};
     roots.limit = 2;
     if (take(database_.device_management->query(*tx, roots, context)).rows.size() != 1)
         throw ApiError(503, "NotReady", "unique_station_required");
+
     take(tx->rollback(context));
 }
 
@@ -369,16 +406,19 @@ bool same_record(Json existing, Json candidate) {
         existing.erase(key);
         candidate.erase(key);
     }
+
     auto normalize_json = [](Json& record) {
         for (auto& field : record.items()) {
             const auto& name = field.key();
             if (name.size() < 5 || name.substr(name.size() - 5) != "_json" ||
                 !field.value().is_string())
                 continue;
+
             const auto value = Json::parse(field.value().get<std::string>(), nullptr, false);
             if (!value.is_discarded()) field.value() = value;
         }
     };
+
     normalize_json(existing);
     normalize_json(candidate);
     return existing == candidate;
@@ -396,21 +436,26 @@ Json public_row(Json row) {
                              {"capability_codes_json", "capability_codes"},
                              {"points_json", "points"}}) {
         if (!row.count(pair.first)) continue;
+
         auto value = row.at(pair.first).get<std::string>();
         row[pair.second] = value.empty() ? Json(nullptr) : Json::parse(value);
         row.erase(pair.first);
     }
+
     for (auto key : {"config_revision", "fixed_raw_value", "request_total", "success_total",
                      "timeout_total", "error_total"}) {
         if (row.count(key) && row.at(key).is_number_integer())
             row[key] = std::to_string(row.at(key).get<std::int64_t>());
     }
+
     for (auto key : {"enabled", "can_collect", "can_control", "can_forward", "required", "writable",
                      "soe", "invert"}) {
         if (row.count(key)) row[key] = row.at(key).get<int>() != 0;
     }
+
     for (auto key : {"created_at", "updated_at", "submitted_at", "finished_at", "confirm_at"}) {
         if (!row.count(key)) continue;
+
         auto value = row.at(key).get<std::string>();
         if (value.empty())
             row[key] = nullptr;
@@ -419,19 +464,23 @@ Json public_row(Json row) {
             row[key] = value + "Z";
         }
     }
+
     if (row.count("address_offset")) {
         row["address"] = {
             {"space", row.at("address_space") == "" ? Json(nullptr) : row.at("address_space")},
             {"offset", row.at("address_offset")},
             {"bit_offset", row.at("bit_offset")},
             {"register_count", row.at("register_count")}};
+
         if (row.count("protocol_address")) {
             row["address"]["protocol_address"] = row.at("protocol_address");
             row.erase("protocol_address");
         }
+
         for (auto key : {"address_space", "address_offset", "bit_offset", "register_count"})
             row.erase(key);
     }
+
     return row;
 }
 
@@ -443,11 +492,13 @@ DeviceQuery page_query(DeviceTable table, const Json& body,
     const int size = body.value("page_size", 20);
     if (page < 1 || size < 1 || static_cast<std::size_t>(size) > maximum || page > 500000)
         throw ApiError(400, "InvalidArgument", "pagination_bounds");
+
     q.limit = static_cast<std::size_t>(size);
     q.offset = static_cast<std::size_t>(page - 1) * size;
 
     auto filter = body.value("filters", Json::object());
     fields(filter, allowed);
+
     for (auto it = filter.begin(); it != filter.end(); ++it) {
         if (it.key() == "keyword") {
             auto value = it.value().get<std::string>();
@@ -456,42 +507,51 @@ DeviceQuery page_query(DeviceTable table, const Json& body,
                 if (c == '!' || c == '%' || c == '_') escaped += '!';
                 escaped += c;
             }
+
             q.filters.push_back({"name", "%" + escaped + "%", DeviceFilterOp::Like});
         } else if (it.value().is_boolean())
             q.filters.push_back({it.key(), it.value().get<bool>() ? "1" : "0"});
         else
             q.filters.push_back({it.key(), it.value().get<std::string>()});
     }
+
     if (body.count("sort")) {
         q.order_by = text(body, "sort", 32);
         if (q.order_by != "name" && q.order_by != "code" && q.order_by != "sort_order" &&
             q.order_by != "updated_at")
             throw ApiError(400, "InvalidArgument", "sort_not_allowed");
     }
+
     const auto order = body.value("order", std::string("asc"));
     if (order != "asc" && order != "desc")
         throw ApiError(400, "InvalidArgument", "sort_not_allowed");
+
     q.descending = order == "desc";
     return q;
 }
 
 Json merge_fields(Json current, const Json& patch, std::initializer_list<const char*> allowed) {
     fields(patch, allowed);
+
     for (auto it = patch.begin(); it != patch.end(); ++it) {
         auto key = it.key();
         auto value = it.value();
         if (key == "address") {
             fields(value, {"space", "offset", "bit_offset", "register_count", "protocol_address"});
             if (value.count("space")) current["address_space"] = value.at("space");
+
             for (auto pair : {std::pair{"offset", "address_offset"},
                               {"bit_offset", "bit_offset"},
                               {"register_count", "register_count"}}) {
                 if (value.count(pair.first)) current[pair.second] = value.at(pair.first);
             }
+
             if (value.count("protocol_address"))
                 current["protocol_address_json"] = value.at("protocol_address").dump();
+
             continue;
         }
+
         for (auto pair : {std::pair{"serial", "serial_json"},
                           {"enum_map", "enum_json"},
                           {"feedback", "feedback_json"}}) {
@@ -500,19 +560,23 @@ Json merge_fields(Json current, const Json& patch, std::initializer_list<const c
                 value = value.dump();
             }
         }
+
         if (current.count(key) && current.at(key).is_string() && !value.is_string()) {
             if (key == "byte_order" && value.is_null())
                 value = "";
             else
                 throw ApiError(400, "InvalidArgument", "field_type_mismatch");
         }
+
         if (key == "fixed_raw_value" && value.is_string()) {
             auto number = value.get<std::string>();
             std::size_t used = 0;
             const auto parsed = std::stoll(number, &used);
             if (used != number.size()) throw ApiError(400, "InvalidArgument", "invalid_int64");
+
             value = parsed;
         }
+
         if (current.count(key) && current.at(key).is_number()) {
             const bool flag = key == "enabled" || key == "soe" || key == "invert" ||
                               key == "can_collect" || key == "can_control" || key == "can_forward";
@@ -523,8 +587,10 @@ Json merge_fields(Json current, const Json& patch, std::initializer_list<const c
                        (current.at(key).is_number_integer() && !value.is_number_integer()))
                 throw ApiError(400, "InvalidArgument", "number_required");
         }
+
         current[key] = std::move(value);
     }
+
     return current;
 }
 
@@ -533,6 +599,7 @@ DeviceTable point_table(const std::string& kind) {
     if (kind == "yx") return DeviceTable::Yx;
     if (kind == "yk") return DeviceTable::Yk;
     if (kind == "yt") return DeviceTable::Yt;
+
     throw ApiError(422, "InvalidArgument", "point_type_mismatch");
 }
 }  // namespace ems::web

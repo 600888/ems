@@ -1,4 +1,5 @@
 import type { PowerReadings, PowerSettings } from './power'
+
 export type Mode = 'local' | 'remote'
 export type Source = 'plan' | 'manual' | 'grid' | 'vpp' | 'dispatch'
 export type Regulation = 'agc' | 'avc'
@@ -6,11 +7,13 @@ export type Protection = 'demand' | 'export'
 export type StrategySection = Exclude<Source, 'grid'> | Protection | Regulation
 export type Section = StrategySection | keyof PowerSettings
 export type Option = { value: string; label: string }
+
 export interface Period {
   start: number
   end: number
   power: number
 }
+
 export interface Schedule {
   enabled: boolean
   name: string
@@ -21,6 +24,7 @@ export interface Schedule {
   interpolation: 'step' | 'linear'
   periods: Period[]
 }
+
 export interface Manual {
   scope: string
   direction: 'charge' | 'idle' | 'discharge'
@@ -28,6 +32,7 @@ export interface Manual {
   minutes: number
   reason: string
 }
+
 export interface GridControl {
   enabled: boolean
   channel: string
@@ -37,6 +42,7 @@ export interface GridControl {
   max: number
   heartbeat: number
 }
+
 export interface Settings extends Partial<PowerSettings> {
   plan: Schedule
   manual: Manual
@@ -81,16 +87,19 @@ export interface Settings extends Partial<PowerSettings> {
     heartbeat: number
   }
 }
+
 export interface Sample {
   time: number
   actual: number | null
   request?: number | null
   target?: number | null
 }
+
 export interface RecordList {
   headers: string[]
   rows: string[][]
 }
+
 export interface Platform extends Option {
   protocol: string
   online: boolean
@@ -98,6 +107,7 @@ export interface Platform extends Option {
   lastHeartbeat: string
   ready: boolean
 }
+
 export interface Workspace {
   power?: PowerReadings
   status?: string
@@ -125,6 +135,7 @@ export interface Workspace {
     constraint: string
   } | null
 }
+
 export type Change =
   | {
       kind: 'configure'
@@ -133,10 +144,12 @@ export type Change =
       reason?: string
     }
   | { kind: 'control'; source: Source; reason: string; manual?: Manual; platform?: string }
+
 export interface StrategyResult {
   workspace: Workspace
   revision: string
 }
+
 export interface StrategyService {
   load(domain: string, signal: AbortSignal): Promise<StrategyResult>
   submit(current: StrategyResult, change: Change): Promise<StrategyResult>

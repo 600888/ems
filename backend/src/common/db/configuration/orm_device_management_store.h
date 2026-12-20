@@ -73,6 +73,7 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
                 case DeviceTable::StateLog:
                     return read<OpsStateLogRow>(db, q);
             }
+
             throw invalid("unknown device table");
         });
     }
@@ -122,11 +123,13 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
                             field = "point_id";
                             key = row.point_id;
                         }
+
                         auto old = db.template query_s<Row>(field + "=?", key);
                         if (!old.empty()) {
                             row.id = old.front().id;
                             row.created_at = old.front().created_at;
                         }
+
                         db.write(sql_row(row),
                                  old.empty() ? RecordWriteMode::Insert : RecordWriteMode::Update);
                     } else
@@ -151,14 +154,18 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
         return run<core::Unit>(tx, ctx, [&](auto& db) {
             std::vector<CfgImportRowWrite> batch;
             batch.reserve(128);
+
             for (const auto& row : rows) {
                 if (row.id != 0) throw invalid("new import row required");
+
                 batch.push_back(sql_row(row));
+
                 if (batch.size() == 128) {
                     db.insert_rows(batch);
                     batch.clear();
                 }
             }
+
             db.insert_rows(batch);
             return core::Unit{};
         });
@@ -177,12 +184,15 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
             std::vector<CfgImportRowWrite> batch;
             for (const auto& row : rows) {
                 if (row.id <= 0) throw invalid("existing import row required");
+
                 batch.push_back(sql_row(row));
+
                 if (batch.size() == 128) {
                     db.write_rows(batch, RecordWriteMode::Update);
                     batch.clear();
                 }
             }
+
             db.write_rows(batch, RecordWriteMode::Update);
             return core::Unit{};
         });
@@ -205,9 +215,11 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
                     !std::holds_alternative<CfgPointYkRow>(record) &&
                     !std::holds_alternative<CfgPointYtRow>(record))
                     throw invalid("import point required");
+
             auto write = [&](auto* tag) {
                 using Row = std::remove_pointer_t<decltype(tag)>;
                 using WriteRow = decltype(sql_row(std::declval<Row>()));
+
                 for (auto mode : {RecordWriteMode::Insert, RecordWriteMode::Update}) {
                     std::vector<WriteRow> batch;
                     for (const auto& record : points) {
@@ -215,15 +227,19 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
                         if (!row) continue;
                         if (row->id < 0) throw invalid("invalid point id");
                         if ((row->id == 0) != (mode == RecordWriteMode::Insert)) continue;
+
                         batch.push_back(sql_row(*row));
+
                         if (batch.size() == 128) {
                             db.write_rows(batch, mode);
                             batch.clear();
                         }
                     }
+
                     db.write_rows(batch, mode);
                 }
             };
+
             write(static_cast<CfgPointYcRow*>(nullptr));
             write(static_cast<CfgPointYxRow*>(nullptr));
             write(static_cast<CfgPointYkRow*>(nullptr));
@@ -245,6 +261,7 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
             const auto roots = db.template query_s<CfgDeviceRow>("node_kind=?", "station");
             if (roots.size() != 1 || roots.front().device_id != station_id)
                 throw invalid("unique station root required");
+
             db.template delete_records_s<OpsCommStat5mRow>("1=1");
             db.template delete_records_s<OpsStateLogRow>("1=1");
             db.template delete_records_s<CfgImportRow>("1=1");
@@ -300,25 +317,31 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
     DevicePage read(Db& db, const DeviceQuery& q) {
         if (q.limit == 0 || q.limit > 100000 || q.offset > 100000000 || q.filters.size() > 8)
             throw invalid("query bounds");
+
         // 列名从反射集合中选择；八个值槽全部绑定，绝不把业务值拼进 SQL。
         std::string where = "1=1";
         std::array<std::string, 8> params{};
         std::size_t i = 0;
         for (const auto& f : q.filters) {
             if (!column<Row>(f.field) || f.value.size() > 4096) throw invalid("query field");
+
             where += " AND `" + f.field + "`";
             where += f.op == DeviceFilterOp::Equal ? "=?" : " LIKE ? ESCAPE '!'";
             auto value = f.value;
             if (f.op == DeviceFilterOp::Prefix) {
                 value.clear();
+
                 for (char c : f.value) {
                     if (c == '!' || c == '%' || c == '_') value += '!';
                     value += c;
                 }
+
                 value += '%';
             }
+
             params[i++] = std::move(value);
         }
+
         while (i++ < 8) where += " AND ?=''";
         std::string order = q.order_by;
         if (order.empty()) order = std::string(ylt::reflection::get_member_names<Row>()[0]);
@@ -334,11 +357,14 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
                     where,
                 params);
             if (counts.empty()) throw invalid("missing query count");
+
             result.total = std::get<0>(counts.front());
         }
+
         std::string tie = ",1 ASC";
         if (q.table == DeviceTable::Type || q.table == DeviceTable::TypePoint)
             tie += ",type_version ASC";
+
         if (q.table == DeviceTable::TypePoint) tie += ",semantic_code ASC";
         if (q.table == DeviceTable::Template) tie += ",template_version ASC";
         if (q.table == DeviceTable::CommStat) tie += ",window_start ASC";
@@ -364,6 +390,7 @@ class OrmDeviceManagementStore final : public IDeviceManagementStore {
     core::Result<T> run(ITransaction& tx, const core::CallContext& ctx, Operation operation) {
         auto acquired = acquire_(tx, ctx);
         if (!core::is_ok(acquired)) return core::error_of(acquired);
+
         CheckedConfigurationSession<Driver> db(*core::value_of(acquired), ctx, failure_);
         try {
             return operation(db);

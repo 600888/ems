@@ -34,6 +34,7 @@ class MemoryStore final : public RealtimeStoreBase {
         if (it == records_.end()) {
             return core::make_error(ErrorCode::NotFound, WriteEffect::NotApplicable, "no record");
         }
+
         return it->second;
     }
 
@@ -44,6 +45,7 @@ class MemoryStore final : public RealtimeStoreBase {
             conflict_next = false;
             return core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied, "injected");
         }
+
         if (!request.expected.has_value()) {
             if (it != records_.end()) {
                 return core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied, "exists");
@@ -53,6 +55,7 @@ class MemoryStore final : public RealtimeStoreBase {
         } else if (!(it->second.revision == *request.expected)) {
             return core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied, "cas mismatch");
         }
+
         WriteReceipt receipt;
         receipt.revision.opaque = "r" + std::to_string(++counter_);
         records_[key] = Record{request.replacement, receipt.revision};
@@ -64,9 +67,11 @@ class MemoryStore final : public RealtimeStoreBase {
         if (it == records_.end()) {
             return core::make_error(ErrorCode::NotFound, WriteEffect::NotApplied, "missing");
         }
+
         if (!(it->second.revision == request.expected)) {
             return core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied, "cas mismatch");
         }
+
         records_.erase(it);
         return EraseReceipt{};
     }
@@ -204,11 +209,13 @@ class RealtimeServiceTest : public ::testing::Test {
     void SetUp() override {
         auto built = buildRuntimeCatalog(makeTree(), makeOptions());
         ASSERT_TRUE(built.ok()) << (built.issues.empty() ? "" : built.issues.front());
+
         built.catalog.addCapability(
             RuntimeCapability{core::DeviceId{"dev1"},
                               "monitor_power",
                               {core::PointId{"p_power"}, core::PointId{"p_run"}},
                               {}});
+
         catalog_ = std::make_shared<const RuntimeCatalog>(built.catalog);
         store_ = std::make_shared<MemoryStore>();
         now_ = 1'700'000'000'000'000;
@@ -404,6 +411,7 @@ TEST_F(RealtimeServiceTest, CapabilityRequiresFreshAuthorizedGoodSamples) {
     EXPECT_FALSE(core::value_of(stale).available);
     const auto& reasons = core::value_of(stale).reasons;
     EXPECT_NE(reasons.end(), std::find(reasons.begin(), reasons.end(), "stale"));
+
     for (const auto& check : core::value_of(stale).points) {
         EXPECT_FALSE(check.ok);
     }

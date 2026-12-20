@@ -70,12 +70,14 @@ class CfgLoader {
      */
     bool initialize(ems::database::MySqlDatabaseContext database,
                     const ems::core::CallContext& ctx);
+
     /**
      * @brief 在同一事务读取新表并构建运行配置，失败保留原配置。
      * @param[in] ctx 读取期限。
      * @return 是否成功。
      */
     bool reload(const ems::core::CallContext& ctx);
+
     /**
      * @brief 从新表记录编译运行目录；不访问数据库，用于离线校验与测试。
      * @param[in] records 新设备、通道、绑定及四遥记录。

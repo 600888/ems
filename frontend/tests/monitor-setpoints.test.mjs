@@ -4,7 +4,9 @@ import { createServer } from 'vite'
 import { createPinia, setActivePinia } from 'pinia'
 
 let server, useMonitorStore, useAuthStore, commandReason, originalFetch, originalWindow
+
 const response = (data) => Response.json({ data, meta: {} })
+
 const row = (id, current = '—') => ({
   pointId: id,
   name: '功率设定',
@@ -62,15 +64,19 @@ test('未修改的无样本遥调点不阻断有效改值，同名点只下发�
   assert.equal(store.changedSetpoints.length, 1)
 
   const submissions = []
+
   globalThis.fetch = async (path, options) => {
     const body = JSON.parse(options.body)
+
     if (path === '/api/commands/submit') {
       submissions.push(body)
       return response({ intent_id: body.intent_id, status: 'accepted' })
     }
+
     assert.equal(path, '/api/commands/query')
     return response({ intent_id: body.intent_id, status: 'Succeeded' })
   }
+
   await store.submitSetpoints('调整功率')
   assert.equal(submissions.length, 1)
   assert.equal(submissions[0].point_id, 'power')
@@ -107,13 +113,16 @@ test('批量遥调共用3秒期限，未完成查询不按点位串行延长等�
   store.setYtValue('power', '42')
   store.setYtValue('other', '43')
   const submissions = []
+
   globalThis.fetch = async (path, options) => {
     if (path === '/api/commands/submit') {
       submissions.push(JSON.parse(options.body))
       return response({ status: 'accepted' })
     }
+
     return response({ status: 'Queued', reason: '' })
   }
+
   const started = Date.now()
   await assert.rejects(store.submitSetpoints('测试控制'), /3 秒内未确认/)
   assert.ok(Date.now() - started < 4500)
@@ -129,6 +138,7 @@ test('遥控提交本身阻塞时也在3秒结束，保留结果未知且不自�
   store.activeCommand = { pointId: 'switch', name: '启动', action: '1', current: '—', desc: '' }
   store.controlReason = '测试控制'
   let submissions = 0
+
   globalThis.fetch = async (path, options) => {
     assert.equal(path, '/api/commands/submit')
     submissions++
@@ -136,6 +146,7 @@ test('遥控提交本身阻塞时也在3秒结束，保留结果未知且不自�
       options.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
     })
   }
+
   const started = Date.now()
   await store.executeCommand()
   assert.ok(Date.now() - started < 4500)
@@ -153,11 +164,13 @@ test('空值、非法值和越界值在请求前被拒绝，其他未修改点�
     requests++
     throw new Error('Invalid drafts must never reach the API')
   }
+
   for (const value of ['', ' ', 'NaN', '101']) {
     store.setYtValue('power', value)
     assert.ok(store.setpointSubmitDisabledReason)
     await assert.rejects(store.submitSetpoints('调整功率'))
   }
+
   assert.equal(requests, 0)
   store.setYtValue('power', '0')
   assert.equal(store.setpointSubmitDisabledReason, '')
@@ -169,6 +182,7 @@ test('刷新只保留实际编辑过的值，无样本恢复后不会产生虚�
   store.ytRows = [row('power'), row('other')]
   store.setYtValue('power', '42')
   let sampleValue = 10
+
   globalThis.fetch = async (path, options) => {
     assert.equal(path, '/api/monitor/points')
     const body = JSON.parse(options.body)
@@ -191,6 +205,7 @@ test('刷新只保留实际编辑过的值，无样本恢复后不会产生虚�
       total: body.point_type === 'yt' ? 2 : 0,
     })
   }
+
   await store.refresh()
   assert.deepEqual(
     store.ytRows.map((r) => r.modified),

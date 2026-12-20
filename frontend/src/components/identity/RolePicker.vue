@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { roles } from '@/domain/identity'
 import type { RoleCode } from '@/types/identity'
+
 defineProps<{ modelValue: RoleCode; disabled?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: RoleCode] }>()
 </script>
@@ -24,15 +25,18 @@ const emit = defineEmits<{ 'update:modelValue': [value: RoleCode] }>()
       <span
         class="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border"
         :class="modelValue === role.code ? 'border-accent' : 'border-subtle'"
-        ><span v-if="modelValue === role.code" class="h-2 w-2 rounded-full bg-accent"
-      /></span>
-      <span class="flex flex-col gap-1"
-        ><span
+      >
+        <span v-if="modelValue === role.code" class="h-2 w-2 rounded-full bg-accent" />
+      </span>
+      <span class="flex flex-col gap-1">
+        <span
           class="text-lead font-medium"
           :class="modelValue === role.code ? 'text-accent' : 'text-ink'"
-          >{{ role.label }}</span
-        ><span class="text-small text-muted">{{ role.description }}</span></span
-      >
+        >
+          {{ role.label }}
+        </span>
+        <span class="text-small text-muted">{{ role.description }}</span>
+      </span>
     </button>
   </div>
 </template>

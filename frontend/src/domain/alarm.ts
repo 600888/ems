@@ -6,6 +6,7 @@ export const alarmLevels = {
   warning: { label: '警告', tone: 'warn', icon: 'triangle-alert' },
   info: { label: '提示', tone: 'accent', icon: 'info' },
 } as const satisfies Record<AlarmSeverity, { label: string; tone: string; icon: string }>
+
 export const ALARM_MAX_RANGE_MS = 31 * 86400000
 export const ALARM_POLL_MS = 5000
 export const ALARM_FRESH_MS = 15000
@@ -28,6 +29,7 @@ export function alarmDuration(row: AlarmRecord, now: number) {
   if (seconds < 3600) return `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`
   if (seconds < 86400)
     return `${Math.floor(seconds / 3600)} 时 ${Math.floor((seconds % 3600) / 60)} 分`
+
   return `${Math.floor(seconds / 86400)} 天 ${Math.floor((seconds % 86400) / 3600)} 时`
 }
 
@@ -39,17 +41,20 @@ export function alarmRange(days: 1 | 7 | 30, now = Date.now()): [number, number]
 
 export function alarmFilterError(filters: AlarmFilters) {
   if (filters.view !== 'history') return ''
+
   const { start_ms: start, end_ms: end } = filters
   if (start == null || end == null || !Number.isFinite(start) || !Number.isFinite(end))
     return '请选择完整的发生时间范围'
   if (start > end) return '开始时间不得晚于结束时间'
   if (end - start > ALARM_MAX_RANGE_MS) return '单次查询时间范围不可超过 31 天'
+
   return ''
 }
 
 export function alarmRemarkError(value: string) {
   if (!value.trim()) return '请填写确认原因或现场处置情况'
   if (Array.from(value.trim()).length > 500) return '确认备注不可超过 500 个字符'
+
   return ''
 }
 

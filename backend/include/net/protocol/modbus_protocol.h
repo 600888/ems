@@ -18,18 +18,23 @@ class ModbusProtocol final {
    public:
     /** @brief 创建未配置实例，不建立连接或启动线程。 */
     ModbusProtocol();
+
     /** @brief 停止通信和工作线程，在创建实例的模块内释放 Impl。 */
     ~ModbusProtocol();
+
     /** @brief 禁止复制资源所有者。 @param[in] other 源实例。 */
     ModbusProtocol(const ModbusProtocol& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 源实例。
      * @return 不可调用。
      */
     ModbusProtocol& operator=(const ModbusProtocol& other) = delete;
+
     /** @brief 禁止移动活动实例。 @param[in] other 源实例。 */
     ModbusProtocol(ModbusProtocol&& other) = delete;
+
     /**
      * @brief 禁止移动赋值。
      * @param[in] other 源实例。
@@ -43,12 +48,16 @@ class ModbusProtocol final {
      * @return 0 成功；-1 配置非法或当前实例已连接。
      */
     int initialize(const std::string& json_config);
+
     /** @brief 建立连接或启动只读监听。 @return 0 成功；-1 失败并保存诊断。 */
     int connect();
+
     /** @brief 停止通信，等待内部线程退出。 @return 0 成功；-1 停止失败。 */
     int disconnect();
+
     /** @brief 查询连接或监听状态。 @return true 表示通信资源已启动。 */
     bool is_connected() const;
+
     /**
      * @brief 批量读点，保持输入顺序并输出带品质和 UTC 毫秒时标的 JSON 数组。
      * @param[in] point_codes slave:function:offset[:decode[:endian[:bit]]] 编码列表。
@@ -56,6 +65,7 @@ class ModbusProtocol final {
      * @return 成功点数；-1 表示参数或连接错误；失败点保留无效品质。
      */
     int read_batch(const std::vector<std::string>& point_codes, std::string& result_json);
+
     /**
      * @brief 客户端执行已授权点写；服务端仅更新本地出口映像。
      * @param[in] point_code 点地址、数据类型和字序编码；只读客户端地址禁止写入。
@@ -63,6 +73,7 @@ class ModbusProtocol final {
      * @return 0 成功；-1 编码非法、越界或通信失败。
      */
     int write(const std::string& point_code, double value);
+
     /** @brief 返回脱离 Impl 生命周期的诊断副本。 @return 最近一次错误。 */
     std::string last_error() const;
 

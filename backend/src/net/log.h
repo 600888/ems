@@ -10,6 +10,7 @@ static constexpr const char* LOGGER_NAME = "ems-collector";
 class ChannelMsgLogger {
     /** @brief 禁止复制或移动该对象。 */
     ChannelMsgLogger() = delete;
+
     /**
      * @brief 禁止复制或移动该对象。
      * @param[in] other 待复制或移动的源对象。
@@ -34,6 +35,7 @@ class ChannelMsgLogger {
                 result += hex[byte & 15];
             }
         }
+
         return result.empty() ? "%00" : result;
     }
 
@@ -78,6 +80,7 @@ class ChannelMsgLogger {
             std::lock_guard<std::mutex> lock(creation_mutex);
             const auto name = channelMsgLoggerName(channelCode);
             if (auto existing = spdlog::get(name)) return existing;
+
             const auto component = fileComponent(channelCode);
             std::string logFilePath =
                 logPath() + LOGGER_NAME + "/channels/" + component + "/" + component;

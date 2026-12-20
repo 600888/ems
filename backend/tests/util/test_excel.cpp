@@ -160,9 +160,11 @@ TEST_F(ExcelTest, BoundsAndMalformedAddressesAreRejected) {
     EXPECT_THROW(excel_.writeCell("Sheet1", 1, 0, true), std::out_of_range);
     EXPECT_THROW(excel_.readCell("Sheet1", 1048577, 1), std::out_of_range);
     EXPECT_THROW(excel_.readCell("Sheet1", 1, 16385), std::out_of_range);
+
     for (const auto* address : {"", "A", "A0", "A01", "1A", "$A$1", "a1", "A1:B2", "A-1"}) {
         EXPECT_THROW(excel_.readCell("Sheet1", address), std::invalid_argument) << address;
     }
+
     EXPECT_THROW(excel_.readCell("Sheet1", "XFE1"), std::out_of_range);
     EXPECT_THROW(excel_.readCell("Sheet1", "A1048577"), std::out_of_range);
     EXPECT_THROW(excel_.readCell("Sheet1", "AAAAAAAAAAAAAAAAAAAA1"), std::out_of_range);
@@ -208,11 +210,13 @@ TEST_F(ExcelTest, CloseAndDestructionDoNotSaveChanges) {
     excel_.save();
     excel_.writeCell("Sheet1", "A1", std::int64_t{2});
     excel_.close();
+
     {
         Excel temporary;
         temporary.open(path_);
         temporary.writeCell("Sheet1", "A1", std::int64_t{3});
     }
+
     excel_.open(path_);
     EXPECT_EQ(excel_.readCell("Sheet1", "A1"), ExcelValue{std::int64_t{1}});
 }

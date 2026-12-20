@@ -62,11 +62,13 @@ export function permissionsForRole(code: RoleCode) {
 export function passwordError(password: string, username: string, min = 12, oldPassword?: string) {
   const length = Array.from(password).length
   if (length < min || length > 32) return `密码长度应为 ${min}–32 个字符`
+
   const classes = [/[A-Z]/, /[a-z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((rule) => rule.test(password))
   if (classes.length < 3) return '大写、小写、数字、特殊符号中至少包含三类'
   if (password.toLowerCase() === username.toLowerCase()) return '密码不能与用户名相同'
   if (oldPassword !== undefined && password === oldPassword) return '新密码不能与当前密码相同'
   if (/^(password|qwerty|123456)/i.test(password)) return '请使用不易猜测的密码'
+
   return ''
 }
 
@@ -77,13 +79,16 @@ export function safeReturnTo(value: unknown) {
   )
     return ''
   if (/[\\\r\n]/.test(value)) return ''
+
   return value
 }
 
 export function formatTime(value: string | null | undefined, short = false) {
   if (!value) return '尚未登录'
+
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return '—'
+
   return new Intl.DateTimeFormat('zh-CN', {
     ...(short ? {} : { year: 'numeric' as const }),
     month: '2-digit',
@@ -99,23 +104,27 @@ export function formatTime(value: string | null | undefined, short = false) {
 export function scopesFromKeys(tree: DeviceNode[], keys: string[]): ResourceScope[] {
   const checked = new Set(keys)
   const result: ResourceScope[] = []
+
   function visit(node: DeviceNode, station: string) {
     if (checked.has(node.id)) {
       result.push({ station_id: station, device_root_id: node.id === station ? null : node.id })
     } else node.children?.forEach((child) => visit(child, station))
   }
+
   tree.forEach((station) => visit(station, station.id))
   return result
 }
 
 export function scopeLabels(scopes: ResourceScope[], tree: DeviceNode[]): string[] {
   const names = new Map<string, string>()
+
   function visit(nodes: DeviceNode[]) {
     nodes.forEach((node) => {
       names.set(node.id, node.name)
       visit(node.children ?? [])
     })
   }
+
   visit(tree)
   return scopes.map(
     (scope) =>

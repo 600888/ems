@@ -31,21 +31,25 @@ class ChannelTrafficLog {
                                          size_t size, [[maybe_unused]] int64_t timestamp_us,
                                          [[maybe_unused]] uint64_t connection_id) noexcept {
         if (!user || !data || !size) return;
+
         auto& self = *static_cast<ChannelTrafficLog*>(user);
         try {
             if (!self.logger_) return;
+
             static constexpr char digits[] = "0123456789ABCDEF";
             constexpr size_t chunk_size = 1024;
             for (size_t offset = 0; offset < size; offset += chunk_size) {
                 const auto length = std::min(chunk_size, size - offset);
                 std::string hex;
                 hex.reserve(length * 3);
+
                 for (size_t i = 0; i < length; ++i) {
                     const auto byte = data[offset + i];
                     if (i) hex += ' ';
                     hex += digits[byte >> 4];
                     hex += digits[byte & 15];
                 }
+
                 self.logger_->log(LV::info, "[{}][{}] {} (length={},offset={})", self.protocol_,
                                   direction == EMS_TRAFFIC_RX   ? "RX"
                                   : direction == EMS_TRAFFIC_TX ? "TX"

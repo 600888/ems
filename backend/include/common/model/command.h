@@ -56,6 +56,7 @@ inline const char* to_string(CommandStatus s) noexcept {
         case CommandStatus::Unknown:
             return "Unknown";
     }
+
     return "Unknown";
 }
 

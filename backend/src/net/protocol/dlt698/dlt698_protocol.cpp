@@ -37,6 +37,7 @@ T checked(::dlt698::Result<T> result) {
             error.context +
             (error.remote_code ? "; remote=" + std::to_string(*error.remote_code) : ""));
     }
+
     return std::move(result).value();
 }
 
@@ -52,18 +53,22 @@ std::uint32_t number(std::string text, int base = 10) {
         text.erase(0, 2);
         base = 16;
     }
+
     std::uint32_t value = 0;
     const auto result = std::from_chars(text.data(), text.data() + text.size(), value, base);
     if (text.empty() || result.ec != std::errc{} || result.ptr != text.data() + text.size())
         throw std::invalid_argument("Invalid unsigned address: " + text);
+
     return value;
 }
 
 int integer(const Json& config, const char* key, int fallback, int low, int high) {
     if (!config.contains(key)) return fallback;
+
     const auto& value = config.at(key);
     if (!value.is_number_integer() || value.get<double>() < low || value.get<double>() > high)
         throw std::invalid_argument(std::string("Invalid ") + key);
+
     return value.get<int>();
 }
 
@@ -75,11 +80,13 @@ Oad parse_oad(const Json& input) {
         if (first != std::string::npos) {
             const auto second = text.find('/', first + 1);
             if (second == std::string::npos) throw std::invalid_argument("OAD needs OI/attr/index");
+
             const auto oi = number(text.substr(0, first), 16);
             const auto attr = number(text.substr(first + 1, second - first - 1));
             const auto index = number(text.substr(second + 1));
             if (oi > 65535 || attr > 255 || index > 255)
                 throw std::invalid_argument("OAD field out of range");
+
             value = (oi << 16) | (attr << 8) | index;
         } else {
             value = number(text, 16);
@@ -90,9 +97,11 @@ Oad parse_oad(const Json& input) {
             throw std::invalid_argument("OAD must be uint32 or hexadecimal text");
         value = input.get<std::uint32_t>();
     }
+
     Oad result{static_cast<std::uint16_t>(value >> 16), static_cast<std::uint8_t>(value >> 8),
                static_cast<std::uint8_t>(value)};
     if (!(result.attribute & 31)) throw std::invalid_argument("OAD attribute must be nonzero");
+
     return result;
 }
 
@@ -104,6 +113,7 @@ template <class T>
 Data numeric(double value) {
     using Value = decltype(T{}.value);
     if (!std::isfinite(value)) throw std::invalid_argument("Non-finite numeric value");
+
     if constexpr (std::is_same_v<Value, bool>) {
         if (value != 0 && value != 1) throw std::invalid_argument("Boolean requires 0 or 1");
     } else if constexpr (std::is_integral_v<Value>) {
@@ -115,6 +125,7 @@ Data numeric(double value) {
     } else if (std::abs(value) > std::numeric_limits<Value>::max()) {
         throw std::invalid_argument("Floating value exceeds range");
     }
+
     return T{static_cast<Value>(value)};
 }
 
@@ -131,15 +142,18 @@ Data numeric(const std::string& type, double value) {
     if (type == "enum") return numeric<model::Enum>(value);
     if (type == "float32") return numeric<model::Float32>(value);
     if (type == "float64") return numeric<model::Float64>(value);
+
     throw std::invalid_argument("Unsupported scalar type: " + type);
 }
 
 ::dlt698::Bytes unhex(const std::string& text) {
     if (text.empty() || text.size() % 2 || text.size() > 131072)
         throw std::invalid_argument("Invalid data_hex length");
+
     ::dlt698::Bytes bytes;
     for (std::size_t i = 0; i < text.size(); i += 2)
         bytes.push_back(static_cast<std::uint8_t>(number(text.substr(i, 2), 16)));
+
     return bytes;
 }
 
@@ -148,6 +162,7 @@ Data configured_data(const Json& point) {
         const auto bytes = unhex(point.at("data_hex").get<std::string>());
         return checked(::dlt698::codec::decode_data(bytes));
     }
+
     const auto value = point.at("value");
     return numeric(point.at("type").get<std::string>(),
                    value.is_boolean() ? (value.get<bool>() ? 1 : 0) : value.get<double>());
@@ -157,6 +172,7 @@ double scalar(const Data& data) {
     return std::visit(
         [](const auto& item) -> double {
             using T = std::decay_t<decltype(item)>;
+
             if constexpr (std::is_same_v<T, model::Boolean> || std::is_same_v<T, model::Int8> ||
                           std::is_same_v<T, model::Int16> || std::is_same_v<T, model::Int32> ||
                           std::is_same_v<T, model::Int64> || std::is_same_v<T, model::UInt8> ||
@@ -165,12 +181,15 @@ double scalar(const Data& data) {
                           std::is_same_v<T, model::Float32> || std::is_same_v<T, model::Float64>) {
                 const auto value = static_cast<double>(item.value);
                 if (!std::isfinite(value)) throw std::invalid_argument("Non-finite sample");
+
                 if constexpr (std::is_same_v<T, model::Int64> || std::is_same_v<T, model::UInt64>) {
                     if (std::abs(static_cast<long double>(item.value)) > 9007199254740991.0L)
                         throw std::invalid_argument("Sample exceeds exact double integer range");
                 }
+
                 return value;
             }
+
             throw std::invalid_argument("Data is not scalar; select an OAD element index");
         },
         data.payload);
@@ -182,6 +201,7 @@ void sample(Json& result, const ObjectValue& value) {
         result["error"] = "DLT698 access result DAR=" + std::to_string(*dar);
         return;
     }
+
     const auto& data = std::get<Data>(value);
     result["data_type"] = static_cast<int>(data.type());
     const auto bytes = checked(::dlt698::codec::encode_data(data));
@@ -191,6 +211,7 @@ void sample(Json& result, const ObjectValue& value) {
         hex += digits[byte >> 4];
         hex += digits[byte & 15];
     }
+
     result["data_hex"] = std::move(hex);
     result["value"] = scalar(data);
     result["quality"] = enum_value(SampleQuality::Good);
@@ -239,25 +260,32 @@ void Dlt698Protocol::set_traffic_handler(ems_plugin_traffic_callback callback, v
 int Dlt698Protocol::initialize(const std::string& text) {
     try {
         if (is_connected()) throw std::invalid_argument("Disconnect before reinitializing");
+
         auto next = std::make_unique<Impl>();
         next->traffic = impl_->traffic;
         auto config = Json::parse(text);
         if (!config.is_object()) throw std::invalid_argument("Config must be object");
+
         if (config.contains("settings")) {
             auto settings = config.at("settings");
             if (settings.is_string())
                 settings = settings.get<std::string>().empty()
                                ? Json::object()
                                : Json::parse(settings.get<std::string>());
+
             if (!settings.is_object()) throw std::invalid_argument("settings must be object");
+
             for (auto it = settings.begin(); it != settings.end(); ++it)
                 if (!config.contains(it.key())) config[it.key()] = it.value();
         }
+
         if (config.value("protocol", std::string("DLT698")) != "DLT698")
             throw std::invalid_argument("Protocol must be DLT698");
+
         const auto role = config.value("local_role", config.value("role", std::string("client")));
         if (role != "client" && role != "server" && role != "server_readonly")
             throw std::invalid_argument("Invalid role");
+
         next->server_role = role != "client";
         const auto connection = config.value("connection", std::string());
         const auto transport = config.value(
@@ -267,6 +295,7 @@ int Dlt698Protocol::initialize(const std::string& text) {
                              : std::string("tcp"));
         if (transport != "tcp" && transport != "rtu" && transport != "serial")
             throw std::invalid_argument("Invalid transport");
+
         next->tcp = transport == "tcp";
         const auto profile =
             config.value("connection_profile", next->tcp ? "remote_public" : "local_public");
@@ -284,6 +313,7 @@ int Dlt698Protocol::initialize(const std::string& text) {
             throw std::invalid_argument("Meter address needs 1..32 decimal digits");
         if (meter.size() <= 12) meter.insert(0, 12 - meter.size(), '0');
         if (meter.size() % 2) throw std::invalid_argument("Variable address needs even digits");
+
         next->options.server.bytes = unhex(meter);
         std::reverse(next->options.server.bytes.begin(), next->options.server.bytes.end());
         next->options.server.logical = integer(config, "logical_address", 0, 0, 3);
@@ -294,6 +324,7 @@ int Dlt698Protocol::initialize(const std::string& text) {
                                 : integer(config, "timeout", 5, 1, 600) * 1000;
         next->options.request_timeout = std::chrono::milliseconds(timeout);
         checked(::dlt698::session::validate_options(next->options));
+
         if (next->tcp) {
             auto host = config.value(
                 "ip", config.value("host", next->server_role ? std::string("0.0.0.0")
@@ -302,20 +333,26 @@ int Dlt698Protocol::initialize(const std::string& text) {
             if (!connection.empty()) {
                 const auto colon = connection.rfind(':');
                 if (colon == std::string::npos) throw std::invalid_argument("Expected host:port");
+
                 host = connection.substr(0, colon);
                 const auto parsed = number(connection.substr(colon + 1));
                 if (parsed > 65535) throw std::invalid_argument("Invalid port");
+
                 port = static_cast<int>(parsed);
             }
+
             if (host.size() > 2 && host.front() == '[' && host.back() == ']')
                 host = host.substr(1, host.size() - 2);
+
             if (host.empty()) throw std::invalid_argument("Empty host");
+
             config["ip"] = host;
             config["port"] = integer(config, "port", port, 1, 65535);
             if (config.at("port") == 0) throw std::invalid_argument("Invalid port");
         } else {
             const auto path = config.value("serial_port", connection);
             if (path.empty()) throw std::invalid_argument("Empty serial_port");
+
             config["serial_port"] = path;
             next->serial.baud_rate = integer(
                 config, "baud_rate", integer(config, "baudrate", 9600, 1, 4000000), 1, 4000000);
@@ -335,13 +372,16 @@ int Dlt698Protocol::initialize(const std::string& text) {
             else
                 throw std::invalid_argument("Invalid parity");
         }
+
         if (config.contains("allow_writes") && !config.at("allow_writes").is_boolean())
             throw std::invalid_argument("allow_writes must be boolean");
+
         config["max_connections"] = integer(config, "max_connections", 16, 1, 1024);
         config["heartbeat_seconds"] = integer(config, "heartbeat_seconds", 5, 0, 65535);
         const auto points = config.value("points", Json::array());
         if (!points.is_array() || points.size() > enum_value(PluginLimits::MaxBatchPoints))
             throw std::invalid_argument("Invalid points array");
+
         next->device = std::make_shared<::dlt698::service::Device>();
         std::map<std::uint16_t, ::dlt698::service::ObjectSchema> custom;
         std::set<std::uint32_t> published;
@@ -352,6 +392,7 @@ int Dlt698Protocol::initialize(const std::string& text) {
                 if (code.empty() || !next->aliases.emplace(code, oad).second)
                     throw std::invalid_argument("Empty or duplicate alias");
             }
+
             if (entry.contains("type")) {
                 const auto type = entry.at("type").get<std::string>();
                 (void)numeric(type, 0);
@@ -359,10 +400,12 @@ int Dlt698Protocol::initialize(const std::string& text) {
                 if (!inserted.second && inserted.first->second != type)
                     throw std::invalid_argument("Conflicting OAD types");
             }
+
             if (!next->server_role || (!entry.contains("value") && !entry.contains("data_hex")))
                 continue;
             if (oad.index || oad.attribute > 31 || !published.insert(key(oad)).second)
                 throw std::invalid_argument("Publish each full attribute exactly once");
+
             const auto data = configured_data(entry);
             if (!::dlt698::standard::find_object(oad.oi)) {
                 auto& schema = custom[oad.oi];
@@ -371,14 +414,18 @@ int Dlt698Protocol::initialize(const std::string& text) {
                 schema.attributes.push_back({oad.attribute, data.type(), true, false, false});
             }
         }
+
         for (auto& [oi, schema] : custom) checked(next->device->define(std::move(schema)));
+
         if (next->server_role)
             for (const auto& entry : points)
                 if (entry.contains("value") || entry.contains("data_hex"))
                     checked(next->device->set(parse_oad(entry.at("oad")), configured_data(entry)));
+
         next->config = std::move(config);
         next->configured = true;
         if (disconnect() < 0) return -1;
+
         impl_ = std::move(next);
         return 0;
     } catch (const std::exception& error) {
@@ -392,10 +439,12 @@ int Dlt698Protocol::connect() {
         if (is_connected()) return 0;
         if (!impl_->configured) throw std::invalid_argument("Initialize before connecting");
         if (disconnect() < 0) return -1;
+
         const auto& cfg = impl_->config;
         if (impl_->server_role) {
             app::ServerOptions options;
             options.protocol = impl_->options;
+
             options.traffic = [observer = impl_->traffic](uint64_t id, const auto& event) {
                 observer->emit(event.direction == ::dlt698::session::TrafficDirection::receive
                                    ? EMS_TRAFFIC_RX
@@ -405,9 +454,11 @@ int Dlt698Protocol::connect() {
                                    event.timestamp.time_since_epoch())
                                    .count());
             };
+
             options.max_connections = cfg.at("max_connections").get<std::size_t>();
             options.heartbeat_seconds = cfg.at("heartbeat_seconds").get<std::uint16_t>();
             impl_->server = std::make_unique<app::Server>(impl_->device, options);
+
             if (impl_->tcp)
                 checked(impl_->server->start_tcp(cfg.at("ip").get<std::string>(),
                                                  cfg.at("port").get<std::uint16_t>(),
@@ -418,6 +469,7 @@ int Dlt698Protocol::connect() {
         } else {
             app::ClientOptions options;
             options.protocol = impl_->options;
+
             options.traffic = [observer = impl_->traffic](const auto& event) {
                 observer->emit(event.direction == ::dlt698::session::TrafficDirection::receive
                                    ? EMS_TRAFFIC_RX
@@ -427,8 +479,10 @@ int Dlt698Protocol::connect() {
                                    event.timestamp.time_since_epoch())
                                    .count());
             };
+
             options.transport_timeout = options.login_timeout = impl_->options.request_timeout;
             impl_->client = std::make_unique<app::Client>(options);
+
             if (impl_->tcp)
                 checked(impl_->client->connect_tcp(cfg.at("ip").get<std::string>(),
                                                    cfg.at("port").get<std::uint16_t>(),
@@ -437,6 +491,7 @@ int Dlt698Protocol::connect() {
                 checked(impl_->client->open_serial(cfg.at("serial_port").get<std::string>(),
                                                    impl_->serial, {}, impl_->profile));
         }
+
         impl_->error.clear();
         return 0;
     } catch (const std::exception& error) {
@@ -455,10 +510,12 @@ int Dlt698Protocol::disconnect() {
             impl_->client.reset();
             checked(result);
         }
+
         if (impl_->server) {
             checked(impl_->server->stop());
             impl_->server.reset();
         }
+
         impl_->error.clear();
         return 0;
     } catch (const std::exception& error) {
@@ -478,6 +535,7 @@ int Dlt698Protocol::read_batch(const std::vector<std::string>& codes, std::strin
         if (!is_connected()) throw std::runtime_error("DLT698 is not connected");
         if (codes.size() > enum_value(PluginLimits::MaxBatchPoints))
             throw std::invalid_argument("Batch too large");
+
         Json results = Json::array();
         int valid = 0;
         // 小块 GET NormalList，隔离坏地址并限制单次请求占用。
@@ -493,6 +551,7 @@ int Dlt698Protocol::read_batch(const std::vector<std::string>& codes, std::strin
                                    {"value", nullptr},
                                    {"quality", enum_value(SampleQuality::Invalid)},
                                    {"timestamp", timestamp}});
+
                 try {
                     const auto oad = impl_->point(codes[i]);
                     results[i]["oad"] = key(oad);
@@ -502,6 +561,7 @@ int Dlt698Protocol::read_batch(const std::vector<std::string>& codes, std::strin
                     results[i]["error"] = error.what();
                 }
             }
+
             std::vector<ObjectValue> values;
             try {
                 if (attributes.empty()) continue;
@@ -511,6 +571,7 @@ int Dlt698Protocol::read_batch(const std::vector<std::string>& codes, std::strin
                     const auto response = checked(impl_->client->get_list(attributes));
                     if (response.attributes.size() != attributes.size())
                         throw std::runtime_error("GET response size mismatch");
+
                     for (std::size_t i = 0; i < attributes.size(); ++i) {
                         if (!(response.attributes[i].attribute == attributes[i]))
                             throw std::runtime_error("GET response OAD mismatch");
@@ -521,6 +582,7 @@ int Dlt698Protocol::read_batch(const std::vector<std::string>& codes, std::strin
                 for (auto i : positions) results[i]["error"] = error.what();
                 continue;
             }
+
             for (std::size_t i = 0; i < values.size(); ++i) {
                 auto& result = results[positions[i]];
                 try {
@@ -528,9 +590,11 @@ int Dlt698Protocol::read_batch(const std::vector<std::string>& codes, std::strin
                 } catch (const std::exception& error) {
                     result["error"] = error.what();
                 }
+
                 if (result.at("quality") == enum_value(SampleQuality::Good)) ++valid;
             }
         }
+
         output = results.dump();
         impl_->error.clear();
         return valid;
@@ -543,10 +607,12 @@ int Dlt698Protocol::read_batch(const std::vector<std::string>& codes, std::strin
 int Dlt698Protocol::write(const std::string& code, double value) {
     try {
         if (!is_connected()) throw std::runtime_error("DLT698 is not connected");
+
         const auto oad = impl_->point(code);
         const auto type = impl_->write_types.find(key(oad));
         if (type == impl_->write_types.end())
             throw std::invalid_argument("Configure scalar type before writing");
+
         auto data = numeric(type->second, value);
         if (impl_->server_role) {
             if (oad.index)
@@ -556,9 +622,11 @@ int Dlt698Protocol::write(const std::string& code, double value) {
         } else {
             if (!impl_->config.value("allow_writes", false))
                 throw std::invalid_argument("Client SET requires allow_writes");
+
             const auto dar = checked(impl_->client->set(oad, std::move(data)));
             if (dar) throw std::runtime_error("DLT698 SET DAR=" + std::to_string(dar));
         }
+
         impl_->error.clear();
         return 0;
     } catch (const std::exception& error) {

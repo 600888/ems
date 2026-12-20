@@ -24,12 +24,14 @@ export function useStrategy() {
   const nav = computed(() => navigation(route.query.mode, route.query.tab, route.query.grid))
   const state = shallowRef<StrategyResult>()
   const workspace = computed(() => state.value?.workspace)
+
   const power = computed(() => {
     const w = workspace.value
     // 站端尚未提供并网限值时，默认打开已接入的需量控制，不覆盖显式页签。
     const fallback = w && (!w.power || !w.settings.limits) ? 'demand' : 'limits'
     return powerNavigation(route.query.tab ?? fallback, route.query.part)
   })
+
   const isPower = computed(() => route.name === 'power')
   const section = computed(() => (isPower.value ? power.value.section : nav.value.section))
   const demo = computed(() => import.meta.env.DEV && route.query.demo === '1')
@@ -43,24 +45,31 @@ export function useStrategy() {
   )
   const permission = computed(() => !!workspace.value?.canConfigure && auth.can('device.write'))
   const control = computed(() => !!workspace.value?.canControl && auth.can('command.yt'))
+
   const writable = computed(
     () =>
       !blocked.value &&
       !saving.value &&
       (section.value === 'manual' ? control.value : permission.value),
   )
+
   const issue = computed(() => {
     if (!form.value) return ''
     if (!isPower.value) return validate(nav.value.section, form.value)
+
     const key = power.value.section
     if (key === 'demand' || key === 'export') return validate(key, form.value)
+
     return powerError(key, form.value)
   })
+
   function reset() {
     form.value = workspace.value ? structuredClone(workspace.value.settings) : undefined
   }
+
   let service: StrategyService = strategyApi
   let controller: AbortController | undefined
+
   async function load() {
     controller?.abort()
     const { signal } = (controller = new AbortController())
@@ -69,13 +78,16 @@ export function useStrategy() {
     loading.value = true
     state.value = undefined
     reset()
+
     try {
       if (import.meta.env.DEV && demo.value) {
         const { createPreview } = await import('../../dev/strategy-preview')
         if (signal.aborted) return
         if (service === strategyApi) service = createPreview()
       } else service = strategyApi
+
       const result = await service.load(String(route.query.domain ?? ''), signal)
+
       if (!signal.aborted) {
         state.value = result
         reset()
@@ -90,13 +102,16 @@ export function useStrategy() {
       if (!signal.aborted) loading.value = false
     }
   }
+
   watch([() => route.query.domain, demo, () => auth.user?.user_id], () => void load(), {
     immediate: true,
   })
+
   async function allowLeave() {
     if (!auth.full) return true
     if (saving.value) return false
     if (!dirty.value) return true
+
     try {
       await ElMessageBox.confirm('离开后将丢弃本页未保存的修改。', '确认离开', {
         confirmButtonText: '丢弃修改',
@@ -107,33 +122,42 @@ export function useStrategy() {
       return false
     }
   }
+
   onBeforeRouteLeave(allowLeave)
   onBeforeRouteUpdate(allowLeave)
   watch(section, reset)
+
   function beforeUnload(e: BeforeUnloadEvent) {
     if (dirty.value || saving.value) {
       e.preventDefault()
       e.returnValue = true
     }
   }
+
   window.addEventListener('beforeunload', beforeUnload)
   // 轮询仅更新无修改、无弹窗的工作区。过期响应不能覆盖保存结果和其他调度域。
   let polling = false
+
   const pauseRefresh = () =>
     dirty.value ||
     saving.value ||
     blocked.value ||
     document.hidden ||
     !!document.querySelector('[role="dialog"]')
+
   const timer = window.setInterval(async () => {
     const current = state.value
     const signal = controller?.signal
     if (!current || !signal || polling || demo.value || pauseRefresh()) return
+
     polling = true
+
     try {
       const result = await service.load(current.workspace.domain, signal)
       if (signal.aborted || state.value !== current || pauseRefresh()) return
+
       state.value = result
+
       if (JSON.stringify(current.workspace.settings) !== JSON.stringify(result.workspace.settings))
         reset()
     } catch (e) {
@@ -145,11 +169,13 @@ export function useStrategy() {
       polling = false
     }
   }, 3000)
+
   onScopeDispose(() => {
     window.clearInterval(timer)
     controller?.abort()
     window.removeEventListener('beforeunload', beforeUnload)
   })
+
   function navigate(query: {
     mode?: Mode
     tab?: Source | PowerTab
@@ -160,9 +186,11 @@ export function useStrategy() {
   }) {
     void router.push({ query: { ...route.query, ...query } })
   }
+
   async function submit(change: Change) {
     const current = state.value
     if (!current || saving.value || blocked.value) return false
+
     if (change.kind === 'configure') {
       if (
         !permission.value ||
@@ -177,12 +205,16 @@ export function useStrategy() {
       !change.reason.trim()
     )
       return false
+
     saving.value = true
+
     try {
       const result = await service.submit(current, structuredClone(toRaw(change)))
       if (state.value !== current) return false
+
       state.value = result
       reset()
+
       ElMessage.success(
         demo.value
           ? '演示状态已更新，未下发设备'
@@ -190,6 +222,7 @@ export function useStrategy() {
             ? '已提交控制请求，请核对当前控制状态'
             : '配置已保存',
       )
+
       return true
     } catch (e) {
       if (e instanceof ApiError && (e.effect === 'Unknown' || e.status === 409)) {
@@ -201,18 +234,22 @@ export function useStrategy() {
               : '配置或控制权已改变，请重新读取。'
             : '操作结果未知，请重新读取并核实，勿重复提交。'
       }
+
       ElMessage.error(error.value || errorMessage(e))
       return false
     } finally {
       saving.value = false
     }
   }
+
   function save(reason?: string) {
     const key = section.value
     if (key !== 'manual' && form.value && dirty.value && !issue.value)
       return submit(configChange(toRaw(form.value), key, key === 'di' ? reason : undefined))
+
     return false
   }
+
   return {
     nav,
     power,

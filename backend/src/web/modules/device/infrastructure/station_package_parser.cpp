@@ -60,20 +60,24 @@ void validate_devices(const Json& manifest, std::map<std::string, const Json*>& 
         const auto kind = text(device, "node_kind");
         if (kind != "unit" && kind != "device" && kind != "component")
             reject("manifest_node_kind_invalid");
+
         const auto parent = device.contains("parent_code") && device.at("parent_code").is_string()
                                 ? device.at("parent_code").get<std::string>()
                                 : std::string{};
         // device/component 的 parent_code 为空表示直接挂站根（站级公共设备，如关口电表）。
         if (kind == "unit" ? !parent.empty() : (!parent.empty() && !by_code.count(parent)))
             reject("manifest_parent_invalid");
+
         if (kind != "unit") {
             if (text(device, "device_type_code").empty() || text(device, "type_version").empty())
                 reject("manifest_device_type_required");
         }
+
         if (kind == "component") {
             const auto source = text(device, "source_device_code");
             if (source.empty() || !by_code.count(source)) reject("manifest_source_invalid");
         }
+
         text(device, "name", 128);
         by_code.emplace(code, &device);
     }
@@ -89,11 +93,14 @@ void validate_connections(const Json& manifest, const std::map<std::string, cons
         const auto protocol = text(channel, "protocol");
         if (protocol != "modbus" && protocol != "iec104" && protocol != "dlt645")
             reject("manifest_protocol_invalid");
+
         const auto mode = text(channel, "conn_mode");
         if (mode != "tcp_client" && mode != "tcp_server" && mode != "serial" && mode != "udp")
             reject("manifest_conn_mode_invalid");
+
         if (text(channel, "endpoint", 255).empty()) reject("manifest_endpoint_required");
     }
+
     std::set<std::string> pairs;
     for (const auto& binding : array_field(manifest, "bindings")) {
         if (!binding.is_object()) reject("manifest_object_required");
@@ -103,8 +110,10 @@ void validate_connections(const Json& manifest, const std::map<std::string, cons
         if (device == devices.end() ||
             device->second->at("node_kind").get<std::string>() != "device")
             reject("manifest_binding_device_invalid");
+
         if (!channels_by_code.count(channel_code)) reject("manifest_channel_invalid");
         if (text(binding, "device_address").empty()) reject("manifest_address_required");
+
         if (!pairs.insert(device_code + "|" + channel_code).second)
             reject("manifest_binding_duplicate");
     }
@@ -121,8 +130,10 @@ void validate_point_files(const Json& manifest, const std::map<std::string, cons
         if (device == devices.end() ||
             device->second->at("node_kind").get<std::string>() != "device")
             reject("manifest_point_device_invalid");
+
         if (!entry.contains("file") || !entry.at("file").is_string())
             reject("manifest_file_required");
+
         const bool has_binding =
             entry.contains("binding_code") && entry.at("binding_code").is_string();
         const auto binding =
@@ -135,6 +146,7 @@ void validate_point_files(const Json& manifest, const std::map<std::string, cons
              (owner->second->at("node_kind") != "component" ||
               owner->second->value("source_device_code", "") != device_code)))
             reject("manifest_point_target_invalid");
+
         if (!targets.insert(device_code + "|" + binding + "|" + target).second)
             reject("manifest_point_target_duplicate");
     }
@@ -148,6 +160,7 @@ StationPackage parse_station_package(const Upload& upload) {
     mz_zip_archive zip{};
     if (!mz_zip_reader_init_mem(&zip, upload.bytes.data(), upload.bytes.size(), 0))
         reject("invalid_package_zip");
+
     std::uint64_t expanded = 0;
     bool safe = mz_zip_reader_get_num_files(&zip) <= kMaxEntries;
     std::map<std::string, std::string> entries;
@@ -157,6 +170,7 @@ StationPackage parse_station_package(const Upload& upload) {
             safe = false;
             break;
         }
+
         // 只接受包根下的普通文件名：拒绝目录穿越与子目录，防止 zip slip。
         std::string name(stat.m_filename);
         if (stat.m_is_directory || name.find('/') != std::string::npos ||
@@ -165,29 +179,36 @@ StationPackage parse_station_package(const Upload& upload) {
             safe = false;
             break;
         }
+
         expanded += stat.m_uncomp_size;
         safe = expanded <= kMaxExpandedBytes;
+
         if (safe) {
             std::string bytes(static_cast<std::size_t>(stat.m_uncomp_size), '\0');
             if (!mz_zip_reader_extract_to_mem(&zip, i, bytes.data(), bytes.size(), 0)) {
                 safe = false;
                 break;
             }
+
             entries.emplace(std::move(name), std::move(bytes));
         }
     }
+
     mz_zip_reader_end(&zip);
     if (!safe) throw ApiError(413, "ResourceExhausted", "package_expanded_limit");
 
     const auto manifest_entry = entries.find("manifest.json");
     if (manifest_entry == entries.end() || manifest_entry->second.size() > kMaxManifestBytes)
         reject("manifest_missing");
+
     Json manifest = Json::parse(manifest_entry->second, nullptr, false);
     if (manifest.is_discarded() || !manifest.is_object()) reject("manifest_json_invalid");
     if (text(manifest, "schema") != "ems-station-package/1") reject("manifest_schema_unsupported");
+
     if (!manifest.contains("station") || !manifest.at("station").is_object() ||
         !valid_code(text(manifest.at("station"), "code")))
         reject("manifest_station_invalid");
+
     if (!array_field(manifest, "channels").empty() && !manifest.contains("bindings"))
         reject("manifest_bindings_required");
 
@@ -199,14 +220,17 @@ StationPackage parse_station_package(const Upload& upload) {
 
     StationPackage package;
     package.manifest = std::move(manifest);
+
     for (const auto& entry : package.manifest.at("point_files")) {
         auto file = entry.at("file").get<std::string>();
         const auto found = entries.find(file);
         if (found == entries.end() || !valid_code(file.substr(0, file.size() - 5)) ||
             file.size() <= 5 || file.substr(file.size() - 5) != ".xlsx")
             reject("manifest_file_missing");
+
         package.point_files.emplace(file, found->second);
     }
+
     package.package_sha256 = sha256(upload.bytes);
     return package;
 }

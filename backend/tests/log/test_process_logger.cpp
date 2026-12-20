@@ -36,6 +36,7 @@ void verify(const std::filesystem::path& root, const std::string& scenario) {
         } else if (scenario == "rotation") {
             modules[name] = {{"level", "info"}, {"file_size", 1}, {"count", 2}};
         }
+
         std::ofstream config(root / "conf/log.json");
         config << (scenario == "malformed" ? "{invalid"
                                            : nlohmann::json{{"modules", modules}}.dump());
@@ -47,6 +48,7 @@ void verify(const std::filesystem::path& root, const std::string& scenario) {
         require(logger != nullptr, "process logger was not registered");
         require(logger == spdlog::default_logger(), "process logger is not the default");
         require(logger->level() == expected_level, "configured or fallback level is incorrect");
+
         if (scenario == "channel_failure") {
             const auto channels = root / "log/ems-collector/channels";
             std::filesystem::create_directories(channels);
@@ -64,11 +66,14 @@ void verify(const std::filesystem::path& root, const std::string& scenario) {
                     channels[i] = ChannelMsgLogger::addChannelLogger("shared", LV::info);
                 });
             }
+
             for (auto& worker : workers) worker.join();
+
             for (const auto& channel : channels) {
                 require(channel != nullptr && channel == channels.front(),
                         "concurrent channel creation did not reuse the registered logger");
             }
+
             require(spdlog::default_logger() == logger,
                     "concurrent channel creation removed the process logger");
         } else if (scenario == "channel_unicode") {
@@ -100,10 +105,12 @@ void verify(const std::filesystem::path& root, const std::string& scenario) {
             DefaultLogger::critical("missing default logger");
             spdlog::set_default_logger(logger);
         }
+
         if (scenario == "rotation") {
             const std::string payload(600 * 1024, 'x');
             for (int i = 0; i < 6; ++i) logger->info("{}", payload);
         }
+
         LOG_TRACE("trace marker");
         LOG_DEBUG("debug marker");
         LOG_INFO("info marker");
@@ -135,22 +142,26 @@ void verify(const std::filesystem::path& root, const std::string& scenario) {
                        "09");
         require(std::filesystem::is_directory(escaped_path),
                 "path separators in Unicode channel name were not escaped");
+
         require(channel_contents.find("[DLT645][TX] A5 A5") != std::string::npos &&
                     channel_contents.find("A5 A5 (length=2050,offset=0)") != std::string::npos &&
                     channel_contents.find("A5 A5 (length=2050,offset=1024)") != std::string::npos &&
                     channel_contents.find("[DLT645][TX] A5 A5 (length=2050,offset=2048)") !=
                         std::string::npos,
                 "long traffic bytes were not copied and chunked before buffer reuse");
+
         require(channel_contents.find("[DLT645][RX] 00 00 00 00 (length=4,offset=0)") !=
                         std::string::npos &&
                     channel_contents.find("[DLT645][TX_FAILED] 00 00 00 00 (length=4,offset=0)") !=
                         std::string::npos,
                 "traffic direction or failed send marker was lost");
+
         require(channel_contents.find("[time_us=") == std::string::npos &&
                     channel_contents.find("[connection=") == std::string::npos &&
                     channel_contents.find("[offset=") == std::string::npos,
                 "traffic log still contains removed metadata blocks");
     }
+
     const auto path = directory / (name + ".log");
     require(std::filesystem::exists(path), "independent log file was not created");
     std::ifstream file(path);
@@ -162,12 +173,14 @@ void verify(const std::filesystem::path& root, const std::string& scenario) {
             "trace filtering is incorrect");
     require((contents.find("debug marker") != std::string::npos) == (scenario == "trace"),
             "debug filtering is incorrect");
+
     if (scenario == "rotation") {
         std::size_t count = 0;
         for (const auto& entry : std::filesystem::directory_iterator(directory)) {
             require(entry.file_size() <= 1024 * 1024, "configured rotation size was exceeded");
             ++count;
         }
+
         require(count == 3, "configured rotation count is incorrect");
     }
 }
@@ -176,6 +189,7 @@ void verify(const std::filesystem::path& root, const std::string& scenario) {
 
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
+
     const auto root = std::filesystem::current_path() /
                       ("ems-log-test-" + std::string(argv[1]) + "-" +
                        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));

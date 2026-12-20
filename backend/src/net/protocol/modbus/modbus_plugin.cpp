@@ -36,6 +36,7 @@ struct Instance {
 template <typename Operation>
 int invoke(void* opaque, Operation operation) noexcept {
     if (!opaque) return enum_value(OperationResult::Failure);
+
     auto* instance = static_cast<Instance*>(opaque);
     try {
         std::lock_guard<std::mutex> lock(instance->mutex);
@@ -43,12 +44,14 @@ int invoke(void* opaque, Operation operation) noexcept {
         const int result = operation(*instance);
         if (result < 0 && !instance->error[0])
             instance->set_error(instance->protocol.last_error().c_str());
+
         return result;
     } catch (const std::exception& error) {
         instance->set_error(error.what());
     } catch (...) {
         instance->set_error("Unknown exception at plugin boundary");
     }
+
     return enum_value(OperationResult::Failure);
 }
 }  // namespace
@@ -89,6 +92,7 @@ EMS_PLUGIN_EXPORT int EMS_PLUGIN_CALL ems_plugin_init(void* opaque, const char* 
             instance.set_error("Config is null");
             return enum_value(OperationResult::Failure);
         }
+
         instance.pending.clear();
         return instance.protocol.initialize(config);
     });
@@ -114,26 +118,33 @@ EMS_PLUGIN_EXPORT int EMS_PLUGIN_CALL ems_plugin_read_batch(void* opaque, const 
             instance.set_error("Invalid batch arguments");
             return enum_value(OperationResult::Failure);
         }
+
         std::vector<std::string> points;
         points.reserve(static_cast<std::size_t>(count));
+
         for (int i = 0; i < count; ++i) {
             if (!codes[i]) {
                 instance.set_error("Point code is null");
                 return enum_value(OperationResult::Failure);
             }
+
             points.emplace_back(codes[i]);
         }
+
         if (instance.pending.empty() || instance.pending_codes != points) {
             instance.pending.clear();
             instance.pending_count = instance.protocol.read_batch(points, instance.pending);
             if (instance.pending_count < 0) return enum_value(OperationResult::Failure);
+
             instance.pending_codes = points;
         }
+
         if (instance.pending.size() + 1 > static_cast<std::size_t>(capacity)) {
             std::snprintf(instance.error.data(), instance.error.size(),
                           "Result buffer too small; required=%zu", instance.pending.size() + 1);
             return enum_value(OperationResult::BufferTooSmall);
         }
+
         std::memcpy(output, instance.pending.c_str(), instance.pending.size() + 1);
         instance.pending.clear();
         return instance.pending_count;
@@ -147,6 +158,7 @@ EMS_PLUGIN_EXPORT int EMS_PLUGIN_CALL ems_plugin_write(void* opaque, const char*
             instance.set_error("Point code is null");
             return enum_value(OperationResult::Failure);
         }
+
         instance.pending.clear();
         return instance.protocol.write(code, value);
     });
@@ -161,6 +173,7 @@ EMS_PLUGIN_EXPORT int EMS_PLUGIN_CALL ems_plugin_is_connected(void* opaque) {
 
 EMS_PLUGIN_EXPORT const char* EMS_PLUGIN_CALL ems_plugin_last_error(void* opaque) {
     if (!opaque) return "No instance";
+
     auto* instance = static_cast<Instance*>(opaque);
     try {
         std::lock_guard<std::mutex> lock(instance->mutex);

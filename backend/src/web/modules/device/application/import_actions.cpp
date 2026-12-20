@@ -30,6 +30,7 @@ std::string preview_hash(const Json& job, Json rows) {
         row.erase("id");
         row.erase("confirm_at");
     }
+
     return sha256(Json{
         {"device_id", job.at("device_id")},
         {"binding_id", job.at("binding_id")},
@@ -58,14 +59,17 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
     shared.limit = 100000;
     shared.filters = {{"channel_id", binding.at("channel_id")},
                       {"device_address", binding.at("device_address")}};
+
     for (const auto& route : request.rows(shared)) {
         for (auto kind : {"yc", "yx", "yk", "yt"}) {
             DeviceQuery points;
             points.table = point_table(kind);
             points.limit = 100000;
             points.filters = {{"binding_id", route.at("binding_id")}};
+
             for (auto point : request.rows(points)) {
                 if (point.at("enabled") == 0) continue;
+
                 point["point_type"] = kind;
                 occupancy.push_back(point);
             }
@@ -80,6 +84,7 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
         row["parse_code"] = "";
         row["parse_message"] = "";
         if (row.at("confirm_state") == "rejected") continue;
+
         try {
             const auto target_path = text(row, "target_device_path", 512);
             auto found = targets.find(target_path);
@@ -88,11 +93,13 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
                 request.device(target.at("device_id"));
                 found = targets.emplace(target_path, std::move(target)).first;
             }
+
             const auto& target = found->second;
             auto source = target.at("node_kind") == "component" ? target.at("source_device_id")
                                                                 : target.at("device_id");
             if (source != job.at("device_id"))
                 throw ApiError(422, "InvalidArgument", "invalid_source_device");
+
             const auto kind = text(row, "point_type", 2);
             point_table(kind);
             auto offset = row.at("address_offset").get<int>();
@@ -100,6 +107,7 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
             if (offset < 0 || count < 1 || count > 4 || offset + count > 65536 ||
                 row.at("scale_factor").get<double>() == 0)
                 throw ApiError(422, "InvalidArgument", "import_value_bounds");
+
             // 字节序契约与公共解析器一致（point_table.cpp）：双寄存器点必须给出
             // ABCD/BADC/CDAB/DCBA 之一，单寄存器与线圈点必须为空。
             const auto wire = row.at("wire_type").get<std::string>();
@@ -109,6 +117,7 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
             if (wide ? (order != "ABCD" && order != "BADC" && order != "CDAB" && order != "DCBA")
                      : (!order.is_string() || (order != "" && order != "ab" && order != "ba")))
                 throw ApiError(422, "Unsupported", "wire_layout_unsupported");
+
             auto extra = Json::parse(row.at("protocol_address_json").get<std::string>().empty()
                                          ? "{}"
                                          : row.at("protocol_address_json").get<std::string>());
@@ -120,6 +129,7 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
                     options.at("device_address") != binding.at("device_address"))
                     throw ApiError(422, "InvalidArgument", "import_device_address_mismatch");
             }
+
             if (!row.at("semantic_code").get<std::string>().empty()) {
                 DeviceQuery q;
                 q.table = DeviceTable::TypePoint;
@@ -131,20 +141,25 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
                 if (request.rows(q).empty())
                     throw ApiError(422, "InvalidArgument", "point_type_mismatch");
             }
+
             if (row.at("vendor_key") == "")
                 throw ApiError(422, "InvalidArgument", "vendor_key_required");
+
             const auto semantic = row.at("semantic_code").get<std::string>();
             const auto code = semantic.empty() ? row.at("vendor_key").get<std::string>() : semantic;
             if (!valid_series_code(code))
                 throw ApiError(422, "InvalidArgument", "point_code_invalid");
+
             auto overlap = [&](const Json& other, bool same_import) {
                 const auto other_kind = other.at("point_type").get<std::string>();
                 const bool write = kind == "yk" || kind == "yt";
                 const bool other_write = other_kind == "yk" || other_kind == "yt";
                 if (!write && !other_write) return;
                 if (other.at("address_space") != row.at("address_space")) return;
+
                 if (row.at("address_space") == "") {
                     if (!extra.contains("ioa")) return;
+
                     auto peer =
                         Json::parse(other.value("protocol_address_json", "{}").empty()
                                         ? "{}"
@@ -153,23 +168,28 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
                         peer.value("casdu", 1) != extra.value("casdu", 1))
                         return;
                 }
+
                 if (other.value("vendor_key", std::string{}) == row.at("vendor_key") &&
                     (same_import ||
                      other.value("binding_id", std::string{}) == job.at("binding_id")))
                     return;
+
                 const int begin = row.at("address_offset").get<int>(), end = begin + count;
                 const int other_begin = other.at("address_offset").get<int>();
                 const int other_end = other_begin + other.at("register_count").get<int>();
                 if (begin >= other_end || other_begin >= end) return;
                 if (write && other_write)
                     throw ApiError(422, "InvalidArgument", "address_write_conflict");
+
                 if (write != other_write) {
                     row["parse_status"] = "warning";
                     row["parse_code"] = "address_overlap";
                     row["parse_message"] = "需确认读写共享地址语义";
                 }
             };
+
             for (const auto& other : occupancy) overlap(other, false);
+
             for (const auto& other : rows)
                 if (other.at("line_no") != row.at("line_no") &&
                     other.at("confirm_state") != "rejected")
@@ -183,16 +203,20 @@ Json checked_rows(DeviceRequest& request, Json& job, Json rows) {
             row["parse_code"] = "invalid_import_value";
             row["parse_message"] = error.what();
         }
+
         const auto status = row.at("parse_status").get<std::string>();
         const auto counter =
             status == "error" ? "row_error" : (status == "warning" ? "row_warning" : "row_ok");
         job[counter] = job.at(counter).get<int>() + 1;
+
         if (status == "error" || (status == "warning" && row.at("confirm_state") != "accepted" &&
                                   row.at("confirm_state") != "fixed"))
             complete = false;
     }
+
     if (job.at("status") != "applied" && job.at("status") != "failed")
         job["status"] = complete ? "confirmed" : "parsed";
+
     return rows;
 }
 
@@ -228,10 +252,12 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
             row = public_row(row);
             row.erase("address_base");
         }
+
         result["page"] = body.value("page", 1);
         result["page_size"] = q.limit;
         return {result};
     }
+
     if (action == "create") {
         request.principal.require("import.write");
         fields(body, {"device_id", "binding_id", "source_kind"});
@@ -240,6 +266,7 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
         if (owner.at("node_kind") != "device" || binding.at("device_id") != owner.at("device_id"))
             throw ApiError(422, "InvalidArgument", "binding_owner_mismatch");
         if (upload.parsed.is_null()) throw ApiError(500, "Internal", "import_not_preparsed");
+
         auto digest = sha256(upload.bytes);
         auto key = sha256(body.at("device_id").get<std::string>() + "|" +
                           body.at("binding_id").get<std::string>() + "|" + digest);
@@ -254,10 +281,12 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
                 throw ApiError(409, "Conflict", "import_address_semantics_changed");
             if (old.at("source_kind") != body.at("source_kind"))
                 throw ApiError(409, "Conflict", "idempotency_options_mismatch");
+
             DeviceResult result{detail(old, import_rows(request, old.at("import_job_id")))};
             result.meta["replayed"] = true;
             return result;
         }
+
         Json job = encode_record(CfgImportJobRow{});
         auto id = "imp-" + random_token().substr(0, 40);
         job["import_job_id"] = id;
@@ -290,6 +319,7 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
                                   "address_space", "address_offset", "wire_type", "byte_order",
                                   "scale_factor", "offset_value", "unit"})
                 row[key_name] = source.at(key_name);
+
             row["import_job_id"] = id;
             row["target_device_path"] = source.value("target_device_path", owner.at("path"));
             row["confirm_state"] = "none";
@@ -298,31 +328,39 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
                 "point_type", write ? "yt" : (source.at("wire_type") == "bool" ? "yx" : "yc"));
             row["value_type"] =
                 source.value("value_type", source.at("wire_type") == "bool" ? "bool" : "double");
+
             for (auto field : {"bit_offset", "register_count", "protocol_address_json"})
                 if (source.contains(field)) row[field] = source.at(field);
+
             for (const auto& definition : definitions)
                 if (definition.at("semantic_code") == source.at("semantic_code") &&
                     source.at("semantic_code") != "") {
                     row["point_type"] = definition.at("point_type");
                     row["value_type"] = definition.at("value_type");
                 }
+
             const auto wire = source.at("wire_type").get<std::string>();
             if (!source.contains("register_count"))
                 row["register_count"] = (wire == "i32" || wire == "u32" || wire == "f32") ? 2 : 1;
+
             rows.push_back(std::move(row));
         }
+
         if (!upload.parsed.at("issues").empty()) {
             // 无法无损解析的文件留作 failed 任务，不把丢失行包装成成功预览。
             job["status"] = "failed";
             job["error_code"] = "file_parse_failed";
             job["error_message"] = upload.parsed.at("issues").dump().substr(0, 1024);
         }
+
         rows = checked_rows(request, job, std::move(rows));
         request.put(DeviceTable::ImportJob, job, false);
         std::vector<CfgImportRow> pending;
         pending.reserve(rows.size());
+
         for (const auto& row : rows)
             pending.push_back(std::get<CfgImportRow>(decode_record(DeviceTable::ImportRow, row)));
+
         take(request.database.device_management->append_import_rows(*request.transaction, pending,
                                                                     request.context));
         return {detail(job, station_apply ? rows : import_rows(request, id)), Json::object(), 201};
@@ -332,6 +370,7 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
     const bool edit = action == "update-row" || action == "validate" || action == "apply";
     auto job = request.one(DeviceTable::ImportJob, "import_job_id", job_id, edit);
     request.device(job.at("device_id"));
+
     if (action == "rows") {
         fields(body, {"import_job_id", "filters", "page", "page_size"});
         auto q = page_query(DeviceTable::ImportRow, body,
@@ -344,11 +383,13 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
         result["page_size"] = q.limit;
         return {result};
     }
+
     auto rows = import_rows(request, job_id);
     if (action == "detail") {
         fields(body, {"import_job_id"});
         return {detail(job, rows)};
     }
+
     request.principal.require("import.write");
 
     if (action == "apply" && job.at("status") == "applied") {
@@ -363,16 +404,19 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
         result.meta["replayed"] = true;
         return result;
     }
+
     if (job.at("status") == "applied" || job.at("status") == "failed")
         throw ApiError(409, "Conflict", "import_terminal");
     // 整站编排在同一事务持有站根写锁，没有跨请求的预览确认窗口。
     if (!station_apply) expect_preview(body, job, rows);
+
     if (action == "update-row") {
         fields(body, {"import_job_id", "line_no", "expected_preview_hash", "fields"});
         const int line = body.at("line_no").get<int>();
         auto found = std::find_if(rows.begin(), rows.end(),
                                   [&](const auto& row) { return row.at("line_no") == line; });
         if (found == rows.end()) throw ApiError(404, "NotFound", "import_row_not_found");
+
         const auto patch = body.at("fields");
         auto updated = merge_fields(
             *found, patch,
@@ -382,9 +426,11 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
              "offset_value", "unit", "confirm_state", "confirm_note"});
         if (patch.size() > (patch.count("confirm_state") + patch.count("confirm_note")))
             updated["confirm_state"] = "none";
+
         if (updated.at("confirm_state") != "none" && updated.at("confirm_state") != "accepted" &&
             updated.at("confirm_state") != "fixed" && updated.at("confirm_state") != "rejected")
             throw ApiError(422, "InvalidArgument", "invalid_confirmation_state");
+
         if (updated.at("confirm_state") != "none") {
             text(updated, "confirm_note", 512);
             updated["confirm_by"] = request.principal.subject_id;
@@ -393,18 +439,21 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
             stamp.pop_back();
             updated["confirm_at"] = stamp;
         }
+
         *found = updated;
         job["status"] = "parsed";
         rows = checked_rows(request, job, std::move(rows));
         save_preview(request, job, rows);
         return {detail(job, import_rows(request, job_id))};
     }
+
     if (action == "validate") {
         fields(body, {"import_job_id", "expected_preview_hash"});
         rows = checked_rows(request, job, std::move(rows));
         save_preview(request, job, rows);
         return {detail(job, import_rows(request, job_id))};
     }
+
     if (action == "apply") {
         fields(body,
                {"import_job_id", "expected_preview_hash", "expected_config_revision", "mode"});
@@ -412,21 +461,26 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
         request.expect_revision(body);
         if (text(body, "mode") != "merge")
             throw ApiError(422, "Unsupported", "import_mode_unsupported");
+
         auto stamp = utc_now();
         stamp[10] = ' ';
         stamp.pop_back();
+
         if (station_apply) {
             for (auto& row : rows) {
                 if (row.at("confirm_state") == "rejected") continue;
+
                 row["confirm_state"] = "accepted";
                 row["confirm_note"] = "整站导入直接应用";
                 row["confirm_by"] = request.principal.subject_id;
                 row["confirm_at"] = stamp;
             }
         }
+
         rows = checked_rows(request, job, std::move(rows));
         if (job.at("status") != "confirmed")
             throw ApiError(422, "InvalidArgument", "import_confirmation_required");
+
         int created = 0, updated = 0, excluded = 0;
         std::map<std::pair<std::string, std::string>, Json> existing;
         for (const auto* kind : {"yc", "yx", "yk", "yt"}) {
@@ -434,10 +488,12 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
             lookup.table = point_table(kind);
             lookup.limit = 100000;
             lookup.filters = {{"binding_id", job.at("binding_id")}};
+
             for (auto point : request.rows(lookup))
                 existing.emplace(std::make_pair(kind, point.at("vendor_key").get<std::string>()),
                                  std::move(point));
         }
+
         std::map<std::string, Json> targets;
         std::vector<DeviceManagementRecord> pending;
         for (auto& row : rows) {
@@ -445,9 +501,11 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
                 ++excluded;
                 continue;
             }
+
             const auto target_path = row.at("target_device_path").get<std::string>();
             if (!targets.count(target_path))
                 targets.emplace(target_path, request.one(DeviceTable::Device, "path", target_path));
+
             const auto& target = targets.at(target_path);
             auto kind = row.at("point_type").get<std::string>();
             auto table = point_table(kind);
@@ -457,6 +515,7 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
                                         : old.at("point_id").get<std::string>();
             if (!old.empty() && old.at("owner_device_id") != target.at("device_id"))
                 throw ApiError(409, "Conflict", "import_point_owner_changed");
+
             auto semantic = row.at("semantic_code").get<std::string>();
             Json patch = {{"binding_id", job.at("binding_id")},
                           {"name", row.at("vendor_name")},
@@ -477,31 +536,39 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
             if (extra.contains("_import")) {
                 const auto options = extra.at("_import");
                 extra.erase("_import");
+
                 if (kind == "yc" || kind == "yt")
                     for (auto key : {"range_min", "range_max"})
                         if (options.contains(key)) patch[key] = options.at(key);
+
                 if (kind == "yx" && options.contains("invert"))
                     patch["invert"] = options.at("invert").get<int>() != 0;
+
                 if (options.contains("feedback_key")) {
                     // 关联编码不能推断命令期望值或容差，仅保留来源。
                     patch["description"] =
                         "关联反馈编码：" + options.at("feedback_key").get<std::string>();
                     extra["feedback_key"] = options.at("feedback_key");
                 }
+
                 if (options.contains("command_type"))
                     extra["command_type"] = options.at("command_type");
             }
+
             patch["address"]["protocol_address"] = extra;
+
             if (kind == "yc" || kind == "yt") {
                 patch["scale_factor"] = row.at("scale_factor");
                 patch["offset_value"] = row.at("offset_value");
             }
+
             if (old.empty()) {
                 patch["code"] =
                     semantic.empty() ? row.at("vendor_key").get<std::string>() : semantic;
                 patch["enabled"] = true;
                 patch["origin"] = "vendor";
             }
+
             auto persisted =
                 import_point_fields(table, old, point_id, target.at("device_id"), patch);
             persisted["source_import_row_id"] =
@@ -511,11 +578,13 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
             pending.push_back(decode_record(table, persisted));
             existing[{kind, row.at("vendor_key").get<std::string>()}] = std::move(persisted);
             row["resolved_point_id"] = point_id;
+
             if (old.empty())
                 ++created;
             else
                 ++updated;
         }
+
         take(request.database.device_management->put_import_points(*request.transaction, pending,
                                                                    request.context));
         request.changed = request.changed || !pending.empty();
@@ -526,6 +595,7 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
         for (const auto& row : rows)
             applied_rows.push_back(
                 std::get<CfgImportRow>(decode_record(DeviceTable::ImportRow, row)));
+
         take(request.database.device_management->update_import_rows(*request.transaction,
                                                                     applied_rows, request.context));
         return {{{"import_job_id", job_id},
@@ -535,6 +605,7 @@ DeviceResult import_action(DeviceRequest& request, const std::string& path, cons
                  {"preview_hash", preview_hash(job, rows)},
                  {"excluded", excluded}}};
     }
+
     throw ApiError(404, "NotFound", "route_not_found");
 }
 }  // namespace ems::web

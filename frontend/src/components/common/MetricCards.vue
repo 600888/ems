@@ -9,7 +9,9 @@ export interface MetricCard {
   icon?: string
   tone?: 'accent' | 'ink' | 'ok' | 'warn' | 'danger'
 }
+
 withDefaults(defineProps<{ items: MetricCard[]; inline?: boolean }>(), { inline: false })
+
 const tones = {
   accent: 'text-accent',
   ink: 'text-ink',
@@ -37,22 +39,23 @@ const tones = {
         :class="tones[metric.tone ?? 'ink']"
       />
       <div class="flex min-w-0 flex-col gap-[5px]">
-        <span v-if="!inline" class="truncate text-small leading-none text-muted">{{
-          metric.label
-        }}</span>
+        <span v-if="!inline" class="truncate text-small leading-none text-muted">
+          {{ metric.label }}
+        </span>
         <div class="flex items-baseline gap-2">
           <span
             class="truncate text-metric leading-none font-semibold tabular-nums"
             :class="tones[metric.tone ?? 'ink']"
-            >{{ metric.value }}</span
           >
-          <span v-if="inline || metric.unit" class="text-small text-muted">{{
-            inline ? metric.label : metric.unit
-          }}</span>
+            {{ metric.value }}
+          </span>
+          <span v-if="inline || metric.unit" class="text-small text-muted">
+            {{ inline ? metric.label : metric.unit }}
+          </span>
         </div>
-        <span v-if="metric.note" class="truncate text-caption text-subtle" :title="metric.note">{{
-          metric.note
-        }}</span>
+        <span v-if="metric.note" class="truncate text-caption text-subtle" :title="metric.note">
+          {{ metric.note }}
+        </span>
       </div>
     </article>
   </div>

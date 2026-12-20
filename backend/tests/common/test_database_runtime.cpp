@@ -61,6 +61,7 @@ class FakeConnection final : public Connection {
     core::Status begin(const core::CallContext&) override {
         if (counters_->throw_begin) throw std::runtime_error("begin transport exception");
         if (counters_->fail_begin) return fail();
+
         return core::ok_status();
     }
 
@@ -68,6 +69,7 @@ class FakeConnection final : public Connection {
         ++counters_->commits;
         if (counters_->throw_commit) throw std::runtime_error("commit transport exception");
         if (counters_->fail_commit) return fail();
+
         return core::ok_status();
     }
 
@@ -75,6 +77,7 @@ class FakeConnection final : public Connection {
         ++counters_->rollbacks;
         if (counters_->throw_rollback) throw std::runtime_error("rollback transport exception");
         if (counters_->fail_rollback) return fail();
+
         return core::ok_status();
     }
 
@@ -101,6 +104,7 @@ auto factory(const std::shared_ptr<Counters>& counters,
             return core::make_error(core::has_expired(ctx) ? core::ErrorCode::DeadlineExceeded
                                                            : core::ErrorCode::ResourceExhausted,
                                     core::WriteEffect::NotApplied, "test pool borrow failed");
+
         return ConnectionLease{
             std::move(connection), [](std::shared_ptr<Connection> borrowed, bool healthy) {
                 Pool::instance().return_back(std::static_pointer_cast<Driver>(std::move(borrowed)),
@@ -352,6 +356,7 @@ TEST(DatabaseOrmPool, ConcurrentBorrowersNeverExceedConfiguredCapacity) {
             auto connection = pool.get_until(context().deadline);
             EXPECT_NE(connection, nullptr);
             if (!connection) return;
+
             EXPECT_LE(++active, 2);
             std::this_thread::yield();
             --active;
@@ -359,6 +364,7 @@ TEST(DatabaseOrmPool, ConcurrentBorrowersNeverExceedConfiguredCapacity) {
             ++completed;
         });
     }
+
     for (auto& worker : workers) worker.join();
     EXPECT_EQ(completed, 8);
     EXPECT_EQ(counters->created, 2);

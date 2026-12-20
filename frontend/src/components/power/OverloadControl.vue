@@ -8,12 +8,14 @@ import Field from '@/components/strategy/StrategyField.vue'
 import TrendPanel from '@/components/strategy/TrendPanel.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
 import ActionBtn from '@/components/common/ActionBtn.vue'
+
 const props = defineProps<{
   readings: PowerReadings
   saved: Overload
   zone: string
   editable: boolean
 }>()
+
 const o = defineModel<Overload>({ required: true })
 const meters = computed(() => props.readings.meters)
 const machines = computed(() => (o.value.parallel ? [o.value, ...o.value.others] : [o.value]))
@@ -32,6 +34,7 @@ const margin = computed(() => (load.value == null ? null : limit.value - load.va
 const spare = computed(() =>
   meters.value.find((m) => !machines.value.some((t) => t.meter === m.value)),
 )
+
 function add() {
   if (spare.value)
     o.value.others.push({
@@ -58,17 +61,15 @@ function add() {
       </div>
       <template v-for="(item, i) in machines" :key="i">
         <div v-if="o.parallel" class="switch-line">
-          变压器 {{ i + 1
-          }}<button v-if="i" type="button" class="text-danger" @click="o.others.splice(i - 1, 1)">
+          变压器 {{ i + 1 }}
+          <button v-if="i" type="button" class="text-danger" @click="o.others.splice(i - 1, 1)">
             移除
           </button>
         </div>
         <Field v-model="item.meter" label="过载监视电表" :options="meters" />
         <div class="field-pair">
-          <Field v-model="item.capacity" label="变压器容量" unit="kVA" /><Field
-            v-model="item.factor"
-            label="有功折算系数"
-          />
+          <Field v-model="item.capacity" label="变压器容量" unit="kVA" />
+          <Field v-model="item.factor" label="有功折算系数" />
         </div>
         <InfoBar
           :text="
@@ -88,8 +89,9 @@ function add() {
         disabled-reason="没有其他可用电表"
         icon="plus"
         @click="add"
-        >添加变压器</ActionBtn
       >
+        添加变压器
+      </ActionBtn>
       <div class="hairline" />
       <h3 class="strategy-section">过载调节</h3>
       <div class="switch-line">
@@ -128,8 +130,8 @@ function add() {
           { key: 'target', label: '保护触发阈值', constant: limit, color: 'warn' },
         ]"
       >
-        <template #status
-          ><select
+        <template #status>
+          <select
             v-if="saved.parallel"
             v-model="selected"
             aria-label="查看变压器"
@@ -138,8 +140,8 @@ function add() {
             <option v-for="(t, i) in savedMachines" :key="t.meter" :value="i">
               变压器 {{ i + 1 }}
             </option>
-          </select></template
-        >
+          </select>
+        </template>
       </TrendPanel>
       <PowerRange
         title="主变负荷区间"

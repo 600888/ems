@@ -65,6 +65,7 @@ inline const char* protocolTypeToString(model::ProtocolType t) {
         case model::ProtocolType::Other:
             return "Other";
     }
+
     return "Unknown";
 }
 
@@ -83,6 +84,7 @@ inline std::optional<model::ProtocolType> stringToProtocolType(const std::string
     if (s == "OPCUA") return model::ProtocolType::OPCUA;
     if (s == "MQTT") return model::ProtocolType::MQTT;
     if (s == "CAN") return model::ProtocolType::CAN;
+
     return std::nullopt;
 }
 

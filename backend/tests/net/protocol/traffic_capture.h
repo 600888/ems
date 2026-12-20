@@ -43,6 +43,7 @@ struct TrafficCapture {
         if (!data || !size || timestamp_us < 1000000000000000LL || direction < EMS_TRAFFIC_RX ||
             direction > EMS_TRAFFIC_TX_FAILED)
             self.invalid = true;
+
         if (direction == EMS_TRAFFIC_RX) self.rx += size;
         if (direction == EMS_TRAFFIC_TX) self.tx += size;
         (void)connection_id;

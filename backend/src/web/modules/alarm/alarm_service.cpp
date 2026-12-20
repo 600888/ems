@@ -36,6 +36,7 @@ T alarm_value(core::Result<T> value, const char* unavailable, bool writing = fal
         if (error.code == core::ErrorCode::Conflict && writing) fail(error);
         throw ApiError(503, "Unavailable", unavailable, effect);
     }
+
     return std::move(std::get<0>(value));
 }
 
@@ -50,6 +51,7 @@ std::int64_t integer(const Json& body, const char* key, std::int64_t max) {
         (it->is_number_unsigned() ? it->get<std::uint64_t>() > static_cast<std::uint64_t>(max)
                                   : it->get<std::int64_t>() < 0 || it->get<std::int64_t>() > max))
         invalid("alarm_bounds");
+
     return it->get<std::int64_t>();
 }
 
@@ -65,6 +67,7 @@ std::string optional_text(const Json& body, const char* key, std::size_t max) {
 std::string lower_ascii(std::string text) {
     for (auto& ch : text)
         if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+
     return text;
 }
 
@@ -82,10 +85,13 @@ Filters parse_filters(const Json& body, bool exporting) {
     else
         fields(body, {"view", "device_root_id", "severity", "acknowledgement", "recovery",
                       "keyword", "start_ms", "end_ms", "include_descendants", "page", "page_size"});
+
     const auto view = text(body, "view", 7);
     if (view != "active" && view != "history") invalid("alarm_filter");
+
     if (body.contains("include_descendants") && body.at("include_descendants") != Json(true))
         invalid("alarm_filter");
+
     Filters filter;
     filter.history = view == "history";
     filter.root = optional_text(body, "device_root_id", 64);
@@ -93,12 +99,14 @@ Filters parse_filters(const Json& body, bool exporting) {
     filter.acknowledgement = optional_text(body, "acknowledgement", 16);
     filter.recovery = optional_text(body, "recovery", 12);
     filter.keyword = lower_ascii(optional_text(body, "keyword", 512));
+
     if ((!filter.severity.empty() && filter.severity != "critical" &&
          filter.severity != "warning" && filter.severity != "info") ||
         (!filter.acknowledgement.empty() && filter.acknowledgement != "pending" &&
          filter.acknowledgement != "acknowledged") ||
         (!filter.recovery.empty() && filter.recovery != "active" && filter.recovery != "cleared"))
         invalid("alarm_filter");
+
     if (filter.history) {
         const auto start = integer(body, "start_ms", kMaxTimeMs);
         const auto end = integer(body, "end_ms", kMaxTimeMs);
@@ -106,16 +114,20 @@ Filters parse_filters(const Json& body, bool exporting) {
         filter.start_us = start * 1000;
         filter.end_us = std::min(end * 1000 + 999, kMaxAlarmArchiveTimeUs);
     }
+
     if (exporting) {
         filter.limit = static_cast<std::size_t>(integer(body, "max_rows", 10000));
         if (!filter.limit) invalid("alarm_bounds");
     } else {
         const auto page = integer(body, "page", 100000);
         filter.limit = static_cast<std::size_t>(integer(body, "page_size", 50));
+
         if (!page || (filter.limit != 8 && filter.limit != 20 && filter.limit != 50))
             invalid("alarm_bounds");
+
         filter.offset = static_cast<std::size_t>(page - 1) * filter.limit;
     }
+
     return filter;
 }
 
@@ -135,13 +147,17 @@ std::string remark(const Json& body) {
                 start = i;
                 first = index;
             }
+
             last = index;
             end = next;
         }
+
         i = next;
     }
+
     if (start == raw.size() || last - first >= 500 || raw.find('\0') != raw.npos)
         invalid("alarm_remark");
+
     return raw.substr(start, end - start);
 }
 
@@ -153,10 +169,12 @@ class DeviceScope {
         DeviceQuery query;
         query.table = DeviceTable::Device;
         query.limit = 1000;
+
         for (;; query.offset += query.limit) {
             const auto rows = request.rows(query);
             for (const auto& row : rows)
                 parents_.emplace(row.at("device_id"), row.at("parent_device_id"));
+
             if (rows.size() < query.limit) break;
         }
     }
@@ -168,11 +186,14 @@ class DeviceScope {
         for (int depth = 0; depth <= 8; ++depth) {
             const auto parent = parents_.find(node);
             if (parent == parents_.end()) return {};
+
             path.push_back(node);
             allowed = allowed || roots_.count(node) != 0;
             if (node == station_) return allowed ? path : std::vector<std::string>{};
+
             node = parent->second;
         }
+
         return {};
     }
 
@@ -189,6 +210,7 @@ Json object(const std::string& payload, const core::StationId& station, const mo
         row.value("alarm_id", Json()) != id.value() ||
         row.value("device_id", Json()) != device.value())
         corrupt();
+
     return row;
 }
 
@@ -198,6 +220,7 @@ std::int64_t millis(const Json& value) {
              ? value.get<std::uint64_t>() > static_cast<std::uint64_t>(kMaxAlarmArchiveTimeUs)
              : value.get<std::int64_t>() < 0 || value.get<std::int64_t>() > kMaxAlarmArchiveTimeUs))
         corrupt();
+
     return value.get<std::int64_t>() / 1000;
 }
 
@@ -207,6 +230,7 @@ Json record(const Json& row) {
         for (auto key : {"alarm_id", "alarm_code", "name", "device_id", "device_name",
                          "device_path", "trigger_summary"})
             result[key] = row.at(key).get<std::string>();
+
         auto severity = lower_ascii(row.at("severity").get<std::string>());
         if (severity != "critical" && severity != "warning" && severity != "info") corrupt();
         result["severity"] = severity;
@@ -215,12 +239,14 @@ Json record(const Json& row) {
         result["cleared_at_ms"] = cleared.is_null() ? Json() : Json(millis(cleared));
         const auto& ack = row.at("acknowledgement");
         result["acknowledgement"] = nullptr;
+
         if (!ack.is_null())
             result["acknowledgement"] = {
                 {"user_id", ack.at("user_id").get<std::string>()},
                 {"display_name", ack.at("display_name").get<std::string>()},
                 {"remark", ack.at("remark").get<std::string>()},
                 {"at_ms", millis(ack.at("at_us"))}};
+
         return result;
     } catch (const Json::exception&) {
         corrupt();
@@ -236,9 +262,11 @@ bool matches(const Json& item, const Filters& filter) {
         (!filter.acknowledgement.empty() && (filter.acknowledgement == "pending") != pending))
         return false;
     if (filter.keyword.empty()) return true;
+
     for (auto key : {"name", "alarm_code", "device_name", "device_path"})
         if (lower_ascii(item.at(key).get<std::string>()).find(filter.keyword) != std::string::npos)
             return true;
+
     return false;
 }
 
@@ -249,6 +277,7 @@ void increment(Json& counters, const std::string& key) {
 Json archive_meta(const AlarmArchiveProgress& progress, const DeviceRequest& request) {
     const auto& roots = request.principal.device_roots;
     if (!roots.count("*") && !roots.count(request.station.at("device_id"))) return Json::object();
+
     return {{"alarm_archive",
              {{"archived_seq", std::to_string(progress.archived_seq)},
               {"committed_seq", std::to_string(progress.committed_seq)},
@@ -264,12 +293,14 @@ std::optional<AlarmState> find(DeviceRequest& request, IAlarmRepository& repo,
     auto state =
         from_repository(repo.find(*request.transaction, station_id(request), id, request.context));
     if (!state) return std::nullopt;
+
     try {
         request.device(state->device_id.value());
     } catch (const ApiError& error) {
         if (error.status == 404) return std::nullopt;
         throw;
     }
+
     return state;
 }
 
@@ -283,6 +314,7 @@ std::map<std::string, ArchivedAlarmRow> latest(std::vector<ArchivedAlarmRow> row
         if (it == result.end() || it->second.stream_seq < row.stream_seq)
             result.insert_or_assign(id, std::move(row));
     }
+
     return result;
 }
 
@@ -315,8 +347,10 @@ Json lifecycle(std::vector<ArchivedAlarmRow>& rows, const core::StationId& stati
             } else {
                 corrupt();
             }
+
             events.push_back(std::move(event));
         }
+
         if (!kinds.count("occurred") ||
             kinds.count("cleared") == record.at("cleared_at_ms").is_null() ||
             kinds.count("acknowledged") == record.at("acknowledgement").is_null())
@@ -324,13 +358,16 @@ Json lifecycle(std::vector<ArchivedAlarmRow>& rows, const core::StationId& stati
     } catch (const Json::exception&) {
         corrupt();
     }
+
     return events;
 }
 
 void current_value(Json& data, DeviceRequest& request, const std::string& config) {
     if (!data.contains("point_id")) return;
+
     data["quality"] = "missing";
     if (config.empty()) return;
+
     for (const auto table : {DeviceTable::Yx, DeviceTable::Yc}) {
         DeviceQuery q;
         q.table = table;
@@ -338,21 +375,26 @@ void current_value(Json& data, DeviceRequest& request, const std::string& config
         q.limit = 1;
         const auto points = request.rows(q);
         if (points.empty()) continue;
+
         const auto& point = points.front();
         const auto records = take(request.database.device_config->load_configuration(
             *request.transaction, request.context));
         const auto catalog = rtdb::configuration_catalog(records);
         if (!core::is_ok(catalog)) return;
+
         auto client = rtdb::PointClient::open(config, core::value_of(catalog), request.context);
         if (!core::is_ok(client)) return;
+
         auto value = core::value_of(client)->readPointJson(table == DeviceTable::Yx ? "yx" : "yc",
                                                            data.at("point_id"), request.context);
         if (!core::is_ok(value)) return;
+
         const auto sample = Json::parse(core::value_of(value), nullptr, false);
         if (!sample.is_object() || !sample.contains("timestamp") ||
             !sample.at("timestamp").is_number_integer() || !sample.contains("quality") ||
             !sample.contains("value"))
             return;
+
         const auto timestamp = sample.at("timestamp").get<std::int64_t>();
         const auto now = core::now_utc_micros() / 1000;
         const auto own_stale = point.value("stale_after_ms", 0);
@@ -369,6 +411,7 @@ void current_value(Json& data, DeviceRequest& request, const std::string& config
                 reading.is_string() ? reading.get<std::string>() : reading.dump();
             data["sampled_at_ms"] = timestamp;
         }
+
         return;
     }
 }
@@ -387,7 +430,9 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
     const auto* permission = ack ? "alarm.ack" : "alarm.read";
     actor.require(permission);
     if (!database_.alarms) throw ApiError(503, "NotReady", "alarm_service_unavailable");
+
     auto& repo = *database_.alarms;
+
     const auto open_series = [&] {
         const auto* unavailable = "alarm_archive_unavailable";
         auto series = alarm_value(
@@ -405,6 +450,7 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
         const auto ids = body.find("alarm_ids");
         if (ids == body.end() || !ids->is_array() || ids->empty() || ids->size() > 200)
             invalid("alarm_ids");
+
         std::set<std::string> unique;
         for (const auto& id : *ids) {
             if (!id.is_string()) invalid("alarm_ids");
@@ -413,6 +459,7 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
                 !unique.insert(value).second)
                 invalid("alarm_ids");
         }
+
         Json items = Json::array();
         bool applied = false;
         for (const auto& id : *ids) {
@@ -428,8 +475,10 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
                         database_.users->user(*request.transaction, request.principal.subject_id,
                                               false, IdentityLock::Share, ctx));
                     if (!user) throw ApiError(401, "Unauthenticated", "unauthenticated");
+
                     display_name = user->display_name;
                 }
+
                 const auto change = from_repository(
                     repo.apply(
                         *request.transaction,
@@ -446,16 +495,19 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
                                                 : "acknowledged"}});
             } catch (const ApiError& error) {
                 if (error.effect == "Unknown") throw;
+
                 if (error.status == 401 || error.status >= 500 || error.status == 403) {
                     if (applied) throw ApiError(error.status, error.code, error.reason, "Unknown");
                     throw;
                 }
+
                 items.push_back(
                     {{"alarm_id", id},
                      {"status", "failed"},
                      {"message", error.status == 404 ? "告警不存在或无访问权限" : "告警确认冲突"}});
             }
         }
+
         return {{{"items", std::move(items)}}};
     }
 
@@ -477,6 +529,7 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
                 from_repository(repo.pending(*request.transaction, station, progress, id, ctx));
             request.finish({});
         }
+
         auto series = open_series();
         AlarmArchiveQuery query{station, progress.archived_seq, id};
         auto snapshots = alarm_value(series->read_alarms(query, ctx), "alarm_archive_unavailable");
@@ -488,6 +541,7 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
             events.push_back(
                 {item.alarm_id, item.device_id, item.stream_seq, std::move(item.event_json)});
         }
+
         if (snapshots.empty()) corrupt();
         const auto last = std::max_element(
             snapshots.begin(), snapshots.end(),
@@ -495,18 +549,22 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
         const auto row = object(last->payload, station, id, state->device_id);
         auto data = record(row);
         data["events"] = lifecycle(events, station, *state, data);
+
         for (auto key :
              {"point_id", "point_name", "trigger_condition", "recovery_condition", "trigger_value"})
             if (row.contains(key) && row.at(key).is_string()) data[key] = row.at(key);
+
         DeviceRequest request(database_, actor, ctx, false);
         request.principal.require(permission);
         if (station_id(request) != station) missing();
+
         try {
             request.device(state->device_id.value());
         } catch (const ApiError& error) {
             if (error.status == 404) missing();
             throw;
         }
+
         current_value(data, request, realtime_config_);
         return request.finish({std::move(data), archive_meta(progress, request)});
     }
@@ -540,60 +598,74 @@ DeviceResult AlarmService::execute(const std::string& path, const Json& body,
                 rows.push_back(
                     {item.alarm_id, item.device_id, item.stream_seq, std::move(item.state_json)});
         }
+
         history = latest(std::move(rows));
     }
 
     DeviceRequest request(database_, actor, ctx, false);
     request.principal.require(permission);
     if (station.empty()) station = station_id(request);
+
     if (station_id(request) != station ||
         (!filter.root.empty() && !request.navigation_visible(filter.root)))
         missing();
+
     DeviceScope scope(request);
     if (!filter.history)
         progress = from_repository(repo.progress(*request.transaction, station, ctx));
+
     Json counts = Json::object();
     Json summary = {{"total", 0},    {"active", 0},  {"cleared", 0}, {"unacknowledged", 0},
                     {"critical", 0}, {"warning", 0}, {"info", 0}};
     std::vector<Json> matched;
+
     const auto append = [&](const auto& path, const auto& id, const auto& device,
                             const auto& payload) {
         if (!filter.root.empty() && std::find(path.begin(), path.end(), filter.root) == path.end())
             return;
+
         auto item = record(object(payload, station, id, device));
         if (!matches(item, filter)) return;
+
         increment(summary, "total");
         increment(summary, item.at("severity"));
         increment(summary, item.at("cleared_at_ms").is_null() ? "active" : "cleared");
         if (item.at("acknowledgement").is_null()) increment(summary, "unacknowledged");
         matched.push_back(std::move(item));
     };
+
     if (!exporting || !filter.history) {
         const auto active =
             from_repository(repo.active_snapshot(*request.transaction, station, ctx));
         for (const auto& row : active) {
             const auto chain = scope.authorized_path(row.device_id.value());
             if (chain.empty()) continue;
+
             for (const auto& node : chain) increment(counts, node);
             if (!filter.history) append(chain, row.alarm_id, row.device_id, row.state_json);
         }
     }
+
     for (const auto& [id, row] : history) {
         const auto chain = scope.authorized_path(row.device_id.value());
         if (!chain.empty()) append(chain, row.alarm_id, row.device_id, row.payload);
     }
+
     std::sort(matched.begin(), matched.end(), [](const Json& a, const Json& b) {
         if (a.at("occurred_at_ms") != b.at("occurred_at_ms"))
             return a.at("occurred_at_ms") > b.at("occurred_at_ms");
         return a.at("alarm_id") < b.at("alarm_id");
     });
+
     Json items = Json::array();
     for (auto i = filter.offset; i < matched.size() && i - filter.offset < filter.limit; ++i)
         items.push_back(std::move(matched[i]));
+
     if (exporting)
         return request.finish(
             {{{"items", std::move(items)}, {"truncated", matched.size() > filter.limit}},
              archive_meta(progress, request)});
+
     return request.finish({{{"items", std::move(items)},
                             {"total", matched.size()},
                             {"summary", summary},

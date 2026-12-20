@@ -33,6 +33,7 @@ class OrmIdentityRepository final : public IUserRepository, public IAuditReposit
             if (rows.size() != 1)
                 throw core::make_error(core::ErrorCode::SchemaMismatch,
                                        core::WriteEffect::NotApplied, "identity policy missing");
+
             return rows.front();
         });
     }
@@ -59,6 +60,7 @@ class OrmIdentityRepository final : public IUserRepository, public IAuditReposit
                             : ""),
                 key);
             if (rows.empty()) return std::nullopt;
+
             return rows.front();
         });
     }
@@ -90,6 +92,7 @@ class OrmIdentityRepository final : public IUserRepository, public IAuditReposit
                 if (c == '%' || c == '_' || c == '!') like += '!';
                 like += c;
             }
+
             like += '%';
             auto matched = db.template query_s<std::tuple<std::int64_t>>(
                 "SELECT COUNT(*) FROM `ems_web`.`auth_user` WHERE " + where, q.keyword, like, like,
@@ -142,11 +145,13 @@ class OrmIdentityRepository final : public IUserRepository, public IAuditReposit
         return run<core::Unit>(tx, ctx, [&](auto& db) {
             bounded(rows.size(), 200);
             db.template delete_records_s<ScopeRecord>("user_id=?", user_id);
+
             for (auto row : rows) {
                 row.id = 0;
                 row.user_id = user_id;
                 db.write(row, RecordWriteMode::Insert);
             }
+
             return core::Unit{};
         });
     }
@@ -159,8 +164,10 @@ class OrmIdentityRepository final : public IUserRepository, public IAuditReposit
         return run<std::optional<SessionRecord>>(
             tx, ctx, [&](auto& db) -> std::optional<SessionRecord> {
                 if (hash.size() != 32) return std::nullopt;
+
                 auto rows = db.template query_s<SessionRecord>("token_hash=?", hash);
                 if (rows.empty()) return std::nullopt;
+
                 return rows.front();
             });
     }
@@ -192,6 +199,7 @@ class OrmIdentityRepository final : public IUserRepository, public IAuditReposit
                 auto rows = db.template query_s<SessionRecord>("user_id=? AND session_id=?",
                                                                user_id, session_id);
                 if (rows.empty()) return std::nullopt;
+
                 return rows.front();
             });
     }
@@ -255,6 +263,7 @@ class OrmIdentityRepository final : public IUserRepository, public IAuditReposit
     core::Result<T> run(ITransaction& tx, const core::CallContext& ctx, Op op) {
         auto a = acquire_(tx, ctx);
         if (!core::is_ok(a)) return core::error_of(a);
+
         CheckedConfigurationSession<Driver> db(*core::value_of(a), ctx, failure_);
         try {
             return op(db);

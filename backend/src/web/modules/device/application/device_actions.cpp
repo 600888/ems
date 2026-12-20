@@ -16,22 +16,26 @@ std::size_t detach_drawings(DeviceRequest& req, const std::string& station) {
         if (!req.database.users) return 0;
         throw ApiError(503, "NotReady", "wiring_unavailable");
     }
+
     std::string after;
     std::size_t count = 0;
     for (;;) {
         auto rows = take(repo->lock_batch(*req.transaction, station, after, req.context));
         if (rows.empty()) return count;
+
         for (auto& row : rows) {
             after = row.drawing_id;
             WiringCheck check;
             auto doc = read_document(row, check);
             if (!check.bindings) continue;
+
             for (auto& node : doc.at("nodes")) node["bindings"] = Json::object();
             row.document = doc.dump();
             row.updated_at = identity_time();
             row.updated_by = req.principal.subject_id;
             if (!take(repo->save(*req.transaction, row, false, req.context)))
                 throw ApiError(409, "Conflict", "wiring_name_conflict");
+
             ++count;
         }
     }
@@ -52,6 +56,7 @@ Json summary(DeviceRequest& request, Json row) {
         q.table = table;
         q.filters = {{"owner_device_id", id}};
         q.limit = 100000;
+
         for (const auto& point : request.rows(q)) {
             if (point.at("semantic_code") == "") continue;
             if (point.at("enabled").get<int>())
@@ -60,6 +65,7 @@ Json summary(DeviceRequest& request, Json row) {
                 ++disabled;
         }
     }
+
     const int total = static_cast<int>(definitions.size());
     row = public_row(std::move(row));
     row["inherent_points"] = {{"total", total},
@@ -75,6 +81,7 @@ Json tree_node(const Json& row) {
     Json node = Json::object();
     for (auto key : {"device_id", "parent_device_id", "node_kind", "code", "name"})
         node[key] = row.at(key);
+
     node["enabled"] = row.at("enabled").get<int>() != 0;
     return node;
 }
@@ -82,6 +89,7 @@ Json tree_node(const Json& row) {
 DeviceResult recursive_tree(DeviceRequest& request, const Json& body) {
     if (body.contains("parent_device_id"))
         throw ApiError(400, "InvalidArgument", "recursive_tree_requires_station_root");
+
     const auto page = page_query(DeviceTable::Device, body, {}, 500);
 
     // 一次扫描设备表，按真实父子关系计算数据权限与导航权限。
@@ -89,20 +97,25 @@ DeviceResult recursive_tree(DeviceRequest& request, const Json& body) {
     DeviceQuery q;
     q.order_by = "sort_order";
     q.limit = 1000;
+
     for (;; q.offset += q.limit) {
         auto batch = request.rows(q);
         for (auto& row : batch) {
             if (row.at("node_kind") == "station") continue;
+
             const auto parent = row.at("parent_device_id").get<std::string>();
             children[parent].push_back(std::move(row));
         }
+
         if (batch.size() < q.limit) break;
     }
 
     Json visible = Json::array();
     const auto& roots = request.principal.device_roots;
+
     auto visit = [&](const auto& self, const Json& row, bool allowed, int depth) -> bool {
         if (depth > 8) throw ApiError(500, "CorruptData", "device_depth");
+
         const auto& id = row.at("device_id").get_ref<const std::string&>();
         allowed = allowed || roots.count(id) != 0;
         const auto index = visible.size();
@@ -113,19 +126,23 @@ DeviceResult recursive_tree(DeviceRequest& request, const Json& body) {
                 if (self(self, child, allowed, depth + 1)) ++count;
             }
         }
+
         if (!allowed && count == 0) {
             visible.erase(index);
             return false;
         }
+
         visible[index]["child_count"] = count;
         visible[index]["has_children"] = count != 0;
         return true;
     };
+
     visit(visit, request.station, roots.count("*") != 0, 0);
 
     Json items = Json::array();
     for (auto i = page.offset; i < visible.size() && items.size() < page.limit; ++i)
         items.push_back(std::move(visible[i]));
+
     return {{{"items", std::move(items)},
              {"total", visible.size()},
              {"page", body.value("page", 1)},
@@ -150,6 +167,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
         } else {
             fields(body, {"filters", "page", "page_size", "sort", "order"});
         }
+
         auto normalized = body;
         auto filter = normalized.value("filters", Json::object());
         bool recursive = false;
@@ -158,6 +176,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
             recursive = filter.at("recursive").get<bool>();
             filter.erase("recursive");
         }
+
         if (filter.count("config_completeness")) {
             completeness = filter.at("config_completeness").get<std::string>();
             filter.erase("config_completeness");
@@ -183,6 +202,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
             if (prefix != "/") prefix += "/";
             filter.erase("parent_device_id");
         }
+
         normalized["filters"] = filter;
         auto q =
             page_query(DeviceTable::Device, normalized,
@@ -197,6 +217,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
         // 按数据库分页扫描授权集合，total 不泄漏不可见节点。
         q.offset = 0;
         q.limit = 200;
+
         for (;; q.offset += q.limit) {
             auto page = request.query(q);
             for (const auto& candidate : page.at("items")) {
@@ -210,14 +231,17 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                         throw;
                     }
                 }
+
                 Json item;
                 if (!completeness.empty()) {
                     item = summary(request, candidate);
                     if (item.at("config_completeness") != completeness) continue;
                 }
+
                 if (static_cast<std::size_t>(total++) < requested_offset ||
                     result.size() >= requested_limit)
                     continue;
+
                 if (action == "tree") {
                     item = tree_node(candidate);
                     DeviceQuery children;
@@ -227,15 +251,19 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                     for (const auto& child : request.rows(children)) {
                         if (request.navigation_visible(child.at("device_id"))) ++count;
                     }
+
                     item["child_count"] = count;
                     item["has_children"] = count != 0;
                 } else if (item.is_null()) {
                     item = summary(request, candidate);
                 }
+
                 result.push_back(std::move(item));
             }
+
             if (page.at("items").size() < q.limit) break;
         }
+
         return {{{"items", result},
                  {"total", total},
                  {"page", body.value("page", 1)},
@@ -260,8 +288,10 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                                      {"node_kind", node.at("node_kind")},
                                      {"navigation_only", true}});
             }
+
             parent = node.at("parent_device_id");
         }
+
         detail["ancestors"] = ancestors;
         detail["source_device"] = row.at("source_device_id") == ""
                                       ? Json(nullptr)
@@ -282,6 +312,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                           {"expected_config_revision", body.at("expected_config_revision")},
                           {"changes", changes}});
         }
+
         auto issues = request.validate(id);
         const auto errors = std::count_if(issues.begin(), issues.end(), [](const auto& issue) {
             return issue.at("severity") == "error";
@@ -298,23 +329,29 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
     if (path == "/api/device-management/clear") {
         fields(body, {"device_id", "expected_config_revision", "confirmation_code", "station_code",
                       "station_name"});
+
         for (const auto* permission :
              {"device.write", "channel.write", "binding.write", "point.write", "import.write"})
             request.principal.require(permission);
+
         if (!request.principal.device_roots.count("*"))
             throw ApiError(403, "PermissionDenied", "unscoped_station_clear");
+
         const auto id = text(body, "device_id");
         if (id != request.station.at("device_id"))
             throw ApiError(422, "InvalidArgument", "station_clear_root_required");
+
         request.expect_revision(body);
         if (text(body, "confirmation_code", 64) != request.station.at("code"))
             throw ApiError(422, "InvalidArgument", "station_clear_confirmation_mismatch");
+
         const auto code = text(body, "station_code", 64);
         const auto name = text(body, "station_name", 128);
         if (code.find_first_not_of(
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
             std::string::npos)
             throw ApiError(422, "InvalidArgument", "invalid_device_code");
+
         const auto detached = detach_drawings(request, id);
         take(request.database.device_management->clear_station(*request.transaction, id,
                                                                request.context));
@@ -343,11 +380,13 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
         Json row = encode_record(CfgDeviceRow{});
         row["device_id"] = id;
         row["enabled"] = 0;
+
         row =
             merge_fields(row, input,
                          {"parent_device_id", "node_kind", "code", "name", "device_type_code",
                           "type_version", "source_device_id", "vendor", "model", "firmware_version",
                           "rated_power_kw", "template_id", "description", "sort_order", "enabled"});
+
         if (row.at("node_kind") == "unit") {
             for (auto key :
                  {"device_type_code", "type_version", "source_device_id", "template_id"}) {
@@ -355,6 +394,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                     throw ApiError(400, "InvalidArgument", "unit_field_not_allowed");
             }
         }
+
         auto parent = request.device(text(row, "parent_device_id"));
         text(row, "code");
         text(row, "name", 128);
@@ -362,11 +402,13 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
             std::string::npos)
             throw ApiError(422, "InvalidArgument", "invalid_device_code");
+
         auto base = parent.at("path").get<std::string>();
         row["path"] = (base == "/" ? base : base + "/") + row.at("code").get<std::string>();
         row["depth"] = parent.at("depth").get<int>() + 1;
         if (row.at("node_kind") == "station")
             throw ApiError(422, "InvalidArgument", "station_creation_disabled");
+
         if (!row.at("source_device_id").get<std::string>().empty())
             request.device(row.at("source_device_id"));
 
@@ -381,11 +423,14 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                 comparable.erase(key);
                 row.erase(key);
             }
+
             if (comparable != row) throw ApiError(409, "Conflict", "stable_id_content_conflict");
+
             DeviceResult result{public_row(old.front())};
             result.meta["replayed"] = true;
             return result;
         }
+
         request.expect_revision(body);
         request.put(DeviceTable::Device, row);
         return {public_row(row), Json::object(), 201};
@@ -393,6 +438,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
 
     auto old = request.device(id);
     request.expect_revision(body);
+
     if (action == "update") {
         auto updated =
             old.at("node_kind") == "station"
@@ -404,9 +450,11 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
         if (updated != old) request.put(DeviceTable::Device, updated);
         return {public_row(updated)};
     }
+
     if (action == "delete") {
         if (old.at("node_kind") == "station")
             throw ApiError(409, "Conflict", "station_delete_disabled");
+
         for (const auto& pair : {std::pair{DeviceTable::Device, "source_device_id"},
                                  {DeviceTable::ImportJob, "device_id"}}) {
             DeviceQuery q;
@@ -415,11 +463,13 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
             q.limit = 1;
             if (!request.rows(q).empty()) throw ApiError(409, "Conflict", "device_is_referenced");
         }
+
         take(request.database.device_config->remove_device(*request.transaction, id,
                                                            request.context));
         request.changed = true;
         return {{{"removed_id", id}}};
     }
+
     throw ApiError(404, "NotFound", "route_not_found");
 }
 }  // namespace ems::web

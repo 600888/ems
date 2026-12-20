@@ -28,6 +28,7 @@ SessionService::SessionService(Json users, std::size_t capacity, int ttl)
             (hash.rfind("pbkdf2_sha256$", 0) != 0 && hash.rfind("$argon2id$", 0) != 0)) {
             throw std::invalid_argument("invalid identity account");
         }
+
         for (auto key : {"permissions", "station_ids", "device_roots"}) {
             if (!user.count(key) || !user.at(key).is_array())
                 throw std::invalid_argument("invalid account scope");
@@ -41,6 +42,7 @@ std::pair<std::string, Session> SessionService::login(const Json& request,
                                                       const IdentityCall& call) {
     if (authorization_) return persistent_login(request, call);
     if (users_.empty()) throw ApiError(503, "NotReady", "identity_not_configured");
+
     fields(request, {"username", "password"});
     const auto username = text(request, "username", 64);
     const auto password = text(request, "password", 1024);
@@ -55,8 +57,10 @@ std::pair<std::string, Session> SessionService::login(const Json& request,
             else
                 ++it;
         }
+
         if (attempts_.size() >= 1000 && !attempts_.count(username))
             throw ApiError(429, "ResourceExhausted", "login_rate_limited");
+
         auto& attempt = attempts_[username];
         if (attempt.count == 0) attempt.until = now + std::chrono::minutes(1);
         if (++attempt.count > 5) throw ApiError(429, "ResourceExhausted", "login_rate_limited");
@@ -74,10 +78,13 @@ std::pair<std::string, Session> SessionService::login(const Json& request,
 
     Principal principal;
     principal.subject_id = username;
+
     for (const auto& value : account->at("permissions"))
         principal.permissions.insert(value.get<std::string>());
+
     for (const auto& value : account->at("station_ids"))
         principal.station_ids.insert(value.get<std::string>());
+
     for (const auto& value : account->at("device_roots"))
         principal.device_roots.insert(value.get<std::string>());
 
@@ -90,7 +97,9 @@ std::pair<std::string, Session> SessionService::login(const Json& request,
         else
             ++it;
     }
+
     if (sessions_.size() >= capacity_) throw ApiError(503, "ResourceExhausted", "session_capacity");
+
     sessions_.emplace(token, session);
     return {token, session};
 }
@@ -104,6 +113,7 @@ Session SessionService::get(const std::string& token, const IdentityCall& call) 
         identity_value(tx->rollback(call.context));
         return result;
     }
+
     std::lock_guard<std::mutex> guard(mutex_);
     const auto found = sessions_.find(token);
     if (found == sessions_.end()) throw ApiError(401, "PermissionDenied", "unauthenticated");
@@ -112,6 +122,7 @@ Session SessionService::get(const std::string& token, const IdentityCall& call) 
         sessions_.erase(found);
         throw ApiError(401, "PermissionDenied", "session_expired");
     }
+
     return found->second;
 }
 
@@ -120,6 +131,7 @@ void SessionService::logout(const std::string& token, const IdentityCall& call) 
         execute("/api/auth/logout", token, Json::object(), call);
         return;
     }
+
     std::lock_guard<std::mutex> guard(mutex_);
     sessions_.erase(token);
 }
@@ -139,8 +151,10 @@ void SessionService::rate(const std::string& key, int limit) {
         else
             ++it;
     }
+
     if (attempts_.size() >= 10000 && !attempts_.count(key))
         throw ApiError(429, "ResourceExhausted", "rate_limited");
+
     auto& attempt = attempts_[key];
     if (attempt.count == 0) attempt.until = now + std::chrono::minutes(1);
     if (++attempt.count > limit) throw ApiError(429, "ResourceExhausted", "rate_limited");
@@ -164,17 +178,21 @@ std::pair<std::string, Session> SessionService::persistent_login(const Json& req
             : std::optional<UserRecord>{};
     auto read_policy = identity_value(a.db.users->policy(*read, false, call.context));
     identity_value(read->rollback(call.context));
+
     if (!snapshot) {
         std::lock_guard<std::mutex> lock(mutex_);
         auto key = "unknown:" + sha256(name);
         if (attempts_.size() >= 10000 && !attempts_.count(key))
             throw ApiError(429, "ResourceExhausted", "rate_limited");
+
         auto& attempt = attempts_[key];
         if (attempt.count == 0)
             attempt.until =
                 std::chrono::steady_clock::now() + std::chrono::minutes(read_policy.lock_minutes);
+
         attempt.count = std::min(attempt.count + 1, read_policy.failed_login_limit);
     }
+
     bool verified = verify_password(password, snapshot ? snapshot->password_hash : dummy_);
     auto tx = identity_value(a.db.database->begin(call.context));
     auto policy = identity_value(a.db.users->policy(*tx, false, call.context));
@@ -200,19 +218,25 @@ std::pair<std::string, Session> SessionService::persistent_login(const Json& req
                 user->failed_attempts = 0;
                 user->locked_until.reset();
             }
+
             user->failed_attempts = std::min(user->failed_attempts + 1, policy.failed_login_limit);
+
             if (user->failed_attempts >= policy.failed_login_limit)
                 user->locked_until = identity_time(policy.lock_minutes * 60);
+
             identity_value(a.db.users->save_user(*tx, *user, call.context));
+
             if (user->locked_until)
                 a.audit(*tx, call, "", user->user_id, "auth.lock", "failure",
                         "invalid_credentials");
         }
+
         a.audit(*tx, call, "", user ? user->user_id : "", "auth.login", "failure",
                 "invalid_credentials");
         identity_value(tx->commit(call.context));
         throw ApiError(401, "Unauthenticated", "invalid_credentials");
     }
+
     auto active = identity_value(a.db.users->sessions(*tx, user->user_id, true, call.context));
     int count = 0;
     for (auto& s : active) {
@@ -225,6 +249,7 @@ std::pair<std::string, Session> SessionService::persistent_login(const Json& req
         } else
             ++count;
     }
+
     for (auto& s : active)
         if (count >= 3 && !s.revoked_at && s.kind == "full") {
             s.revoked_at = now;
@@ -234,6 +259,7 @@ std::pair<std::string, Session> SessionService::persistent_login(const Json& req
             a.audit(*tx, call, user->user_id, user->user_id, "session.revoke", "success",
                     "session_limit", {{"session_id", s.session_id}});
         }
+
     auto token = random_token();
     SessionRecord session;
     session.session_id = random_token();
@@ -277,10 +303,12 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
                 {"password_min_length", p.password_min_length},
                 {"password_max_length", 32}};
     }
+
     if (path == "/api/auth/logout" && token.empty()) {
         fields(body, {});
         return {{"logged_out", true}};
     }
+
     auto tx = identity_value(a.db.database->begin(call.context));
     AuthState state;
     try {
@@ -291,15 +319,19 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
             identity_value(tx->rollback(call.context));
             return {{"logged_out", true}};
         }
+
         throw;
     }
+
     if (path == "/api/auth/session") {
         fields(body, {});
         auto result = a.session_json(state);
         identity_value(tx->rollback(call.context));
         return result;
     }
+
     if (path != "/api/auth/password/complete" && path != "/api/auth/logout") a.full(state);
+
     if (path == "/api/auth/reauthenticate" || path == "/api/auth/password/complete" ||
         path == "/api/profile/change-password") {
         bool reauth = path == "/api/auth/reauthenticate";
@@ -307,8 +339,10 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
             fields(body, {"password"});
         else
             fields(body, {"old_password", "new_password"});
+
         if (path == "/api/auth/password/complete" && state.session.kind != "password_change")
             throw ApiError(403, "PermissionDenied", "permission_denied");
+
         auto password = identity_text(body, reauth ? "password" : "old_password", 256);
         auto next = reauth ? std::string{} : identity_text(body, "new_password", 256);
         auto hash = state.user.password_hash;
@@ -319,6 +353,7 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
         bool verified = verify_password(password, hash);
         if (!reauth && secure_equal(password, next))
             throw ApiError(422, "InvalidArgument", "password_policy_failed");
+
         auto next_hash = (!reauth && verified) ? hash_password(next) : std::string{};
         tx = identity_value(a.db.database->begin(call.context));
         state = a.authenticate(*tx, token, IdentityLock::Update, call);
@@ -330,18 +365,23 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
                 state.user.failed_attempts =
                     std::min(state.user.failed_attempts + 1, state.policy.failed_login_limit);
                 state.user.locked_until.reset();
+
                 if (state.user.failed_attempts >= state.policy.failed_login_limit)
                     state.user.locked_until = identity_time(state.policy.lock_minutes * 60);
+
                 identity_value(a.db.users->save_user(*tx, state.user, call.context));
             }
+
             a.audit(*tx, call, uid, uid, reauth ? "auth.reauthenticate" : "password.change",
                     "failure", "invalid_credentials");
             identity_value(tx->commit(call.context));
             throw ApiError(401, "Unauthenticated", "invalid_credentials");
         }
+
         const auto authorized = state;
         state.user.failed_attempts = 0;
         state.user.locked_until.reset();
+
         if (reauth) {
             state.session.auth_time = now;
             identity_value(a.db.users->save_session(*tx, state.session, call.context));
@@ -351,6 +391,7 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
             identity_value(tx->commit(call.context));
             return {{"reauthenticated", true}, {"auth_time", identity_iso(now)}};
         }
+
         validate_password(next, state.user.username, state.policy.password_min_length);
         state.user.password_hash = next_hash;
         state.user.password_changed_at = now;
@@ -364,17 +405,21 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
         identity_value(tx->commit(call.context));
         return {{"reauthentication_required", true}};
     }
+
     fields(body, {});
+
     if (path == "/api/auth/activity") {
         // 多次快速交互合并写入，读取和轮询绝不续期。
         if (identity_add(state.session.last_interactive_at, 10) <= identity_time()) {
             state.session.last_interactive_at = identity_time();
             identity_value(a.db.users->save_session(*tx, state.session, call.context));
         }
+
         auto data = a.session_json(state);
         identity_value(tx->commit(call.context));
         return data;
     }
+
     if (path == "/api/auth/logout" || path == "/api/auth/logout-all") {
         if (path == "/api/auth/logout-all")
             a.revoke_all(*tx, state.user.user_id, "logout_all", call);
@@ -383,11 +428,13 @@ Json SessionService::execute(const std::string& path, const std::string& token, 
             state.session.revoke_reason = "logout";
             identity_value(a.db.users->save_session(*tx, state.session, call.context));
         }
+
         a.audit(*tx, call, state.user.user_id, state.user.user_id,
                 path == "/api/auth/logout" ? "auth.logout" : "auth.logout_all");
         identity_value(tx->commit(call.context));
         return {{"logged_out", true}};
     }
+
     throw ApiError(404, "NotFound", "route_not_found");
 }
 }  // namespace ems::web

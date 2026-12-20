@@ -51,6 +51,7 @@ CapabilityResolution ModelView::resolve_capability(const core::DeviceId& device_
         res.reason = "能力定义缺失: " + capability_code;
         return res;
     }
+
     if (!cap->enabled) {
         res.reason = "能力已禁用: " + capability_code;
         return res;
@@ -68,6 +69,7 @@ CapabilityResolution ModelView::resolve_capability(const core::DeviceId& device_
             res.required_feedbacks.clear();
             return res;
         }
+
         if (!p->enabled) {
             res.reason = "能力所需点已禁用: " + pid.value();
             res.capability = nullptr;
@@ -75,6 +77,7 @@ CapabilityResolution ModelView::resolve_capability(const core::DeviceId& device_
             res.required_feedbacks.clear();
             return res;
         }
+
         res.required_points.push_back(p);
     }
 
@@ -87,6 +90,7 @@ CapabilityResolution ModelView::resolve_capability(const core::DeviceId& device_
             res.required_feedbacks.clear();
             return res;
         }
+
         if (!p->enabled) {
             res.reason = "能力所需反馈点已禁用: " + pid.value();
             res.capability = nullptr;
@@ -94,6 +98,7 @@ CapabilityResolution ModelView::resolve_capability(const core::DeviceId& device_
             res.required_feedbacks.clear();
             return res;
         }
+
         res.required_feedbacks.push_back(p);
     }
 

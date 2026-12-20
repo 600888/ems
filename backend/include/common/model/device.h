@@ -41,6 +41,7 @@ inline const char* to_string(DeviceNodeKind k) noexcept {
         case DeviceNodeKind::Component:
             return "Component";
     }
+
     return "Unknown";
 }
 

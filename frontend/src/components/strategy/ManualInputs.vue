@@ -2,6 +2,7 @@
 import type { Manual, Option } from '@/types/strategy'
 import ModePicker from './ModePicker.vue'
 import StrategyField from './StrategyField.vue'
+
 const m = defineModel<Manual>({ required: true })
 defineProps<{ scopes: Option[] }>()
 </script>

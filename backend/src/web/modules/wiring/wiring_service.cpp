@@ -31,12 +31,14 @@ void check_bindings(DeviceRequest& req, const Json& doc, WiringCheck& check) {
             (b.at("type") == "yc" ? yc : yx).insert(b.at("point").get<std::string>());
         }
     }
+
     auto load = [&](WiringSource source, const Ids& ids, Lookup& dest) {
         if (ids.empty()) return;
         for (const auto& ref :
              take(req.database.wiring->references(*req.transaction, source, ids, req.context)))
             dest.emplace(ref.id, ref);
     };
+
     Lookup owners, analog, digital;
     for (int depth = 0; depth <= 8 && !devices.empty(); ++depth) {
         load(WiringSource::Device, devices, owners);
@@ -47,8 +49,10 @@ void check_bindings(DeviceRequest& req, const Json& doc, WiringCheck& check) {
                 !owners.count(it->second.parent))
                 next.insert(it->second.parent);
         }
+
         devices = std::move(next);
     }
+
     load(WiringSource::Yc, yc, analog);
     load(WiringSource::Yx, yx, digital);
     int index = 0;
@@ -63,24 +67,30 @@ void check_bindings(DeviceRequest& req, const Json& doc, WiringCheck& check) {
             for (int depth = 0; depth <= 8 && cursor != owners.end(); ++depth) {
                 const auto& ref = cursor->second;
                 enabled = enabled && ref.enabled;
+
                 if (ref.info == "station") {
                     station = ref.id == req.station.at("device_id");
                     break;
                 }
+
                 cursor = owners.find(ref.parent);
             }
+
             if (!station) {
                 check.issue("wiring_device_unresolved", path + "/device", id);
                 continue;
             }
+
             auto& points = b.at("type") == "yc" ? analog : digital;
             auto it = points.find(b.at("point").get<std::string>());
             if (it == points.end() || it->second.parent != device) {
                 check.issue("wiring_point_unresolved", path + "/point", id);
                 continue;
             }
+
             if (!enabled || !it->second.enabled)
                 check.issue("wiring_disabled", path + "/point", id, true);
+
             auto expected = units.find(key);
             if (expected != units.end()) {
                 if (it->second.info.empty())
@@ -94,6 +104,7 @@ void check_bindings(DeviceRequest& req, const Json& doc, WiringCheck& check) {
 
 std::string timestamp(std::string value) {
     if (value.size() < 19) throw ApiError(503, "CorruptData", "wiring_document_corrupt");
+
     value[10] = 'T';
     return value + "Z";
 }
@@ -101,6 +112,7 @@ std::string timestamp(std::string value) {
 void audit(DeviceRequest& req, const std::string& action, const Json& doc,
            const WiringCheck& check) {
     if (!req.database.audit) throw ApiError(503, "Unavailable", "audit_unavailable");
+
     AuditRecord event;
     event.event_id = random_token();
     event.actor_user_id = req.principal.subject_id;
@@ -110,20 +122,24 @@ void audit(DeviceRequest& req, const std::string& action, const Json& doc,
     event.outcome = "success";
     event.request_id = req.context.trace_id.empty() ? random_token() : req.context.trace_id;
     event.occurred_at = identity_time();
+
     event.details = Json{{"station_device_id", req.station.at("device_id")},
                          {"nodes", doc.at("nodes").size()},
                          {"wires", doc.at("wires").size()},
                          {"bindings", check.bindings}}
                         .dump();
+
     auto status = req.database.audit->append(*req.transaction, event, req.context);
     if (!core::is_ok(status)) throw ApiError(503, "Unavailable", "audit_unavailable");
 }
 
 int page_arg(const Json& body, const char* key, int fallback, int maximum) {
     if (!body.contains(key)) return fallback;
+
     const auto& n = body.at(key);
     if (!n.is_number_integer() || n < 1 || n > maximum)
         throw ApiError(400, "InvalidArgument", "pagination_bounds");
+
     return n.get<int>();
 }
 }  // namespace
@@ -152,6 +168,7 @@ DeviceResult execute_wiring(AuthorizationService& auth, const std::string& path,
     if (save || validate) {
         if (!body.contains("document"))
             throw ApiError(400, "InvalidArgument", "invalid_json_or_field_type");
+
         doc = body.at("document");
         check = check_document(doc);
         if (check.valid) id = doc.at("id").get<std::string>();
@@ -162,6 +179,7 @@ DeviceResult execute_wiring(AuthorizationService& auth, const std::string& path,
 
     auto& db = auth.db;
     if (!db.wiring) throw ApiError(503, "NotReady", "wiring_unavailable");
+
     DeviceRequest req(db, actor, ctx, save || remove);
     req.principal.require("monitor.read");
     if (!list && !detail) req.principal.require("device.write");
@@ -180,52 +198,64 @@ DeviceResult execute_wiring(AuthorizationService& auth, const std::string& path,
             items.push_back({{"drawing_id", row.drawing_id},
                              {"name", row.name},
                              {"updated_at", timestamp(row.updated_at)}});
+
         result.update(
             {{"items", items}, {"total", rows.total}, {"page", page}, {"page_size", size}});
         return req.finish({result});
     }
 
     if (save || validate) req.expect_revision(body);
+
     if (validate) {
         if (check.valid) check_bindings(req, doc, check);
         return req.finish({{{"valid", check.valid}, {"issues", check.issues}}});
     }
+
     auto require_valid = [&] {
         if (!check.valid)
             throw ApiError(422, "InvalidArgument", "wiring_invalid", "NotApplied", check.issues);
     };
+
     require_valid();
     const bool create = save && !body.contains("expected_edit_token");
     const auto expected = !create && !detail ? text(body, "expected_edit_token", 64) : "";
+
     auto token = [&](const Json& value) {
         return hmac_sha256(auth.edit_key, "wiring:" + station + ":" + value.dump());
     };
+
     auto existing = take(repo.find(tx, station, id, !detail, ctx));
     WiringRow row;
     if (create) {
         if (existing) throw ApiError(409, "Conflict", "wiring_id_conflict");
+
         row.station_device_id = station;
         row.drawing_id = id;
         row.created_by = req.principal.subject_id;
         row.created_at = identity_time();
     } else {
         if (!existing) throw ApiError(404, "NotFound", "wiring_not_found");
+
         row = std::move(*existing);
         WiringCheck prior;
         auto current = read_document(row, prior);
         if (!detail && !secure_equal(expected, token(current)))
             throw ApiError(409, "Conflict", "edit_conflict");
+
         if (remove) {
             take(repo.erase(tx, station, id, ctx));
             audit(req, "delete", current, prior);
             return req.finish({{{"drawing_id", id}, {"deleted", true}}});
         }
+
         if (detail) {
             doc = std::move(current);
             check = std::move(prior);
         }
     }
+
     check_bindings(req, doc, check);
+
     if (save) {
         require_valid();
         row.name = doc.at("name").get<std::string>();
@@ -234,8 +264,10 @@ DeviceResult execute_wiring(AuthorizationService& auth, const std::string& path,
         row.updated_by = req.principal.subject_id;
         if (!take(repo.save(tx, row, create, ctx)))
             throw ApiError(409, "Conflict", "wiring_name_conflict");
+
         audit(req, create ? "create" : "update", doc, check);
     }
+
     result["updated_at"] = timestamp(row.updated_at);
     result["edit_token"] = edit ? Json(token(doc)) : Json(nullptr);
     result["document"] = std::move(doc);

@@ -19,9 +19,11 @@ namespace ems::daemon {
 class ProcessManager {
    public:
     ProcessManager() = default;
+
     ~ProcessManager() = default;
 
     ProcessManager(const ProcessManager&) = delete;
+
     ProcessManager& operator=(const ProcessManager&) = delete;
 
     /**

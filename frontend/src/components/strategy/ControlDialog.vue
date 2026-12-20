@@ -15,6 +15,7 @@ import InfoBar from '@/components/common/InfoBar.vue'
 import ModePicker from './ModePicker.vue'
 import StrategyField from './StrategyField.vue'
 import ManualInputs from './ManualInputs.vue'
+
 const props = defineProps<{
   data: Workspace
   initial: Source
@@ -23,12 +24,14 @@ const props = defineProps<{
   busy: boolean
   demo: boolean
 }>()
+
 defineEmits<{ close: []; confirm: [change: Change] }>()
 const source = ref(props.initial)
 const mode = computed(() => modeOf(source.value))
 const reason = ref('')
 const form = ref({ ...props.manual })
 const platform = ref(props.data.settings.vpp.platform)
+
 const choices = computed(() =>
   sources[mode.value].map((value) => ({
     value,
@@ -36,6 +39,7 @@ const choices = computed(() =>
     icon: tabInfo[value][1],
   })),
 )
+
 const issue = computed(() => {
   if (!canTakeOver(props.data, source.value, platform.value))
     return '目标不可用，请核实通道、控制授权及有效配置。'
@@ -46,8 +50,10 @@ const issue = computed(() => {
     (source.value !== 'vpp' || platform.value === props.data.settings.vpp.platform)
   )
     return '当前已由该来源控制。'
+
   return reason.value.trim() ? '' : '请填写切换原因'
 })
+
 const change = computed<Change>(() => ({
   kind: 'control',
   source: source.value,
@@ -55,6 +61,7 @@ const change = computed<Change>(() => ({
   ...(source.value === 'manual' ? { manual: { ...form.value } } : {}),
   ...(source.value === 'vpp' ? { platform: platform.value } : {}),
 }))
+
 function selectMode(m: Mode) {
   if (m !== mode.value) source.value = sources[m][0]
 }
@@ -72,9 +79,10 @@ function selectMode(m: Mode) {
   >
     <div class="grid gap-4">
       <div class="flex flex-wrap gap-2 justify-between">
-        <span
-          >{{ data.station }} / {{ data.domains.find((d) => d.value === data.domain)?.label }}</span
-        ><span class="text-ok">当前 {{ controlName(data.control) }}</span>
+        <span>
+          {{ data.station }} / {{ data.domains.find((d) => d.value === data.domain)?.label }}
+        </span>
+        <span class="text-ok">当前 {{ controlName(data.control) }}</span>
       </div>
       <ModePicker
         label="目标控制模式"
@@ -111,20 +119,21 @@ function selectMode(m: Mode) {
         "
       />
     </div>
-    <template #footer
-      ><div class="flex flex-wrap items-center gap-3">
-        <span class="text-small text-muted mr-auto">{{
-          issue || (demo ? '仅更新演示状态' : '切换操作将写入审计日志')
-        }}</span
-        ><ActionBtn :disabled="busy" @click="$emit('close')">取消</ActionBtn
-        ><ActionBtn
+    <template #footer>
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="text-small text-muted mr-auto">
+          {{ issue || (demo ? '仅更新演示状态' : '切换操作将写入审计日志') }}
+        </span>
+        <ActionBtn :disabled="busy" @click="$emit('close')">取消</ActionBtn>
+        <ActionBtn
           variant="primary"
           :disabled="!!issue"
           :loading="busy"
           @click="$emit('confirm', change)"
-          >确认{{ source === data.control ? '更新' : '切换' }}</ActionBtn
         >
-      </div></template
-    >
+          确认{{ source === data.control ? '更新' : '切换' }}
+        </ActionBtn>
+      </div>
+    </template>
   </el-dialog>
 </template>

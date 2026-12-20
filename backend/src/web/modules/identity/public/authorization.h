@@ -18,6 +18,7 @@ struct Principal {
     };
 
     std::vector<Scope> scopes;
+
     /**
      * @brief 检查明确操作权限；星号仅在显式测试注入的主体中支持。
      * @param[in] permission 操作权限。

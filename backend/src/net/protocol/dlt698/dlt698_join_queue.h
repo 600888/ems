@@ -25,6 +25,7 @@ class JoinQueue {
             std::lock_guard<std::mutex> lock(mutex_);
             threads_.push_back(std::move(thread));
         }
+
         ready_.notify_one();
     }
 
@@ -38,6 +39,7 @@ class JoinQueue {
             queue.closing_ = false;
             queue.worker_ = std::thread([&queue] { queue.run(); });
         }
+
         return queue;
     }
 
@@ -60,8 +62,10 @@ class JoinQueue {
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (!worker_.joinable()) return;
+
             closing_ = true;
         }
+
         ready_.notify_one();
         worker_.join();
     }
@@ -74,9 +78,11 @@ class JoinQueue {
                 std::unique_lock<std::mutex> lock(mutex_);
                 ready_.wait(lock, [this] { return closing_ || !threads_.empty(); });
                 if (threads_.empty()) return;
+
                 thread = std::move(threads_.front());
                 threads_.pop_front();
             }
+
             thread.join();
         }
     }

@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
                 std::cerr << "参数 " << argument << " 需要文件路径\n";
                 return 2;
             }
+
             config_file = argv[++index];
         } else if (argument == "--daemon" || argument == "-d") {
             foreground = false;

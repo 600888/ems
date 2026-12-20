@@ -33,6 +33,7 @@ inline core::Result<ArchivedAlarmRow> read_alarm_row(const AlarmArchiveQuery& qu
         core::make_error(core::ErrorCode::CorruptData, core::WriteEffect::NotApplicable,
                          "invalid archived alarm payload");
     if (seq <= 0 || seq > query.archived_seq || payload.size() > kMaxAlarmPayload) return invalid;
+
     try {
         const auto value = nlohmann::json::parse(payload);
         auto alarm_id = value.at("alarm_id").get<std::string>();
@@ -40,6 +41,7 @@ inline core::Result<ArchivedAlarmRow> read_alarm_row(const AlarmArchiveQuery& qu
         if (value.at("station_id") != query.station_id.value() || alarm_id.empty() ||
             device_id.empty() || (!query.alarm_id.empty() && alarm_id != query.alarm_id.value()))
             return invalid;
+
         if (query.alarm_id.empty()) {
             const auto& occurred = value.at("occurred_at_us");
             if (!occurred.is_number_integer() || occurred < 0 ||
@@ -49,6 +51,7 @@ inline core::Result<ArchivedAlarmRow> read_alarm_row(const AlarmArchiveQuery& qu
                 occurred < query.start_us)
                 return invalid;
         }
+
         return ArchivedAlarmRow{model::AlarmId(std::move(alarm_id)),
                                 core::DeviceId(std::move(device_id)), seq, std::move(payload)};
     } catch (const nlohmann::json::exception&) {
@@ -80,6 +83,7 @@ inline core::Result<AlarmStateColumns> alarm_state_columns(const AlarmArchiveIte
     const auto valid_id = [](const auto& id) {
         return !id.empty() && id.value().size() <= 64 && id.value().find('\0') == std::string::npos;
     };
+
     if (!valid_id(item.event_id) || !valid_id(item.alarm_id) || !valid_id(item.device_id) ||
         !valid_id(item.station_id))
         return invalid;
@@ -93,8 +97,10 @@ inline core::Result<AlarmStateColumns> alarm_state_columns(const AlarmArchiveIte
             const auto number = value.get<std::int64_t>();
             if (number >= 0 && number <= kMaxAlarmArchiveTimeUs) return number;
         }
+
         throw std::invalid_argument("alarm timestamp");
     };
+
     try {
         const auto event = Json::parse(item.event_json);
         const auto state = Json::parse(item.state_json);
@@ -103,10 +109,12 @@ inline core::Result<AlarmStateColumns> alarm_state_columns(const AlarmArchiveIte
                 row->at("device_id") != item.device_id.value() ||
                 row->at("station_id") != item.station_id.value())
                 return invalid;
+
         const auto kind = model::to_string(item.kind);
         if (std::string_view(kind) == "Unknown" || event.at("event_id") != item.event_id.value() ||
             time(event.at("event_time_us")) != item.event_time_us || event.at("kind") != kind)
             return invalid;
+
         AlarmStateColumns columns;
         columns.occurred_at_us = time(state.at("occurred_at_us"));
         const auto& cleared = state.at("cleared_at_us");
@@ -122,6 +130,7 @@ inline core::Result<AlarmStateColumns> alarm_state_columns(const AlarmArchiveIte
             (columns.acknowledged_at_us >= 0 &&
              columns.acknowledged_at_us < columns.occurred_at_us))
             return invalid;
+
         switch (item.kind) {
             case model::AlarmLifecycle::Occurred:
                 if (columns.occurred_at_us != item.event_time_us || !cleared.is_null() ||
@@ -135,6 +144,7 @@ inline core::Result<AlarmStateColumns> alarm_state_columns(const AlarmArchiveIte
                 if (columns.acknowledged_at_us != item.event_time_us) return invalid;
                 break;
         }
+
         return columns;
     } catch (const Json::exception&) {
         return invalid;
@@ -152,10 +162,12 @@ inline std::string alarm_id_hex(const std::string& value) {
     constexpr char digits[] = "0123456789abcdef";
     std::string encoded;
     encoded.reserve(value.size() * 2);
+
     for (const unsigned char ch : value) {
         encoded += digits[ch >> 4];
         encoded += digits[ch & 15];
     }
+
     return encoded;
 }
 }  // namespace ems::database::detail

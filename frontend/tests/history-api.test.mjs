@@ -4,7 +4,9 @@ import { createServer } from 'vite'
 import { createPinia, setActivePinia } from 'pinia'
 
 let server, useHistoryStore, useAuthStore, domain, originalFetch, originalWindow
+
 const response = (data) => Response.json({ data, meta: {} })
+
 const point = (id, kind = 'yc', deviceId = 'device') => ({
   pointId: id,
   kind,
@@ -14,12 +16,14 @@ const point = (id, kind = 'yc', deviceId = 'device') => ({
   code: id,
   unit: '',
 })
+
 const sample = (id, value, timestamp = 1000, quality_code = 0) => ({
   point_id: id,
   value,
   timestamp,
   quality_code,
 })
+
 before(async () => {
   process.env.EMS_IDENTITY_MOCK = 'false'
   server = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' })
@@ -30,10 +34,12 @@ before(async () => {
   originalWindow = globalThis.window
   globalThis.window = { setTimeout, clearTimeout, dispatchEvent() {} }
 })
+
 beforeEach(() => {
   setActivePinia(createPinia())
   useAuthStore().apply({ kind: 'full', user: { user_id: 'reader' }, csrf_token: 'test' })
 })
+
 after(async () => {
   globalThis.fetch = originalFetch
   globalThis.window = originalWindow
@@ -42,6 +48,7 @@ after(async () => {
 
 test('完整分页加载测点，保留子设备；并发展开共用请求，失败可重试', async () => {
   const store = useHistoryStore()
+
   const device = {
     id: 'device',
     name: 'Device',
@@ -50,16 +57,19 @@ test('完整分页加载测点，保留子设备；并发展开共用请求，�
     icon: 'cpu',
     children: [{ id: 'component', name: 'Component', code: 'c', kind: 'component', icon: 'cpu' }],
   }
+
   store.tree = [{ id: 'empty', kind: 'unit', name: 'Empty' }, device]
   const target = store.tree[1]
   const calls = []
   let fail = true
+
   globalThis.fetch = async (path, options) => {
     assert.equal(path, '/api/points/list')
     const body = JSON.parse(options.body)
     calls.push(body)
     if (body.point_type === 'yx' && fail)
       return Response.json({ error: { reason: 'unavailable' } }, { status: 503 })
+
     const count = body.point_type === 'yc' ? (body.page === 1 ? 200 : 1) : 1
     return response({
       items: Array.from({ length: count }, (_, i) => ({
@@ -71,6 +81,7 @@ test('完整分页加载测点，保留子设备；并发展开共用请求，�
       total: body.point_type === 'yc' ? 201 : 1,
     })
   }
+
   await assert.rejects(store.ensurePoints(target))
   assert.equal(target.pointsLoaded, undefined)
   assert.equal(target.children[0].id, 'component')
@@ -98,10 +109,12 @@ test('五档采样间隔按毫秒提交，默认和重置都是30秒', async () 
     calls.push(JSON.parse(options.body).interval_ms)
     return response({ items: [], truncated: false })
   }
+
   for (const interval of intervals) {
     store.interval = interval
     await store.query()
   }
+
   assert.deepEqual(calls, [5000, 30000, 60000, 300000, 1800000])
   store.resetFilters()
   assert.equal(store.interval, '30s')
@@ -113,6 +126,7 @@ test('按设备和四遥分类请求30天数据，服务端间隔作用于图表
   store.quickRange = '30d'
   store.interval = '30分钟'
   const calls = []
+
   globalThis.fetch = async (path, options) => {
     assert.equal(path, '/api/history/query')
     const body = JSON.parse(options.body)
@@ -127,6 +141,7 @@ test('按设备和四遥分类请求30天数据，服务端间隔作用于图表
       truncated: false,
     })
   }
+
   await store.query()
   assert.equal(calls.length, 3)
   assert.ok(calls.every((body) => body.end_ms - body.start_ms === 30 * 86400000))
@@ -174,20 +189,24 @@ test('按间隔绘图使用归档时间，缺失时间桶断线，空响应清�
   store.customRange = [start, start + 5 * step]
   store.interval = '1分钟'
   store.selected = [point('power'), point('empty')]
+
   let items = [
     { ...sample('power', 0, start), sample_timestamp: start + 5000 },
     { ...sample('power', 4, start + step), sample_timestamp: start + step + 5000 },
     { ...sample('power', 9, start + 3 * step), sample_timestamp: start + 3 * step + 5000 },
   ]
+
   globalThis.fetch = async () => response({ items, truncated: false })
   await store.query()
   assert.deepEqual(store.range, store.customRange)
+
   assert.deepEqual(store.chartSeries[0].timestamps, [
     start + 5000,
     start + step + 5000,
     start + 2 * step,
     start + 3 * step + 5000,
   ])
+
   assert.deepEqual(store.chartSeries[0].values, [0, 4, null, 9])
   assert.deepEqual(store.chartSeries[1].values, [])
   assert.deepEqual(
@@ -203,6 +222,7 @@ test('按间隔绘图使用归档时间，缺失时间桶断线，空响应清�
 
 test('定期刷新会话保留正在加载的设备目录以及已完成的查询', async () => {
   const auth = useAuthStore()
+
   const session = {
     ...auth.session,
     permissions: ['history.read', 'device.read'],
@@ -212,24 +232,29 @@ test('定期刷新会话保留正在加载的设备目录以及已完成的查�
       { station_id: 'station', device_root_id: 'other' },
     ],
   }
+
   auth.apply(session)
   const store = useHistoryStore()
   let finishTree
   globalThis.fetch = () => new Promise((done) => (finishTree = done))
   const pending = store.load()
+
   auth.apply({
     ...session,
     permissions: [...session.permissions].reverse(),
     scopes: [...session.scopes].reverse(),
     idle_expires_at: '2030-01-01T00:00:00Z',
   })
+
   assert.equal(store.loading, true)
+
   finishTree(
     response({
       items: [{ device_id: 'station', name: 'Station', code: 's', node_kind: 'station' }],
       total: 1,
     }),
   )
+
   await pending
   store.selected = [point('power')]
   globalThis.fetch = async () => response({ items: [sample('power', 5)], truncated: false })
@@ -254,6 +279,7 @@ test('账号退出时清空目录并阻止未完成的查询和测点加载写�
   const points = store.ensurePoints(store.tree[0])
   const query = store.query()
   useAuthStore().clear('logout')
+
   for (const pending of resolve)
     pending.done(
       response(
@@ -262,6 +288,7 @@ test('账号退出时清空目录并阻止未完成的查询和测点加载写�
           : { items: [{ point_id: 'power', name: 'P' }], total: 1 },
       ),
     )
+
   await Promise.all([points, query])
   assert.equal(store.tree.length, 0)
   assert.equal(store.selected.length, 0)
@@ -296,6 +323,7 @@ test('自定义范围校验不发请求，每次快捷查询以新的当前时�
     calls.push(JSON.parse(options.body))
     return response({ items: [], truncated: false })
   }
+
   for (const range of [
     [1000, 0],
     [0, 31 * 86400000],
@@ -305,9 +333,11 @@ test('自定义范围校验不发请求，每次快捷查询以新的当前时�
     await store.query()
     assert.match(store.queryError, /时间范围/)
   }
+
   assert.equal(calls.length, 0)
   store.customRange = null
   const now = Date.now
+
   try {
     Date.now = () => 1800000000000
     await store.query()
@@ -316,6 +346,7 @@ test('自定义范围校验不发请求，每次快捷查询以新的当前时�
   } finally {
     Date.now = now
   }
+
   assert.equal(calls[1].end_ms - calls[0].end_ms, 10000)
   assert.equal(calls[1].end_ms - calls[1].start_ms, 86400000)
 })

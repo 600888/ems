@@ -69,6 +69,7 @@ class CollectEngine : public CommandRouter {
    public:
     /** @brief 构造 CollectEngine 实例。 */
     CollectEngine();
+
     /** @brief 释放 CollectEngine 持有的资源。 */
     ~CollectEngine();
 
@@ -77,16 +78,19 @@ class CollectEngine : public CommandRouter {
      * @param[in] other 待复制或移动的源对象。
      */
     CollectEngine(const CollectEngine& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 待赋值的源对象。
      */
     CollectEngine& operator=(const CollectEngine& other) = delete;
+
     /**
      * @brief 禁止复制或移动该对象。
      * @param[in] other 待复制或移动的源对象。
      */
     CollectEngine(CollectEngine&& other) noexcept = delete;
+
     /**
      * @brief 禁止复制或移动赋值。
      * @param[in] other 待赋值的源对象。

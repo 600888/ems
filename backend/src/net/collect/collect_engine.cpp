@@ -28,6 +28,7 @@ namespace {
 json settings_of(const ems::net::ChannelConfig& channel) {
     auto settings = channel.settings_.empty() ? json::object() : json::parse(channel.settings_);
     if (!settings.is_object()) throw std::invalid_argument("channel settings must be an object");
+
     return settings;
 }
 
@@ -45,17 +46,20 @@ ems::net::ChannelConfig connection_config(ems::net::ChannelConfig channel,
         } else if (settings.contains("common_address")) {
             addresses.insert(settings.at("common_address").get<int>());
         }
+
         for (const auto& device : devices)
             for (const auto* points :
                  {&device.ycPoints_, &device.yxPoints_, &device.ykPoints_, &device.ytPoints_})
                 for (const auto& point : *points)
                     addresses.insert(
                         std::stoi(point.protocol_code.substr(0, point.protocol_code.find(':'))));
+
         if (addresses.empty()) addresses.insert(1);
         settings.erase("common_address");
         settings.erase("slaves");
         settings["common_addresses"] = addresses;
     }
+
     channel.settings_ = settings.dump();
     return channel;
 }
@@ -64,9 +68,11 @@ std::string connection_key(const ems::net::ChannelConfig& channel, const std::st
     using P = ems::model::ProtocolType;
     if (scope.empty()) return {};
     if (channel.protocol_ != P::ModbusTCP && channel.protocol_ != P::IEC104) return {};
+
     auto settings = settings_of(channel);
     if (settings.value("local_role", settings.value("role", std::string("client"))) != "client")
         return {};
+
     settings.erase("poll_interval_ms");
     if (channel.protocol_ == P::IEC104) settings.erase("common_addresses");
     auto endpoint = channel.connection_;
@@ -77,11 +83,13 @@ std::string connection_key(const ems::net::ChannelConfig& channel, const std::st
 
 void merge_addresses(ems::net::ChannelConfig& target, const ems::net::ChannelConfig& source) {
     if (target.protocol_ != ems::model::ProtocolType::IEC104) return;
+
     auto settings = settings_of(target);
     auto addresses = settings.at("common_addresses").get<std::set<int>>();
     const auto source_settings = settings_of(source);
     for (const auto& address : source_settings.at("common_addresses"))
         addresses.insert(address.get<int>());
+
     settings["common_addresses"] = addresses;
     target.settings_ = settings.dump();
 }
@@ -119,6 +127,7 @@ bool CollectEngine::initialize(const EngineConfig& config) {
     dispatchConfig.rtdbConfigPath_ = config.rtdbConfigPath_;
     dispatchConfig.rtdbScopeCode_ = config.rtdbScopeCode_;
     dispatcher_ = std::make_shared<DataDispatcher>();
+
     if (!dispatcher_->initialize(dispatchConfig)) {
         LOG_ERROR(fmt::format("数据分发器初始化失败, RTDB配置={}", config.rtdbConfigPath_).c_str());
         dispatcher_.reset();
@@ -144,13 +153,16 @@ int CollectEngine::start_all(CfgLoader& loader) {
         LOG_ERROR("参数加载器未初始化");
         return enum_value(protocol::OperationResult::Failure);
     }
+
     if (!dispatcher_ || !dispatcher_->configure(loader.runtime_catalog())) return -1;
+
     config_revision_ = loader.config_revision();
 
     // 1. 加载所有启用的通道配置
     auto channels = loader.channels();
     auto outputs = loader.forwarding_channels();
     if (!dispatcher_) return -1;
+
     if (channels.empty() && outputs.empty()) {
         LOG_INFO("数据库中没有启用的通道");
         return 0;
@@ -172,6 +184,7 @@ int CollectEngine::start_all(CfgLoader& loader) {
     std::map<std::string, std::size_t> shared;
     for (const auto& logical : channels) {
         if (logical.status_ == 0) continue;
+
         auto devices = loader.devices(logical.id_);
         const int interval = std::max(
             enum_value(CollectDefaults::MinPollIntervalMs),
@@ -180,6 +193,7 @@ int CollectEngine::start_all(CfgLoader& loader) {
             device.channelId_ = logical.id_;
             device.pollIntervalMs_ = interval;
         }
+
         auto config = connection_config(logical, devices);
         const auto scope = loader.connection_scope(logical.id_);
         const auto key = connection_key(config, scope);
@@ -208,8 +222,10 @@ int CollectEngine::start_all(CfgLoader& loader) {
                              chConfig.connection_, connection.members.size())
                      .c_str());
         chConfig.logical_channel_ids.clear();
+
         for (const auto& member : connection.members)
             chConfig.logical_channel_ids[member.id_] = member.channel_id;
+
         auto channelThread = std::make_shared<ChannelThread>(chConfig, dispatcher_);
         channelThread->set_devices(std::move(connection.devices));
         channelThread->set_poll_interval(connection.interval);
@@ -222,6 +238,7 @@ int CollectEngine::start_all(CfgLoader& loader) {
         if (!channelThread->start(plugin_manager_)) {
             for (const auto& member : connection.members)
                 on_channel_error(member.id_, channelThread->last_error());
+
             continue;
         }
 
@@ -231,6 +248,7 @@ int CollectEngine::start_all(CfgLoader& loader) {
             for (const auto& member : connection.members) {
                 channels_[member.id_] = channelThread;
                 connection_scopes_[member.id_] = connection.scope;
+
                 if (member.id_ != chConfig.id_)
                     LOG_INFO("通道[{}] {} 复用连接[{}] {}", member.id_, member.name_, chConfig.id_,
                              chConfig.connection_);
@@ -248,10 +266,12 @@ int CollectEngine::start_all(CfgLoader& loader) {
             on_channel_error(id, thread->last_error());
             continue;
         }
+
         std::lock_guard lock(channels_mutex_);
         forwarding_[id] = std::move(thread);
         ++started;
     }
+
     state_.store(EngineState::Running);
     LOG_INFO("采集引擎启动完成, 逻辑通道数={}, 独立连接数={}", started, connection_count());
     return started;
@@ -264,6 +284,7 @@ int CollectEngine::start_all(CfgLoader& loader) {
 bool CollectEngine::start_channel(const ems::net::ChannelConfig& channelConfig,
                                   const std::string& connection_scope) {
     if (channelConfig.status_ == 0) return false;
+
     std::lock_guard lock(channels_mutex_);
 
     if (channels_.size() + forwarding_.size() >= static_cast<size_t>(config_.maxChannels_)) {
@@ -285,6 +306,7 @@ bool CollectEngine::start_channel(const ems::net::ChannelConfig& channelConfig,
         for (const auto& [id, worker] : channels_) {
             if (connection_key(worker->channel_config(), connection_scopes_.at(id)) != key)
                 continue;
+
             if (config.protocol_ == ems::model::ProtocolType::IEC104) {
                 const auto current = settings_of(worker->channel_config())
                                          .at("common_addresses")
@@ -298,6 +320,7 @@ bool CollectEngine::start_channel(const ems::net::ChannelConfig& channelConfig,
                     return false;
                 }
             }
+
             worker->add_logical_channel(channelConfig.id_, channelConfig.channel_id);
             channels_[channelConfig.id_] = worker;
             connection_scopes_[channelConfig.id_] = connection_scope;
@@ -328,6 +351,7 @@ bool CollectEngine::start_channel(const ems::net::ChannelConfig& channelConfig,
         connection_scopes_.erase(channelConfig.id_);
         return false;
     }
+
     return true;
 }
 
@@ -340,12 +364,14 @@ bool CollectEngine::stop_channel(int64_t channel_id) {
         const auto found = forwarding_.find(channel_id);
         if (found != forwarding_.end()) output = found->second;
     }
+
     if (output) {
         output->stop();
         std::lock_guard lock(channels_mutex_);
         forwarding_.erase(channel_id);
         return true;
     }
+
     {
         std::lock_guard lock(channels_mutex_);
         auto it = channels_.find(channel_id);
@@ -353,6 +379,7 @@ bool CollectEngine::stop_channel(int64_t channel_id) {
             LOG_WARN(fmt::format("通道[{}] 不存在", channel_id).c_str());
             return false;
         }
+
         channel = it->second;
         channel->remove_devices(channel_id);
         channels_.erase(it);
@@ -392,6 +419,7 @@ void CollectEngine::stop_all() {
         for (auto& [_, ch] : channels_) {
             if (seen.insert(ch.get()).second) allChannels.push_back(ch);
         }
+
         for (auto& [_, output] : forwarding_) outputs.push_back(output);
     }
 
@@ -424,10 +452,12 @@ void CollectEngine::stop_all() {
 void CollectEngine::shutdown() {
     LOG_INFO("关闭采集引擎");
     stop_all();
+
     if (dispatcher_) {
         dispatcher_->shutdown();
         dispatcher_.reset();
     }
+
     state_.store(EngineState::Idle);
     LOG_INFO("采集引擎已关闭");
 }
@@ -464,6 +494,7 @@ std::vector<std::shared_ptr<ChannelThread>> CollectEngine::channels() const {
     for (const auto& [_, ch] : channels_) {
         if (seen.insert(ch.get()).second) result.push_back(ch);
     }
+
     return result;
 }
 
@@ -476,18 +507,22 @@ std::shared_ptr<ChannelThread> CollectEngine::find_channel(int64_t channel_id) c
 std::shared_ptr<ChannelThread> CollectEngine::command_channel(const std::string& point_id) const {
     std::lock_guard lock(channels_mutex_);
     if (state_.load() != EngineState::Running) return nullptr;
+
     for (const auto& [id, channel] : channels_) {
         if (channel->state() != ChannelState::Running) continue;
+
         const auto& config = channel->channel_config();
         using P = ems::model::ProtocolType;
         if (config.protocol_ != P::ModbusTCP && config.protocol_ != P::ModbusRTU &&
             config.protocol_ != P::IEC104 && config.protocol_ != P::IEC61850)
             continue;
+
         const auto settings = settings_of(config);
         if (settings.value("local_role", settings.value("role", std::string("client"))) != "client")
             continue;
         if (channel->command_route(point_id)) return channel;
     }
+
     return nullptr;
 }
 
@@ -498,8 +533,10 @@ std::shared_ptr<ChannelThread> CollectEngine::command_channel(const std::string&
 void CollectEngine::attach_peer_sink(ChannelThread& channel) {
     std::lock_guard lock(peer_mutex_);
     if (!peer_sink_) return;
+
     auto sink = peer_sink_;
     const auto channel_id = channel.channel_id();
+
     channel.set_peer_control_sink([sink, channel_id](const ChannelThread::PeerControl& control,
                                                      ChannelThread::PeerOutcomeHandler done) {
         try {
@@ -515,6 +552,7 @@ void CollectEngine::attach_peer_sink(ChannelThread& channel) {
 // ============================================================
 void CollectEngine::on_channel_error(int64_t channel_id, const std::string& error) {
     LOG_ERROR(fmt::format("通道[{}] 错误: {}", channel_id, error).c_str());
+
     if (error_cb_) {
         error_cb_(channel_id, error);
     }

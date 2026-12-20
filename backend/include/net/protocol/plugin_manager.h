@@ -66,6 +66,7 @@ class PluginManager {
 
     /** @brief 构造 PluginManager 实例。 */
     PluginManager();
+
     /** @brief 销毁所有剩余实例；调用前必须停止并 join 全部通道工作线程。 */
     ~PluginManager();
 
@@ -75,16 +76,19 @@ class PluginManager {
      * @param[in] other 待复制或移动的源对象。
      */
     PluginManager(const PluginManager& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 待赋值的源对象。
      */
     PluginManager& operator=(const PluginManager& other) = delete;
+
     /**
      * @brief 禁止复制或移动该对象。
      * @param[in] other 待复制或移动的源对象。
      */
     PluginManager(PluginManager&& other) noexcept = delete;
+
     /**
      * @brief 禁止复制或移动赋值。
      * @param[in] other 待赋值的源对象。

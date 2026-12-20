@@ -35,13 +35,16 @@ class ZmqChangePublisher {
    public:
     /** @brief 创建尚未启动的发布器。 */
     ZmqChangePublisher();
+
     /** @brief 停止线程并释放 ZeroMQ 资源。 */
     ~ZmqChangePublisher();
+
     /**
      * @brief 禁止复制发布器。
      * @param[in] other 待复制的源发布器。
      */
     ZmqChangePublisher(const ZmqChangePublisher& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 待赋值的源发布器。
@@ -85,13 +88,16 @@ class ZmqChangeSubscriber {
 
     /** @brief 创建尚未启动的订阅器。 */
     ZmqChangeSubscriber();
+
     /** @brief 停止线程并释放 ZeroMQ 资源。 */
     ~ZmqChangeSubscriber();
+
     /**
      * @brief 禁止复制订阅器。
      * @param[in] other 待复制的源订阅器。
      */
     ZmqChangeSubscriber(const ZmqChangeSubscriber& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 待赋值的源订阅器。

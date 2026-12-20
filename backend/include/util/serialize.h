@@ -126,6 +126,7 @@ bool serializeToFile(const Obj& obj, SerializeType type = getDefaultSerializeTyp
             } else {
                 archive(CEREAL_NVP(obj));
             }
+
             break;
         }
         case SerializeType::JSON: {
@@ -135,6 +136,7 @@ bool serializeToFile(const Obj& obj, SerializeType type = getDefaultSerializeTyp
             } else {
                 archive(CEREAL_NVP(obj));
             }
+
             break;
         }
         case SerializeType::XML:
@@ -142,6 +144,7 @@ bool serializeToFile(const Obj& obj, SerializeType type = getDefaultSerializeTyp
             throw std::runtime_error("Unknown SerializeType");
             break;
     }
+
     return true;
 }
 
@@ -173,6 +176,7 @@ bool deserializeFromFile(Obj& obj, SerializeType type = getDefaultSerializeType(
             } else {
                 archive(CEREAL_NVP(obj));
             }
+
             break;
         }
         case SerializeType::JSON: {
@@ -182,6 +186,7 @@ bool deserializeFromFile(Obj& obj, SerializeType type = getDefaultSerializeType(
             } else {
                 archive(CEREAL_NVP(obj));
             }
+
             break;
         }
         case SerializeType::XML:
@@ -189,5 +194,6 @@ bool deserializeFromFile(Obj& obj, SerializeType type = getDefaultSerializeType(
             throw std::runtime_error("Unknown SerializeType");
             break;
     }
+
     return true;
 }

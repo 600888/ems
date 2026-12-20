@@ -97,6 +97,7 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
                 exists<CfgPointYkRow>(db, "owner_device_id=?", device_id) ||
                 exists<CfgPointYtRow>(db, "owner_device_id=?", device_id))
                 throw conflict("device is referenced by points");
+
             remove_one<CfgDeviceRow>(db, "device_id=?", device_id);
             return core::Unit{};
         });
@@ -127,6 +128,7 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
             require_key(channel_id, "channel_id is required");
             if (exists<CfgBindingRow>(db, "channel_id=?", channel_id))
                 throw conflict("channel is referenced by bindings");
+
             remove_one<CfgChannelRow>(db, "channel_id=?", channel_id);
             return core::Unit{};
         });
@@ -160,6 +162,7 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
                 exists<CfgPointYkRow>(db, "binding_id=?", binding_id) ||
                 exists<CfgPointYtRow>(db, "binding_id=?", binding_id))
                 throw conflict("binding is referenced by points");
+
             remove_one<CfgBindingRow>(db, "binding_id=?", binding_id);
             return core::Unit{};
         });
@@ -202,6 +205,7 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
             case PointTableKind::Yt:
                 return remove_point_row<CfgPointYtRow>(tx, ctx, point_id);
         }
+
         return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplied,
                                 "unknown point table");
     }
@@ -221,8 +225,10 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
             auto rows =
                 db.template query_s<CfgDeviceRow>("device_id=? FOR UPDATE", station_device_id);
             if (rows.empty()) throw not_found("station device not found");
+
             auto row = rows.front();
             if (row.node_kind != "station") throw invalid("device is not a station root");
+
             row.config_revision += 1;
             row.updated_at = now_text();
             db.write(row, RecordWriteMode::Update);
@@ -245,6 +251,7 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
     core::Result<T> run(ITransaction& tx, const core::CallContext& ctx, Operation operation) {
         auto acquired = acquire_(tx, ctx);
         if (!core::is_ok(acquired)) return core::error_of(acquired);
+
         CheckedConfigurationSession<Driver> db(*core::value_of(acquired), ctx, failure_);
         try {
             return operation(db);
@@ -266,6 +273,7 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
             throw core::make_error(core::ErrorCode::ResourceExhausted,
                                    core::WriteEffect::NotApplicable,
                                    "device configuration table exceeds row limit");
+
         return rows;
     }
 
@@ -302,6 +310,7 @@ class OrmDeviceConfigRepository final : public IDeviceConfigRepository {
             db.write(persisted, RecordWriteMode::Insert);
             return;
         }
+
         persisted.id = existing.front().id;
         persisted.created_at = existing.front().created_at;
         persisted.updated_at = timestamp;

@@ -19,22 +19,27 @@ export const powerTabs = {
   di: ['DI 功率调节', 'cable'],
   fault: ['异常处置', 'triangle-alert'],
 } as const satisfies Record<PowerTab, readonly [string, string]>
+
 export const powerKeys = Object.keys(powerTabs) as PowerTab[]
 export const socModes = [
   { value: 'socGrid', label: '并网' },
   { value: 'socIsland', label: '离网' },
 ] as const
+
 export const peers = [
   { value: 'dispatchLoss', label: '第三方调度' },
   { value: 'lcLoss', label: '本地控制器 LC' },
   { value: 'loggerLoss', label: '数据采集器' },
 ] as const
+
 export const actions = { zero: '零功率输出', hold: '保持当前值', stop: '整站停机' }
 export const stopModes = { stop: '逆变器停机', trip: '逆变器停机及电池脱扣' }
 export const contacts = { open: '断开', closed: '闭合' }
 export const restartModes = { manual: '保持停机，等待人工启动', auto: '自动启动' }
+
 export const options = (entries: Record<string, string>) =>
   Object.entries(entries).map(([value, label]) => ({ value, label }))
+
 export const powerHelp: Record<PowerTab, string> = {
   limits: '取电为正，馈网为负。限值输入正数，趋势图按实际方向显示。',
   demand: '按站点时区对齐固定窗口，上网电量不抵扣购电量。',
@@ -45,6 +50,7 @@ export const powerHelp: Record<PowerTab, string> = {
   di: '更改急停设置前，请核对现场接线、触点状态和设备支持的恢复方式。',
   fault: '各类通信对象独立配置，仅保存当前选中的通信对象。',
 }
+
 export function powerNavigation(key: unknown, part: unknown) {
   const tab = powerKeys.find((k) => k === key) ?? 'limits'
   const mode = socModes.find((m) => m.value === part)?.value ?? 'socGrid'
@@ -52,15 +58,21 @@ export function powerNavigation(key: unknown, part: unknown) {
   const section = tab === 'soc' ? mode : tab === 'fault' ? peer : tab
   return { tab, mode, peer, section }
 }
+
 export const fmt = (v: number | null | undefined) =>
   v == null || !Number.isFinite(v) ? '—' : Number(v.toFixed(3)).toLocaleString('en-US')
+
 export const threshold = (t: Transformer) => t.capacity * t.factor
+
 export function feedLimit(l: Limits, rated: number | null) {
   if (l.feed === 'unlimited') return null
   if (l.feedUnit === 'kW') return l.feedMax
+
   return rated === null ? null : ((rated + (l.external ? l.externalKw : 0)) * l.feedMax) / 100
 }
+
 const between = (n: number, lo: number, hi: number) => Number.isFinite(n) && n >= lo && n <= hi
+
 export function socError(s: Soc, island: boolean) {
   if (!between(s.min, 0, 100) || !between(s.max, 0, 100) || s.max < s.min + 7)
     return 'SOC 上下限须在 0% 至 100% 之间，且相差至少 7 个百分点。'
@@ -96,8 +108,10 @@ export function socError(s: Soc, island: boolean) {
     return '请检查各级保护值和恢复值的顺序。'
   if (!island && (!between(s.recharge, 0, 100) || s.recharge >= s.lowStop))
     return '主动补电 SOC 应低于下限二级保护值。'
+
   return ''
 }
+
 function lossError(l: Loss, peer: Peer) {
   if (peer === 'lcLoss' && l.action !== 'zero') return '本地控制器仅支持零功率输出。'
   if (
@@ -107,8 +121,10 @@ function lossError(l: Loss, peer: Peer) {
   )
     return '超时、计数窗口和次数须为正整数，单次超时不能超过计数窗口。'
   if (l.action === 'zero' && !between(l.ramp, 0, 600)) return '降至零功率用时须在 0 至 600 秒之间。'
+
   return ''
 }
+
 export function powerError(section: keyof PowerSettings, s: Partial<PowerSettings>) {
   const config = s[section]
   if (!config) return '当前调度域未接入该功能。'
@@ -118,6 +134,7 @@ export function powerError(section: keyof PowerSettings, s: Partial<PowerSetting
     )
   )
     return '请完整填写有效参数。'
+
   switch (section) {
     case 'limits': {
       const l = s.limits!
@@ -125,6 +142,7 @@ export function powerError(section: keyof PowerSettings, s: Partial<PowerSetting
       if (l.feed === 'limited' && (l.feedMax < 0 || (l.feedUnit === '%' && l.feedMax > 100)))
         return '馈网上限不能为负，比例不能超过 100%。'
       if (l.external && l.externalKw <= 0) return '请填写其他发电系统额定功率。'
+
       break
     }
     case 'overload': {
@@ -144,6 +162,7 @@ export function powerError(section: keyof PowerSettings, s: Partial<PowerSetting
         return '请检查监视电表、变压器容量和折算系数（大于 0 且不超过 1）。'
       if (new Set(all.map((t) => t.meter)).size !== all.length)
         return '各台变压器应选择不同的监视电表。'
+
       break
     }
     case 'backup': {
@@ -152,6 +171,7 @@ export function powerError(section: keyof PowerSettings, s: Partial<PowerSetting
         return '补电触发 SOC 必须低于备电保护 SOC，取值为 0% 至 100%。'
       if (b.power <= 0 || !between(b.priority, 0, 1))
         return '补电功率须大于零，K 值须在 0 至 1 之间。'
+
       break
     }
     case 'socGrid':
@@ -162,8 +182,10 @@ export function powerError(section: keyof PowerSettings, s: Partial<PowerSetting
     case 'loggerLoss':
       return lossError(s[section]!, section)
   }
+
   return ''
 }
+
 export function emergencySummary(d: Emergency) {
   return [
     d.enabled ? '投入' : '退出',

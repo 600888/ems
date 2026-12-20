@@ -102,6 +102,7 @@ void lazy_load() {
     PluginManager manager;
     manager.set_plugin_dir(fs::path(EMS_DLT645_PLUGIN).parent_path().string());
     CHECK(manager.loaded_library_count() == 0);
+
     {
         Plugin one(manager), two(manager);
         CHECK(one.instance != two.instance);
@@ -110,6 +111,7 @@ void lazy_load() {
         CHECK(std::string(one.f.info_fn()->protocol_name) == "DLT645");
         CHECK(one.f.is_connected_fn(one.instance) == 0);
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 
@@ -129,6 +131,7 @@ void invalid_config() {
         CHECK(std::string(plugin.f.last_error_fn(plugin.instance)).size() > 0);
         CHECK(plugin.f.is_connected_fn(plugin.instance) == 0);
     }
+
     auto valid = config(unused_port(), true);
     valid["points"] = points();
     plugin.init(valid);
@@ -199,6 +202,7 @@ void client_writes() {
     CHECK(native->set04(0x04000103, {"15"}));
     PluginManager manager;
     manager.set_plugin_dir(fs::path(EMS_DLT645_PLUGIN).parent_path().string());
+
     {
         Plugin client(manager);
         auto cfg = config(port);
@@ -228,6 +232,7 @@ void client_writes() {
         client.connect();
         CHECK(client.write("0x04000105", 1234) == -1);
     }
+
     native->stop();
     // 第三方 service 持有 transport，transport 的处理器持有 service；测试清理该引用。
     transport->setConnectionHandler(nullptr);
@@ -301,6 +306,7 @@ void reconnect() {
     server.connect();
     client.init(config(port));
     client.connect();
+
     for (int i = 0; i < 3; ++i) {
         CHECK(client.read({"0x02010100"}, 1)[0]["quality"] == 0);
         CHECK(client.f.disconnect_fn(client.instance) == 0);
@@ -315,6 +321,7 @@ void reconnect() {
 void reload_library() {
     PluginManager manager;
     manager.set_plugin_dir(fs::path(EMS_DLT645_PLUGIN).parent_path().string());
+
     for (int i = 0; i < 3; ++i) {
         {
             Plugin server(manager), client(manager);
@@ -327,6 +334,7 @@ void reload_library() {
             client.connect();
             CHECK(client.read({"0x02010100"}, 1)[0]["quality"] == 0);
         }
+
         CHECK(manager.loaded_library_count() == 0);
     }
 }
@@ -356,6 +364,7 @@ void legacy_rtu() {
                  {"stop_bits", 1},
                  {"parity", "E"},
                  {"settings", Json{{"rtu_addr", "1"}, {"timeout", 1}}.dump()}});
+
     CHECK(client.f.connect_fn(client.instance) == -1);
     CHECK(client.f.is_connected_fn(client.instance) == 0);
 }
@@ -374,6 +383,7 @@ void concurrent_instances() {
     second.init(config(port));
     second.connect();
     std::atomic<int> errors{0};
+
     auto run = [&](Plugin& plugin) {
         try {
             for (int i = 0; i < 10; ++i) CHECK(plugin.read({"0x02010100"}, 1)[0]["quality"] == 0);
@@ -381,6 +391,7 @@ void concurrent_instances() {
             ++errors;
         }
     };
+
     std::thread a([&] { run(first); }), b([&] { run(second); }), c([&] { run(first); });
     a.join();
     b.join();
@@ -418,6 +429,7 @@ int main(int argc, char** argv) {
             concurrent_instances();
         else
             return 2;
+
         std::cout << scenario << " passed\n";
         return 0;
     } catch (const std::exception& error) {

@@ -49,6 +49,7 @@ class ZmqTelemetryFeed final : public IHistoryFeed {
             return core::make_error(core::ErrorCode::InvalidArgument,
                                     core::WriteEffect::NotApplicable, "telemetry read bounds");
         }
+
         std::unique_lock<std::mutex> lock(mutex_);
         if (queue_.empty() && !closed_ && !core::has_expired(ctx)) {
             const auto wait_ms = std::max<std::int64_t>(
@@ -56,6 +57,7 @@ class ZmqTelemetryFeed final : public IHistoryFeed {
             available_.wait_for(lock, std::chrono::milliseconds(wait_ms),
                                 [this] { return closed_ || !queue_.empty(); });
         }
+
         std::vector<RawTelemetry> popped;
         std::uint64_t bytes = 0;
         while (!queue_.empty() && popped.size() < max_items) {
@@ -65,15 +67,19 @@ class ZmqTelemetryFeed final : public IHistoryFeed {
                 ++stats_.dropped_local;
                 continue;
             }
+
             if (!popped.empty() && next_size > max_bytes - bytes) break;
+
             bytes += next_size;
             popped.push_back(std::move(queue_.front()));
             queue_.pop_front();
             if (bytes >= max_bytes) break;
         }
+
         lock.unlock();
         std::vector<messaging::Delivery> result;
         result.reserve(popped.size());
+
         for (auto& item : popped) {
             messaging::EventEnvelope event;
             bool valid = false;
@@ -85,13 +91,16 @@ class ZmqTelemetryFeed final : public IHistoryFeed {
                 }
             } catch (...) {
             }
+
             if (!valid) {
                 event.schema_version = "invalid";
                 event.event_id = core::EventId("invalid-" + item.token);
                 event.payload_json = item.raw;
             }
+
             result.push_back({std::move(event), {item.token}, item.token, 1, std::move(item.raw)});
         }
+
         return result;
     }
 
@@ -104,10 +113,12 @@ class ZmqTelemetryFeed final : public IHistoryFeed {
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (closed_) return;
+
             closed_ = true;
             stats_.dropped_local += queue_.size();
             queue_.clear();
         }
+
         available_.notify_all();
         subscriber_.stop();
     }
@@ -121,10 +132,12 @@ class ZmqTelemetryFeed final : public IHistoryFeed {
     void on_message(const std::string& raw) {
         std::lock_guard<std::mutex> lock(mutex_);
         ++stats_.received;
+
         if (closed_ || queue_.size() >= options_.max_queue_items) {
             ++stats_.dropped_local;
             return;
         }
+
         const auto token = prefix_ + "-" + std::to_string(++next_id_);
         queue_.push_back({token, raw});
         available_.notify_one();
@@ -150,11 +163,13 @@ core::Result<std::unique_ptr<IHistoryFeed>> connect_zmq_telemetry(
         return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplicable,
                                 "ZeroMQ telemetry settings");
     }
+
     auto feed = std::make_unique<ZmqTelemetryFeed>(options);
     if (!feed->start()) {
         return core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::NotApplicable,
                                 "ZeroMQ telemetry subscribe");
     }
+
     return std::unique_ptr<IHistoryFeed>(std::move(feed));
 }
 

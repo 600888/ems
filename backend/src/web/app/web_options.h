@@ -33,11 +33,13 @@ struct WebOptions {
  * @return 已校验选项；不连接数据库。
  */
 WebOptions load_web_options(const std::string& path);
+
 /** @brief 装配并运行 Web，返回前所有工作线程已退出。
  * @param[in] options 已校验配置。
  * @return 正常退出为 0，启动错误抛异常。
  */
 int run_web(const WebOptions& options);
+
 /** @brief 使用显式数据库上下文运行 HTTP 入口，允许集成测试注入公共测试驱动。
  * @param[in] options 已校验运行选项。
  * @param[in] database 独立公共数据库上下文。

@@ -12,6 +12,7 @@ std::unique_ptr<ProtocolHandler> create_handler(collect::PluginManager& manager,
     if (protocol == "IEC104") return std::make_unique<Iec104Handler>(manager);
     if (protocol == "DLT645") return std::make_unique<Dlt645Handler>(manager);
     if (protocol == "DLT698") return std::make_unique<Dlt698Handler>(manager);
+
     return std::make_unique<PluginHandler>(manager, protocol);
 }
 }  // namespace ems::net::handler

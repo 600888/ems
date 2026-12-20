@@ -8,16 +8,20 @@ export function useAlarmSound(rows: Ref<AlarmRecord[]>, enabledView: Ref<boolean
   let audio: AudioContext | undefined
   let enabledAt = 0
   const seen = new Set<string>()
+
   async function toggle() {
     error.value = ''
+
     if (enabled.value) {
       enabled.value = false
       return
     }
+
     try {
       audio ??= new AudioContext()
       await audio.resume()
       if (audio.state !== 'running') throw new Error('audio_unavailable')
+
       rows.value.forEach((row) => seen.add(row.alarm_id))
       enabled.value = true
       enabledAt = Date.now()
@@ -25,6 +29,7 @@ export function useAlarmSound(rows: Ref<AlarmRecord[]>, enabledView: Ref<boolean
       error.value = '浏览器无法启用声音，请检查音频设置。'
     }
   }
+
   watch(rows, (values) => {
     const fresh = values.some(
       (row) =>
@@ -33,12 +38,16 @@ export function useAlarmSound(rows: Ref<AlarmRecord[]>, enabledView: Ref<boolean
         row.severity === 'critical' &&
         !row.acknowledgement,
     )
+
     values.forEach((row) => seen.add(row.alarm_id))
+
     if (seen.size > 10000) {
       seen.clear()
       values.forEach((row) => seen.add(row.alarm_id))
     }
+
     if (!fresh || !enabled.value || !enabledView.value || audio?.state !== 'running') return
+
     const oscillator = audio.createOscillator(),
       gain = audio.createGain(),
       now = audio.currentTime
@@ -53,6 +62,7 @@ export function useAlarmSound(rows: Ref<AlarmRecord[]>, enabledView: Ref<boolean
       gain.disconnect()
     }
   })
+
   onBeforeUnmount(() => {
     enabled.value = false
     void audio?.close()

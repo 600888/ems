@@ -61,8 +61,10 @@ const std::map<std::string, int> kTypes = {
 int number(const std::string& text, int low, int high) {
     if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos)
         throw std::invalid_argument("Expected an unsigned decimal integer");
+
     const auto value = std::stoll(text);
     if (value < low || value > high) throw std::invalid_argument("Address/type out of range");
+
     return static_cast<int>(value);
 }
 
@@ -78,6 +80,7 @@ Address parse(const std::string& code) {
     if (first == std::string::npos || second == std::string::npos ||
         code.find(':', second + 1) != std::string::npos)
         throw std::invalid_argument("IEC104 point code must be CA:IOA:ASDU");
+
     const auto name = code.substr(second + 1);
     const auto entry = kTypes.find(name);
     const int type =
@@ -85,6 +88,7 @@ Address parse(const std::string& code) {
     if (std::none_of(kTypes.begin(), kTypes.end(),
                      [&](const auto& item) { return item.second == type; }))
         throw std::invalid_argument("Unsupported IEC104 ASDU type");
+
     return {number(code.substr(0, first), 1, enum_value(Limits::MaxCommonAddress)),
             number(code.substr(first + 1, second - first - 1), 0,
                    enum_value(Limits::MaxInformationAddress)),
@@ -133,6 +137,7 @@ ValueFamily family(int type) {
 
 void validate_value(int type, double value) {
     if (!std::isfinite(value)) throw std::invalid_argument("Value must be finite");
+
     const auto kind = family(type);
     if (kind <= ValueFamily::Step || kind == ValueFamily::Scaled) {
         const double low = kind == ValueFamily::SinglePoint ? 0
@@ -177,6 +182,7 @@ bool valid_cp56(CP56Time2a timestamp) {
     if (month < 1 || month > enum_value(TimeEncoding::MonthsPerYear) ||
         year > enum_value(TimeEncoding::LastYear))
         return false;
+
     const int day = CP56Time2a_getDayOfMonth(timestamp);
     const int maximum =
         days[month - 1] + (month == enum_value(TimeEncoding::February) &&
@@ -288,6 +294,7 @@ Sample decode_monitoring(int type, InformationObject object, int time_offset) {
             sample.quality = MeasuredValueShort_getQuality((MeasuredValueShort)object);
             break;
     }
+
     switch (static_cast<AsduType>(type)) {
         case AsduType::M_SP_TB_1:
             timestamp = SinglePointWithCP56Time2a_getTimestamp((SinglePointWithCP56Time2a)object);
@@ -326,8 +333,10 @@ Sample decode_monitoring(int type, InformationObject object, int time_offset) {
                 (MeasuredValueShortWithCP24Time2a)object);
             break;
     }
+
     if (timestamp) {
         sample.invalid_time = CP56Time2a_isInvalid(timestamp) || !valid_cp56(timestamp);
+
         if (!sample.invalid_time) {
             sample.timestamp =
                 static_cast<std::int64_t>(CP56Time2a_toMsTimestamp(timestamp)) -
@@ -335,6 +344,7 @@ Sample decode_monitoring(int type, InformationObject object, int time_offset) {
             sample.device_time = true;
         }
     }
+
     // CP24 缺少日期/小时，保留接收时刻，不猜测设备时间。
     if (short_time)
         sample.invalid_time =
@@ -342,6 +352,7 @@ Sample decode_monitoring(int type, InformationObject object, int time_offset) {
             CP24Time2a_getMinute(short_time) >= enum_value(TimeUnits::SecondsPerMinute) ||
             CP24Time2a_getSecond(short_time) >= enum_value(TimeUnits::SecondsPerMinute) ||
             CP24Time2a_getMillisecond(short_time) >= enum_value(TimeUnits::MillisecondsPerSecond);
+
     return sample;
 }
 
@@ -428,14 +439,17 @@ std::tuple<double, bool, int> command_value(int type, InformationObject object) 
 
 int option_int(const Json& config, const char* key, int fallback, int low, int high) {
     if (!config.contains(key)) return fallback;
+
     const auto& field = config.at(key);
     if (!field.is_number_integer())
         throw std::invalid_argument(std::string(key) + " must be integer");
     if (field.is_number_unsigned() && field.get<std::uint64_t>() > static_cast<std::uint64_t>(high))
         throw std::invalid_argument(std::string(key) + " out of range");
+
     const auto value = field.get<std::int64_t>();
     if (value < low || value > high)
         throw std::invalid_argument(std::string(key) + " out of range");
+
     return static_cast<int>(value);
 }
 }  // namespace
@@ -511,11 +525,13 @@ class Iec104Protocol::Impl {
             CS104_Connection_destroy(connection);
             connection = nullptr;
         }
+
         if (server) {
             CS104_Slave_stop(server);
             CS104_Slave_destroy(server);
             server = nullptr;
         }
+
         std::lock_guard<std::mutex> lock(mutex);
         ready = false;
         opened = false;
@@ -534,14 +550,17 @@ class Iec104Protocol::Impl {
                 self->closed = false;
                 self->opened = true;
             }
+
             if (event == CS104_CONNECTION_STARTDT_CON_RECEIVED) self->ready = true;
             if (event == CS104_CONNECTION_STOPDT_CON_RECEIVED) self->ready = false;
+
             if (event == CS104_CONNECTION_CLOSED || event == CS104_CONNECTION_FAILED) {
                 self->ready = false;
                 self->opened = false;
                 self->closed = true;
                 self->samples.clear();
             }
+
             self->cv.notify_all();
         } catch (...) {
         }
@@ -554,6 +573,7 @@ class Iec104Protocol::Impl {
             const int type = CS101_ASDU_getTypeID(asdu);
             const auto cot = CS101_ASDU_getCOT(asdu);
             if (CS101_ASDU_isTest(asdu) || !self->stations.count(ca)) return true;
+
             std::lock_guard<std::mutex> lock(self->mutex);
             if (control(type)) {
                 if (!self->pending.active || self->pending.address.ca != ca ||
@@ -561,10 +581,12 @@ class Iec104Protocol::Impl {
                     CS101_ASDU_getNumberOfElements(asdu) != 1 ||
                     CS101_ASDU_getOA(asdu) != self->originator)
                     return true;
+
                 ObjectPtr object(CS101_ASDU_getElement(asdu, 0), InformationObject_destroy);
                 if (!object ||
                     InformationObject_getObjectAddress(object.get()) != self->pending.address.ioa)
                     return true;
+
                 const char* rejection = nullptr;
                 switch (cot) {
                     case CS101_COT_UNKNOWN_TYPE_ID:
@@ -582,15 +604,18 @@ class Iec104Protocol::Impl {
                     default:
                         break;
                 }
+
                 if (rejection) {
                     self->pending.rejected = self->pending.done = true;
                     self->pending.rejection = rejection;
                     self->cv.notify_all();
                     return true;
                 }
+
                 if (command_value(type, object.get()) != self->pending.value) return true;
                 if (cot != CS101_COT_ACTIVATION_CON && cot != CS101_COT_ACTIVATION_TERMINATION)
                     return true;
+
                 if (CS101_ASDU_isNegative(asdu)) {
                     self->pending.rejected = true;
                     self->pending.done = true;
@@ -601,9 +626,11 @@ class Iec104Protocol::Impl {
                 } else if (self->pending.confirmed) {
                     self->pending.done = true;
                 }
+
                 self->cv.notify_all();
                 return true;
             }
+
             const bool supported = std::any_of(kTypes.begin(), kTypes.end(), [&](const auto& item) {
                 return item.second == type && !control(type);
             });
@@ -613,9 +640,11 @@ class Iec104Protocol::Impl {
                   (cot >= CS101_COT_INTERROGATED_BY_STATION &&
                    cot <= CS101_COT_INTERROGATED_BY_GROUP_16)))
                 return true;
+
             for (int i = 0; i < CS101_ASDU_getNumberOfElements(asdu); ++i) {
                 ObjectPtr object(CS101_ASDU_getElement(asdu, i), InformationObject_destroy);
                 if (!object) continue;
+
                 const auto key =
                     std::make_tuple(ca, InformationObject_getObjectAddress(object.get()), type);
                 if (!self->samples.count(key) &&
@@ -623,12 +652,14 @@ class Iec104Protocol::Impl {
                     self->error = "IEC104 receive cache full; point discarded";
                     continue;
                 }
+
                 self->samples[key] = decode_monitoring(type, object.get(), self->time_offset);
             }
         } catch (...) {
             // C 回调边界不允许异常逃逸；损坏报文不会覆盖其他点。
             return false;
         }
+
         return true;
     }
 
@@ -641,6 +672,7 @@ class Iec104Protocol::Impl {
                          InformationObject_destroy);
         if (!asdu || !object || !CS101_ASDU_addInformationObject(asdu.get(), object.get()))
             throw std::runtime_error("Cannot encode IEC104 monitoring ASDU");
+
         return asdu;
     }
 
@@ -653,6 +685,7 @@ class Iec104Protocol::Impl {
                 qoi != IEC60870_QOI_STATION || !self->stations.count(ca)) {
                 return IMasterConnection_sendACT_CON(peer, request, true);
             }
+
             std::vector<std::pair<Address, Sample>> snapshot;
             {
                 std::lock_guard<std::mutex> lock(self->mutex);
@@ -662,7 +695,9 @@ class Iec104Protocol::Impl {
                             {{ca, std::get<1>(item.first), std::get<2>(item.first)}, item.second});
                 }
             }
+
             if (!IMasterConnection_sendACT_CON(peer, request, false)) return false;
+
             for (const auto& item : snapshot) {
                 auto asdu =
                     self->make_asdu(item.first, item.second, CS101_COT_INTERROGATED_BY_STATION,
@@ -672,6 +707,7 @@ class Iec104Protocol::Impl {
                     return false;
                 }
             }
+
             return IMasterConnection_sendACT_TERM(peer, request);
         } catch (...) {
             return false;
@@ -691,17 +727,20 @@ class Iec104Protocol::Impl {
                         snapshot.push_back({{ca, ioa, std::get<2>(item.first)}, item.second});
                 }
             }
+
             if (CS101_ASDU_isTest(request) || snapshot.empty()) {
                 CS101_ASDU_setCOT(request, self->stations.count(ca) ? CS101_COT_UNKNOWN_IOA
                                                                     : CS101_COT_UNKNOWN_CA);
                 CS101_ASDU_setNegative(request, true);
                 return IMasterConnection_sendASDU(peer, request);
             }
+
             for (const auto& item : snapshot) {
                 auto asdu = self->make_asdu(item.first, item.second, CS101_COT_REQUEST,
                                             CS101_ASDU_getOA(request));
                 if (!IMasterConnection_sendASDU(peer, asdu.get())) return false;
             }
+
             return true;
         } catch (...) {
             return false;
@@ -711,6 +750,7 @@ class Iec104Protocol::Impl {
     /** @brief 向上级回执结束确认；连接已关闭时发送会安全失败。 */
     static void finish(IMasterConnection peer, CS101_ASDU asdu, bool accepted) {
         if (!peer || !asdu) return;
+
         CS101_ASDU_setCOT(asdu, CS101_COT_ACTIVATION_TERMINATION);
         CS101_ASDU_setNegative(asdu, !accepted);
         IMasterConnection_sendASDU(peer, asdu);
@@ -720,11 +760,13 @@ class Iec104Protocol::Impl {
     static void server_connection(void* parameter, IMasterConnection peer,
                                   CS104_PeerConnectionEvent event) noexcept {
         if (event != CS104_CON_EVENT_CONNECTION_CLOSED) return;
+
         auto* self = static_cast<Impl*>(parameter);
         try {
             std::lock_guard<std::mutex> lock(self->mutex);
             for (auto it = self->selections.begin(); it != self->selections.end();)
                 it = it->first.first == peer ? self->selections.erase(it) : std::next(it);
+
             for (auto it = self->inbound.begin(); it != self->inbound.end();)
                 it = it->second.peer == peer ? self->inbound.erase(it) : std::next(it);
         } catch (...) {
@@ -738,19 +780,23 @@ class Iec104Protocol::Impl {
         try {
             const int type = CS101_ASDU_getTypeID(request);
             if (!control(type)) return false;  // 非控制类型交给协议栈回负应答。
+
             auto reply = [&](CS101_CauseOfTransmission cause, bool negative) {
                 CS101_ASDU_setCOT(request, cause);
                 CS101_ASDU_setNegative(request, negative);
                 return IMasterConnection_sendASDU(peer, request);
             };
+
             const int ca = CS101_ASDU_getCA(request);
             if (CS101_ASDU_isTest(request) || CS101_ASDU_getCOT(request) != CS101_COT_ACTIVATION)
                 return reply(CS101_COT_UNKNOWN_COT, true);
             if (!self->stations.count(ca)) return reply(CS101_COT_UNKNOWN_CA, true);
             if (CS101_ASDU_getNumberOfElements(request) != 1)
                 return reply(CS101_COT_UNKNOWN_IOA, true);
+
             ObjectPtr object(CS101_ASDU_getElement(request, 0), InformationObject_destroy);
             if (!object) return reply(CS101_COT_UNKNOWN_IOA, true);
+
             const int ioa = InformationObject_getObjectAddress(object.get());
             const auto value = command_value(type, object.get());
             try {
@@ -758,6 +804,7 @@ class Iec104Protocol::Impl {
             } catch (...) {
                 return reply(CS101_COT_ACTIVATION_CON, true);
             }
+
             bool negative = false;
             CS101_CauseOfTransmission cause = CS101_COT_ACTIVATION_CON;
             {
@@ -779,6 +826,7 @@ class Iec104Protocol::Impl {
                         std::get<2>(selection->second.value) == std::get<2>(value) &&
                         Clock::now() < selection->second.expires;
                     self->selections.erase({peer, key});
+
                     if (self->require_select && !selected) {
                         negative = true;
                     } else if (self->inbound.size() >=
@@ -798,6 +846,7 @@ class Iec104Protocol::Impl {
                     }
                 }
             }
+
             return reply(cause, negative);
         } catch (...) {
             return false;
@@ -817,31 +866,38 @@ int Iec104Protocol::initialize(const std::string& text) {
     try {
         if (impl_->connection || impl_->server)
             throw std::invalid_argument("Disconnect before reconfiguration");
+
         auto config = Json::parse(text);
         if (!config.is_object()) throw std::invalid_argument("Config must be a JSON object");
+
         if (config.contains("settings")) {
             auto settings = config.at("settings");
             if (settings.is_string())
                 settings = settings.get<std::string>().empty()
                                ? Json::object()
                                : Json::parse(settings.get<std::string>());
+
             if (!settings.is_object() && !settings.is_null())
                 throw std::invalid_argument("settings must be object or JSON object string");
+
             if (settings.is_object())
                 for (auto it = settings.begin(); it != settings.end(); ++it)
                     if (!config.contains(it.key())) config[it.key()] = it.value();
         }
+
         if (config.value("tls", false) || config.value("tls_enabled", false) ||
             config.contains("transport_security"))
             throw std::invalid_argument("TLS is not supported by this IEC104 package");
         if (config.value("protocol", std::string("IEC104")) != "IEC104")
             throw std::invalid_argument("Expected protocol IEC104");
+
         const int time_offset = option_int(config, "cp56_timezone_offset_minutes", 0,
                                            enum_value(Limits::MinTimezoneMinutes),
                                            enum_value(Limits::MaxTimezoneMinutes));
         const auto role = config.value("local_role", config.value("role", std::string("client")));
         if (role != "client" && role != "server" && role != "server_readonly")
             throw std::invalid_argument("Invalid local_role");
+
         const bool server_role = role != "client";
         std::string host = config.value(
             "host", config.value("ip", std::string(server_role ? "0.0.0.0" : "127.0.0.1")));
@@ -854,13 +910,16 @@ int Iec104Protocol::initialize(const std::string& text) {
                 host = endpoint;
             else {
                 host = endpoint.substr(0, colon);
+
                 if (!config.contains("port"))
                     port = number(endpoint.substr(colon + 1), 1, enum_value(Limits::MaxPort));
             }
         }
+
         if (host.empty() || host.size() > enum_value(Limits::MaxHostBytes) ||
             host.find('\0') != std::string::npos || host.find(':') != std::string::npos)
             throw std::invalid_argument("Endpoint must be IPv4 or hostname supported by lib60870");
+
         std::set<int> stations;
         auto addresses = config.value(
             "common_addresses",
@@ -870,14 +929,17 @@ int Iec104Protocol::initialize(const std::string& text) {
         if (!addresses.is_array() || addresses.empty() ||
             addresses.size() > enum_value(Limits::MaxStations))
             throw std::invalid_argument("common_addresses requires 1..256 stations");
+
         for (const auto& ca : addresses) {
             if (!ca.is_number_integer())
                 throw std::invalid_argument("Common address must be integer");
+
             const auto value = ca.get<std::int64_t>();
             if (value < 1 || value > enum_value(Limits::MaxCommonAddress) ||
                 !stations.insert(static_cast<int>(value)).second)
                 throw std::invalid_argument("Invalid/duplicate common address");
         }
+
         const int max_points = option_int(config, "max_points", enum_value(Defaults::MaxPoints), 1,
                                           enum_value(Limits::MaxPoints));
         std::map<std::tuple<int, int, int>, Sample> samples;
@@ -885,20 +947,25 @@ int Iec104Protocol::initialize(const std::string& text) {
         const auto points = config.value("points", Json::array());
         if (!points.is_array() || points.size() > static_cast<std::size_t>(max_points))
             throw std::invalid_argument("Invalid point image size");
+
         for (const auto& point : points) {
             const auto address = parse(point.at("code").get<std::string>());
             if (!stations.count(address.ca))
                 throw std::invalid_argument("Point must be in configured station");
+
             if (control(address.type)) {
                 // 北向控制点只登记本地路由，不进入监视映像，也不参与总召。
                 if (!server_role) throw std::invalid_argument("Control points require server role");
+
                 const auto point_id = point.value("point_id", std::string());
                 if (point_id.empty() || point_id.size() > 64)
                     throw std::invalid_argument("Control point requires 1..64 byte point_id");
                 if (!control_points.emplace(address.key(), point_id).second)
                     throw std::invalid_argument("Duplicate control point");
+
                 continue;
             }
+
             Sample sample;
             sample.value = point.value("value", 0.0);
             validate_value(address.type, sample.value);
@@ -911,6 +978,7 @@ int Iec104Protocol::initialize(const std::string& text) {
                 throw std::invalid_argument("Invalid IEC quality bits for ASDU");
             if (point.contains("timestamp") && !point.at("timestamp").is_number_integer())
                 throw std::invalid_argument("Point timestamp must be integer milliseconds");
+
             sample.timestamp = point.value("timestamp", now_ms());
             if (sample.timestamp < enum_value(TimeEncoding::Epoch2000Ms) -
                                        time_offset * static_cast<long long>(enum_value(
@@ -922,6 +990,7 @@ int Iec104Protocol::initialize(const std::string& text) {
             if (!samples.emplace(address.key(), sample).second)
                 throw std::invalid_argument("Duplicate image point");
         }
+
         sCS104_APCIParameters apci{};
         apci.k = option_int(config, "send_window_size", enum_value(Defaults::SendWindow), 1,
                             enum_value(Limits::MaxWindow));
@@ -939,6 +1008,7 @@ int Iec104Protocol::initialize(const std::string& text) {
                              1, enum_value(Limits::MaxKeepAliveSeconds));
         if (apci.t2 >= apci.t1)
             throw std::invalid_argument("confirm_interval must be less than message_timeout");
+
         const int timeout = option_int(config, "timeout_ms", enum_value(Defaults::TimeoutMs), 1,
                                        enum_value(Limits::MaxTimeoutMs));
         const int command_timeout =
@@ -1002,12 +1072,16 @@ int Iec104Protocol::initialize(const std::string& text) {
 
 int Iec104Protocol::connect() {
     if (is_connected()) return enum_value(OperationResult::Success);
+
     impl_->stop();
+
     try {
         if (!impl_->configured) throw std::invalid_argument("IEC104 is not initialized");
+
         if (impl_->server_role) {
             impl_->server = CS104_Slave_create(impl_->queue_size, impl_->queue_size);
             if (!impl_->server) throw std::runtime_error("Cannot create IEC104 server");
+
             CS104_Slave_setLocalAddress(impl_->server, impl_->host.c_str());
             CS104_Slave_setLocalPort(impl_->server, impl_->port);
             CS104_Slave_setMaxOpenConnections(impl_->server, impl_->max_sessions);
@@ -1018,6 +1092,7 @@ int Iec104Protocol::connect() {
             CS104_Slave_setASDUHandler(impl_->server, Impl::server_control, impl_.get());
             CS104_Slave_setConnectionEventHandler(impl_->server, Impl::server_connection,
                                                   impl_.get());
+
             CS104_Slave_setRawMessageHandler(
                 impl_->server,
                 [](void* user, IMasterConnection connection, uint8_t* bytes, int size, bool sent) {
@@ -1026,17 +1101,21 @@ int Iec104Protocol::connect() {
                         reinterpret_cast<uintptr_t>(connection));
                 },
                 impl_->traffic.get());
+
             CS104_Slave_start(impl_->server);
             if (!CS104_Slave_isRunning(impl_->server))
                 throw std::runtime_error("IEC104 listen failed");
+
             std::lock_guard<std::mutex> lock(impl_->mutex);
             impl_->ready = true;
             impl_->closed = false;
             impl_->error.clear();
             return enum_value(OperationResult::Success);
         }
+
         impl_->connection = CS104_Connection_create(impl_->host.c_str(), impl_->port);
         if (!impl_->connection) throw std::runtime_error("Cannot create IEC104 connection");
+
         CS104_Connection_setAPCIParameters(impl_->connection, &impl_->apci);
         CS104_Connection_setConnectTimeout(impl_->connection, impl_->timeout_ms);
         CS104_Connection_getAppLayerParameters(impl_->connection)->originatorAddress =
@@ -1044,11 +1123,14 @@ int Iec104Protocol::connect() {
         CS104_Connection_setConnectionHandler(impl_->connection, Impl::connection_event,
                                               impl_.get());
         CS104_Connection_setASDUReceivedHandler(impl_->connection, Impl::receive, impl_.get());
+
         {
             std::lock_guard<std::mutex> lock(impl_->mutex);
             impl_->closed = false;
         }
+
         const auto deadline = Clock::now() + std::chrono::milliseconds(impl_->timeout_ms);
+
         CS104_Connection_setRawMessageHandler(
             impl_->connection,
             [](void* user, uint8_t* bytes, int size, bool sent) {
@@ -1056,21 +1138,27 @@ int Iec104Protocol::connect() {
                                                           bytes, size);
             },
             impl_->traffic.get());
+
         CS104_Connection_connectAsync(impl_->connection);
+
         {
             std::unique_lock<std::mutex> lock(impl_->mutex);
             impl_->cv.wait_until(lock, deadline, [&] { return impl_->opened || impl_->closed; });
             if (!impl_->opened) throw std::runtime_error("IEC104 TCP connect failed or timed out");
+
             lock.unlock();
             CS104_Connection_sendStartDT(impl_->connection);
             lock.lock();
             impl_->cv.wait_until(lock, deadline, [&] { return impl_->ready || impl_->closed; });
             if (!impl_->ready)
                 throw std::runtime_error("IEC104 TCP/STARTDT handshake failed or timed out");
+
             impl_->error.clear();
         }
+
         if (impl_->initial_gi && interrogate() != 0)
             throw std::runtime_error("Initial interrogation submission failed");
+
         return enum_value(OperationResult::Success);
     } catch (const std::exception& error) {
         impl_->stop();
@@ -1099,15 +1187,18 @@ int Iec104Protocol::interrogate(int ca) {
         impl_->set_error("Interrogation requires a ready client and configured station");
         return enum_value(OperationResult::Failure);
     }
+
     const auto deadline = Clock::now() + std::chrono::milliseconds(impl_->timeout_ms);
     for (const auto station : impl_->stations) {
         if (ca && station != ca) continue;
+
         while (CS104_Connection_isTransmitBufferFull(impl_->connection) && is_connected() &&
                Clock::now() < deadline) {
             std::unique_lock<std::mutex> lock(impl_->mutex);
             impl_->cv.wait_for(lock,
                                std::chrono::milliseconds(enum_value(Defaults::ConnectPollMs)));
         }
+
         if (!is_connected() ||
             !CS104_Connection_sendInterrogationCommand(impl_->connection, CS101_COT_ACTIVATION,
                                                        station, IEC60870_QOI_STATION)) {
@@ -1115,6 +1206,7 @@ int Iec104Protocol::interrogate(int ca) {
             return enum_value(OperationResult::Failure);
         }
     }
+
     return enum_value(OperationResult::Success);
 }
 
@@ -1123,10 +1215,12 @@ int Iec104Protocol::read_batch(const std::vector<std::string>& codes, std::strin
         impl_->set_error("IEC104 is not ready");
         return enum_value(OperationResult::Failure);
     }
+
     if (codes.size() > enum_value(PluginLimits::MaxBatchPoints)) {
         impl_->set_error("Batch too large");
         return enum_value(OperationResult::Failure);
     }
+
     Json rows = Json::array();
     int count = 0;
     std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -1139,9 +1233,11 @@ int Iec104Protocol::read_batch(const std::vector<std::string>& codes, std::strin
             const auto address = parse(code);
             if (control(address.type))
                 throw std::invalid_argument("Monitoring ASDU required for reading");
+
             const auto found = impl_->samples.find(address.key());
             if (found == impl_->samples.end())
                 throw std::invalid_argument("No sample for CA/IOA/type");
+
             const auto& sample = found->second;
             const bool stale =
                 !impl_->server_role && impl_->stale_ms &&
@@ -1158,6 +1254,7 @@ int Iec104Protocol::read_batch(const std::vector<std::string>& codes, std::strin
                                       : sample.device_time ? "device_cp56"
                                                            : "received";
             row["stale"] = stale;
+
             if (valid) {
                 row["value"] = sample.value;
                 row["quality"] = enum_value(SampleQuality::Good);
@@ -1166,8 +1263,10 @@ int Iec104Protocol::read_batch(const std::vector<std::string>& codes, std::strin
         } catch (const std::exception& error) {
             row["error"] = error.what();
         }
+
         rows.push_back(std::move(row));
     }
+
     result = rows.dump();
     return count;
 }
@@ -1179,19 +1278,24 @@ int Iec104Protocol::write(const std::string& code, double value) {
 int Iec104Protocol::write_until(const std::string& code, double value, std::int64_t expires_at_ms) {
     try {
         if (!is_connected()) throw std::invalid_argument("IEC104 is not ready");
+
         const auto address = parse(code);
         if (!impl_->stations.count(address.ca))
             throw std::invalid_argument("Unknown configured station");
+
         validate_value(address.type, value);
+
         if (impl_->server_role) {
             if (control(address.type))
                 throw std::invalid_argument("Server only updates local monitoring image");
+
             Sample sample;
             {
                 std::lock_guard<std::mutex> lock(impl_->mutex);
                 auto found = impl_->samples.find(address.key());
                 if (found == impl_->samples.end())
                     throw std::invalid_argument("Point not in server image");
+
                 sample = found->second;
                 sample.value = value;
                 sample.timestamp = now_ms();
@@ -1199,16 +1303,20 @@ int Iec104Protocol::write_until(const std::string& code, double value, std::int6
                 sample.received_at_ms = now_ms();
                 found->second = sample;
             }
+
             auto asdu = impl_->make_asdu(address, sample, CS101_COT_SPONTANEOUS, impl_->originator);
             CS104_Slave_enqueueASDU(impl_->server, asdu.get());
             return enum_value(OperationResult::Success);
         }
+
         if (!control(address.type))
             throw std::invalid_argument("Client write requires command ASDU");
+
         const auto wall = now_ms();
         // 调用方期限与通道命令期限取较小值；已过期则不发帧，也不破坏现有会话。
         if (expires_at_ms <= wall)
             throw std::runtime_error("Command deadline expired before send; not sent");
+
         const auto budget = std::min<std::int64_t>(expires_at_ms - wall, impl_->command_timeout_ms);
         const auto deadline = Clock::now() + std::chrono::milliseconds(budget);
         for (int phase = impl_->select_execute ? 0 : 1; phase <= 1; ++phase) {
@@ -1216,10 +1324,12 @@ int Iec104Protocol::write_until(const std::string& code, double value, std::int6
                 impl_->stop();
                 throw std::runtime_error("Command deadline elapsed before send; session closed");
             }
+
             ObjectPtr object(
                 command_object(address, value, phase == 0, impl_->qualifier, impl_->time_offset),
                 InformationObject_destroy);
             if (!object) throw std::runtime_error("Cannot encode command");
+
             {
                 std::lock_guard<std::mutex> lock(impl_->mutex);
                 impl_->pending = {};
@@ -1227,12 +1337,14 @@ int Iec104Protocol::write_until(const std::string& code, double value, std::int6
                 impl_->pending.address = address;
                 impl_->pending.value = command_value(address.type, object.get());
             }
+
             if (!CS104_Connection_sendProcessCommandEx(impl_->connection, CS101_COT_ACTIVATION,
                                                        address.ca, object.get())) {
                 impl_->stop();
                 throw std::runtime_error(
                     "Command send failed; outcome unknown, session closed; do not auto retry");
             }
+
             std::unique_lock<std::mutex> lock(impl_->mutex);
             impl_->cv.wait_until(lock, deadline,
                                  [&] { return impl_->pending.done || impl_->closed; });
@@ -1240,6 +1352,7 @@ int Iec104Protocol::write_until(const std::string& code, double value, std::int6
             const bool rejected = impl_->pending.rejected;
             const bool confirmed = impl_->pending.confirmed;
             impl_->pending.active = false;
+
             if (!done) {
                 lock.unlock();
                 impl_->stop();
@@ -1247,10 +1360,12 @@ int Iec104Protocol::write_until(const std::string& code, double value, std::int6
                     throw std::runtime_error(
                         "IEC104 activation confirmed; termination timeout/disconnection; outcome "
                         "unknown, session closed; do not auto retry");
+
                 throw std::runtime_error(
                     "Command timeout/disconnection; outcome unknown, session closed; do not auto "
                     "retry");
             }
+
             if (rejected) {
                 if (!impl_->pending.rejection.empty())
                     throw std::runtime_error("IEC104 command rejected: " +
@@ -1258,6 +1373,7 @@ int Iec104Protocol::write_until(const std::string& code, double value, std::int6
                 throw std::runtime_error("IEC104 command negatively confirmed");
             }
         }
+
         return enum_value(OperationResult::Success);
     } catch (const std::exception& error) {
         impl_->set_error(error.what());
@@ -1268,6 +1384,7 @@ int Iec104Protocol::write_until(const std::string& code, double value, std::int6
 int Iec104Protocol::take_controls(std::string& result) {
     // 客户端实例不支持北向控制；不写错误，避免每次轮询覆盖真实诊断。
     if (!impl_->server_role) return enum_value(OperationResult::Failure);
+
     Json rows = Json::array();
     std::vector<Impl::Inbound> expired;
     {
@@ -1278,12 +1395,16 @@ int Iec104Protocol::take_controls(std::string& result) {
                 ++it;
                 continue;
             }
+
             expired.push_back(std::move(it->second));
             it = impl_->inbound.erase(it);
         }
+
         for (auto& item : impl_->inbound) {
             if (item.second.delivered) continue;
+
             item.second.delivered = true;
+
             rows.push_back({{"id", item.second.id},
                             {"code", item.second.code},
                             {"point_id", item.second.point_id},
@@ -1291,6 +1412,7 @@ int Iec104Protocol::take_controls(std::string& result) {
                             {"expires_at_ms", item.second.expires_at_ms}});
         }
     }
+
     // 已过期但未回执的请求回负结束确认，避免上级无限等待。
     for (auto& item : expired) Impl::finish(item.peer, item.request.get(), false);
     result = rows.dump();
@@ -1303,6 +1425,7 @@ int Iec104Protocol::resolve_control(std::int64_t control_id, bool accepted,
         impl_->set_error("Northbound controls require server role");
         return enum_value(OperationResult::Failure);
     }
+
     Impl::Inbound item;
     {
         std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -1311,17 +1434,22 @@ int Iec104Protocol::resolve_control(std::int64_t control_id, bool accepted,
             impl_->error = "Unknown or already resolved control id";
             return enum_value(OperationResult::Failure);
         }
+
         item = std::move(found->second);
         impl_->inbound.erase(found);
     }
+
     // 已停止监听时会话随栈一起销毁，不需要补发结束确认。
     if (!impl_->server) return enum_value(OperationResult::Success);
+
     Impl::finish(item.peer, item.request.get(), accepted);
+
     if (!accepted) {
         std::lock_guard<std::mutex> lock(impl_->mutex);
         impl_->error = "IEC104 control rejected: " +
                        (reason.empty() ? std::string("execution_failed") : reason);
     }
+
     return enum_value(OperationResult::Success);
 }
 

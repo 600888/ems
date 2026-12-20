@@ -105,19 +105,24 @@ struct Simulator {
         mapping->tab_input_registers[1] = 123;
         mapping->tab_bits[1] = 1;
         mapping->tab_input_bits[1] = 1;
+
         worker = std::thread([this] {
             std::array<std::uint8_t, MODBUS_TCP_MAX_ADU_LENGTH> query{};
             while (running) {
                 if (!ready(listener)) continue;
+
                 int socket = modbus_tcp_accept(context, &listener);
                 if (socket < 0) continue;
+
                 while (running) {
                     if (!ready(socket)) continue;
+
                     int size = modbus_receive(context, query.data());
                     if (size <= 0) break;
                     if (query[7] <= 4) ++reads;
                     modbus_reply(context, query.data(), size, mapping);
                 }
+
                 modbus_close(context);
                 modbus_set_socket(context, -1);
             }
@@ -150,8 +155,10 @@ struct Session {
         CHECK(instance);
         functions = manager.get_instance_functions(instance);
         CHECK(functions);
+
         if (functions.set_traffic_handler_fn)
             traffic.attach(functions.set_traffic_handler_fn, instance);
+
         const auto text = config.dump();
         CHECK(functions.init_fn(instance, text.c_str()) == 0);
         CHECK(functions.connect_fn(instance) == 0);
@@ -209,13 +216,16 @@ void aliases() {
     // 通过 UTF-8 API 构造中文路径，不依赖 Windows 窄字符 argv 的本地代码页。
     const auto unicode = fs::current_path() / fs::u8path(u8"通讯协议 Unicode 测试");
     fs::create_directories(unicode);
+
     for (const auto& file : fs::directory_iterator(path.parent_path())) {
         if (file.is_regular_file() && file.path().extension() == ".dll")
             fs::copy_file(file.path(), unicode / file.path().filename(),
                           fs::copy_options::overwrite_existing);
     }
+
     if (path.extension() != ".dll")
         fs::copy_file(path, unicode / path.filename(), fs::copy_options::overwrite_existing);
+
     manager.set_plugin_dir(unicode.u8string());
     void* unicode_instance = manager.load("ModbusTCP");
     CHECK(unicode_instance);
@@ -230,12 +240,15 @@ void concurrent_load() {
     std::vector<std::thread> workers;
     for (std::size_t i = 0; i < instances.size(); ++i)
         workers.emplace_back([&, i] { instances[i] = manager.load("test"); });
+
     for (auto& worker : workers) worker.join();
     CHECK(manager.loaded_library_count() == 1);
+
     for (auto* instance : instances) {
         CHECK(instance);
         CHECK(manager.release(instance));
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 
@@ -247,6 +260,7 @@ void failures() {
         CHECK(!manager.last_error().empty());
         CHECK(manager.loaded_library_count() == 0);
     }
+
     manager.register_mapping("test", "missing-file.dll");
     CHECK(!manager.load("test"));
     CHECK(manager.loaded_library_count() == 0);
@@ -301,6 +315,7 @@ void client_types() {
     } blocked;
 
     auto entered = blocked.entered.get_future();
+
     observer.set(
         [](void* user, int, const uint8_t*, size_t, int64_t, uint64_t) {
             auto& state = *static_cast<BlockedCallback*>(user);
@@ -308,6 +323,7 @@ void client_types() {
             while (!state.release) std::this_thread::yield();
         },
         &blocked);
+
     const uint8_t byte = 0x68;
     auto emitted = std::async(std::launch::async, [&] { observer.emit(EMS_TRAFFIC_RX, &byte, 1); });
     const bool started = entered.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
@@ -318,11 +334,13 @@ void client_types() {
     emitted.get();
     detached.get();
     CHECK(started && waited);
+
     observer.set(
         [](void*, int, const uint8_t*, size_t, int64_t, uint64_t) {
             throw std::runtime_error("observer failure must not stop communication");
         },
         nullptr);
+
     observer.emit(EMS_TRAFFIC_RX, &byte, 1);
 
     Simulator simulator;
@@ -342,10 +360,12 @@ void client_types() {
     CHECK(result[10]["value"] == true);
     CHECK(result[11]["value"] == 123);
     CHECK(result[12]["value"] == true);
+
     for (const auto& point : result) {
         CHECK(point["quality"] == 0);
         CHECK(point["timestamp"] > 1000000000000LL);
     }
+
     session.traffic.expect_duplex();
     CHECK(session.functions.set_traffic_handler_fn(session.instance, nullptr, nullptr) == 0);
     const auto bytes_before_detach = session.traffic.rx.load() + session.traffic.tx.load();
@@ -390,6 +410,7 @@ void server_readonly() {
         Simulator reservation;
         port = reservation.port;
     }
+
     PluginManager manager;
     configure(manager, EMS_REAL_PLUGIN);
     Json config = client_config(port);
@@ -490,6 +511,7 @@ int main(int argc, char** argv) {
     try {
         const std::string scenario = argc > 1 ? argv[1] : "";
         if (argc > 2) alias_plugin = argv[2];
+
         if (scenario == "lazy_load")
             lazy_load();
         else if (scenario == "aliases")
@@ -518,6 +540,7 @@ int main(int argc, char** argv) {
             batch_boundaries();
         else
             throw std::runtime_error("Unknown test scenario");
+
         std::cout << "PASS " << scenario << '\n';
         return 0;
     } catch (const std::exception& error) {

@@ -67,6 +67,7 @@ Error boost_error(const bip::interprocess_exception& e, WriteEffect effect) {
     else if (e.get_error_code() == bip::out_of_space_error ||
              e.get_error_code() == bip::out_of_memory_error)
         code = ErrorCode::ResourceExhausted;
+
     return error(code, effect, "Boost.Interprocess operation failed");
 }
 }  // namespace
@@ -80,11 +81,13 @@ struct SharedMemoryStore::Impl {
 
     Result<std::unique_ptr<Guard>> lock(const CallContext& ctx, WriteEffect effect) {
         if (!segment) return error(ErrorCode::NotReady, effect, "shared-memory store closed");
+
         auto guard = std::make_unique<Guard>(*mutex, bip::defer_lock);
         while (!core::has_expired(ctx)) {
             if (guard->try_lock()) return guard;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+
         return error(ErrorCode::DeadlineExceeded, effect,
                      "Boost lock deadline exceeded; abandoned locks require managed recovery");
     }
@@ -95,8 +98,10 @@ struct SharedMemoryStore::Impl {
         if (!take_string(bytes, out.revision.opaque) || out.revision.empty() ||
             out.revision.opaque.size() > 128)
             return error(ErrorCode::CorruptData, effect, "shared record has invalid revision");
+
         auto fields = decode_fields(bytes, options.max_record_bytes, effect);
         if (!core::is_ok(fields)) return core::error_of(fields);
+
         out.fields = std::move(core::value_of(fields));
         return out;
     }
@@ -117,6 +122,7 @@ void SharedMemoryStore::close() noexcept {
 Result<bool> SharedMemoryStore::remove(const std::string& name) {
     if (!valid_name(name))
         return error(ErrorCode::InvalidArgument, WriteEffect::NotApplied, "invalid segment name");
+
     const auto object = object_name(name);
     const bool segment_removed = bip::shared_memory_object::remove(object.c_str());
     const bool mutex_removed = bip::named_mutex::remove((object + "_mutex").c_str());
@@ -133,6 +139,7 @@ Result<std::unique_ptr<IRealtimeStore>> SharedMemoryStore::open(const SharedMemo
         o.max_record_bytes > 1048576 || !o.max_batch_items || o.max_batch_items > 65536 ||
         o.segment_bytes < 4096 || o.segment_bytes > 2147483648ULL)
         return error(ErrorCode::InvalidArgument, effect, "invalid shared-memory options");
+
     try {
         auto p = std::make_unique<Impl>();
         p->options = o;
@@ -143,12 +150,14 @@ Result<std::unique_ptr<IRealtimeStore>> SharedMemoryStore::open(const SharedMemo
         else
             p->mutex =
                 std::make_unique<bip::named_mutex>(bip::open_only, (name + "_mutex").c_str());
+
         Guard bootstrap(*p->mutex, bip::defer_lock);
         while (!bootstrap.try_lock()) {
             if (core::has_expired(ctx))
                 return error(ErrorCode::NotReady, effect, "shared-memory initialization locked");
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+
         bool created = false;
         if (o.create_if_missing) {
             try {
@@ -159,33 +168,41 @@ Result<std::unique_ptr<IRealtimeStore>> SharedMemoryStore::open(const SharedMemo
                 if (e.get_error_code() != bip::already_exists_error) throw;
             }
         }
+
         if (!p->segment) p->segment = std::make_unique<Segment>(bip::open_only, name.c_str());
+
         if (created) {
             auto generation = token();
             if (!core::is_ok(generation)) return core::error_of(generation);
+
             p->segment->construct<Metadata>("metadata")(o, core::value_of(generation));
             p->segment->construct<Records>("records")(
                 KeyLess{}, PairAllocator(p->segment->get_segment_manager()));
         }
+
         auto metadata = p->segment->find<Metadata>("metadata");
         auto records = p->segment->find<Records>("records");
         if (!metadata.first || metadata.second != 1 || !records.first || records.second != 1)
             return error(ErrorCode::NotReady, effect, "Boost segment initialization incomplete");
+
         const auto& m = *metadata.first;
         if (m.schema != 2 || m.capacity != o.capacity || m.shards != o.shard_count ||
             m.max_record != o.max_record_bytes || m.segment_bytes != o.segment_bytes ||
             p->segment->get_size() != o.segment_bytes || m.generation[32] != '\0')
             return error(ErrorCode::SchemaMismatch, effect,
                          "Boost segment layout/options mismatch");
+
         const std::string generation(m.generation, 32);
         if (!o.expected_generation.empty() && o.expected_generation != generation)
             return error(ErrorCode::NotReady, effect, "shared-memory generation mismatch");
+
         p->records = records.first;
         p->capabilities = {
             "shm", generation, true, false, false, o.max_record_bytes, o.max_batch_items};
         if (core::has_expired(ctx))
             return error(ErrorCode::DeadlineExceeded, effect,
                          "shared-memory open budget exhausted");
+
         return std::unique_ptr<IRealtimeStore>(new SharedMemoryStore(std::move(p)));
     } catch (const bip::interprocess_exception& e) {
         return boost_error(e, effect);
@@ -198,12 +215,15 @@ Result<Record> SharedMemoryStore::read(const RecordKey& key, const CallContext& 
     constexpr auto effect = WriteEffect::NotApplicable;
     if (!validate_record_key(key).empty())
         return error(ErrorCode::InvalidArgument, effect, "invalid record key");
+
     try {
         auto guard = impl_->lock(ctx, effect);
         if (!core::is_ok(guard)) return core::error_of(guard);
+
         auto it = impl_->records->find(physical_key(key));
         if (it == impl_->records->end())
             return error(ErrorCode::NotFound, effect, "record not found");
+
         return impl_->decode(it->second, effect);
     } catch (const bip::interprocess_exception& e) {
         return boost_error(e, effect);
@@ -215,19 +235,24 @@ Result<std::vector<RecordKey>> SharedMemoryStore::listDeviceStates(const Scope& 
     constexpr auto effect = WriteEffect::NotApplicable;
     if (!validate_record_key({scope, RecordKind::DeviceState, {}, {}}).empty())
         return error(ErrorCode::InvalidArgument, effect, "invalid scope");
+
     try {
         auto guard = impl_->lock(ctx, effect);
         if (!core::is_ok(guard)) return core::error_of(guard);
+
         std::vector<RecordKey> out;
         for (const auto& item : *impl_->records) {
             if (core::has_expired(ctx))
                 return error(ErrorCode::DeadlineExceeded, effect, "enumeration deadline exceeded");
+
             auto key = device_state_key(scope, {item.first.data(), item.first.size()});
             if (!key) continue;
             if (out.size() == 65536)
                 return error(ErrorCode::ResourceExhausted, effect, "enumeration limit exceeded");
+
             out.push_back(std::move(*key));
         }
+
         return out;
     } catch (const bip::interprocess_exception& e) {
         return boost_error(e, effect);
@@ -239,19 +264,24 @@ Result<std::vector<RecordKey>> SharedMemoryStore::listCommandStates(const Scope&
     constexpr auto effect = WriteEffect::NotApplicable;
     if (!validate_record_key({scope, RecordKind::CommandState, {}, "probe"}).empty())
         return error(ErrorCode::InvalidArgument, effect, "invalid scope");
+
     try {
         auto guard = impl_->lock(ctx, effect);
         if (!core::is_ok(guard)) return core::error_of(guard);
+
         std::vector<RecordKey> out;
         for (const auto& item : *impl_->records) {
             if (core::has_expired(ctx))
                 return error(ErrorCode::DeadlineExceeded, effect, "enumeration deadline exceeded");
+
             auto key = command_state_key(scope, {item.first.data(), item.first.size()});
             if (!key) continue;
             if (out.size() == 65536)
                 return error(ErrorCode::ResourceExhausted, effect, "enumeration limit exceeded");
+
             out.push_back(std::move(*key));
         }
+
         return out;
     } catch (const bip::interprocess_exception& e) {
         return boost_error(e, effect);
@@ -264,18 +294,23 @@ Result<WriteReceipt> SharedMemoryStore::compareExchange(const WriteRequest& req,
     if (!validate_record_key(req.key).empty() ||
         (req.expected && (req.expected->empty() || req.expected->opaque.size() > 128)))
         return error(ErrorCode::InvalidArgument, effect, "invalid key/revision");
+
     auto encoded = encode_fields(req.replacement, impl_->options.max_record_bytes, effect);
     if (!core::is_ok(encoded)) return core::error_of(encoded);
+
     auto nonce = token();
     if (!core::is_ok(nonce)) return core::error_of(nonce);
+
     try {
         auto guard = impl_->lock(ctx, effect);
         if (!core::is_ok(guard)) return core::error_of(guard);
+
         const auto key = physical_key(req.key);
         auto it = impl_->records->find(key);
         if (req.expected) {
             if (it == impl_->records->end())
                 return error(ErrorCode::NotFound, effect, "record not found");
+
             auto current = impl_->decode(it->second, effect);
             if (!core::is_ok(current)) return core::error_of(current);
             if (!(core::value_of(current).revision == *req.expected))
@@ -283,9 +318,11 @@ Result<WriteReceipt> SharedMemoryStore::compareExchange(const WriteRequest& req,
         } else if (it != impl_->records->end()) {
             return error(ErrorCode::Conflict, effect, "record already exists");
         }
+
         if (it == impl_->records->end() && impl_->records->size() >= impl_->options.capacity)
             return error(ErrorCode::ResourceExhausted, effect,
                          "shared-memory record capacity reached");
+
         auto revision = impl_->capabilities.storage_generation + ":" + core::value_of(nonce);
         std::string bytes;
         append_string(bytes, revision);
@@ -298,6 +335,7 @@ Result<WriteReceipt> SharedMemoryStore::compareExchange(const WriteRequest& req,
         } else {
             it->second.swap(replacement);
         }
+
         return WriteReceipt{Revision{std::move(revision)}};
     } catch (const bip::interprocess_exception& e) {
         return boost_error(e, effect);
@@ -311,16 +349,20 @@ Result<EraseReceipt> SharedMemoryStore::erase(const EraseRequest& req, const Cal
     if (!validate_record_key(req.key).empty() || req.expected.empty() ||
         req.expected.opaque.size() > 128)
         return error(ErrorCode::InvalidArgument, effect, "invalid key/revision");
+
     try {
         auto guard = impl_->lock(ctx, effect);
         if (!core::is_ok(guard)) return core::error_of(guard);
+
         auto it = impl_->records->find(physical_key(req.key));
         if (it == impl_->records->end())
             return error(ErrorCode::NotFound, effect, "record not found");
+
         auto current = impl_->decode(it->second, effect);
         if (!core::is_ok(current)) return core::error_of(current);
         if (!(core::value_of(current).revision == req.expected))
             return error(ErrorCode::Conflict, effect, "revision conflict");
+
         impl_->records->erase(it);
         return EraseReceipt{};
     } catch (const bip::interprocess_exception& e) {
@@ -338,6 +380,7 @@ Result<bool> register_shared_memory_backend(BackendFactory& factory) {
                            "shard_count", "max_record_bytes", "max_batch_items", "segment_bytes"}))
                 return error(ErrorCode::InvalidArgument, WriteEffect::NotApplied,
                              "unknown shared-memory option");
+
             SharedMemoryOptions o;
             for (const auto& kv : spec.options) {
                 if (kv.first == "segment_name")
@@ -354,6 +397,7 @@ Result<bool> register_shared_memory_backend(BackendFactory& factory) {
                     if (!parse_size(kv.second, n))
                         return error(ErrorCode::InvalidArgument, WriteEffect::NotApplied,
                                      "invalid size option");
+
                     if (kv.first == "capacity")
                         o.capacity = n;
                     else if (kv.first == "shard_count")
@@ -366,6 +410,7 @@ Result<bool> register_shared_memory_backend(BackendFactory& factory) {
                         o.segment_bytes = n;
                 }
             }
+
             return SharedMemoryStore::open(o, ctx);
         });
 }

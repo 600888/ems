@@ -21,6 +21,7 @@ class Time {
         if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) {
             throw std::runtime_error("Invalid time");
         }
+
         _hour = h;
         _minute = m;
         _second = s;
@@ -99,6 +100,7 @@ class Time {
                 return _second < t._second;
             }
         }
+
         return false;
     }
 
@@ -117,6 +119,7 @@ class Time {
                 return _second > t._second;
             }
         }
+
         return false;
     }
 
@@ -135,6 +138,7 @@ class Time {
                 return _second <= t._second;
             }
         }
+
         return false;
     }
 
@@ -153,6 +157,7 @@ class Time {
                 return _second >= t._second;
             }
         }
+
         return false;
     }
 
@@ -183,20 +188,25 @@ class Time {
         } else {
             res = std::regex_replace(res, pattern, std::to_string(_hour));
         }
+
         pattern = R"(mm)";
+
         // 单位数分钟前面补0
         if (_minute < 10) {
             res = std::regex_replace(res, pattern, "0" + std::to_string(_minute));
         } else {
             res = std::regex_replace(res, pattern, std::to_string(_minute));
         }
+
         pattern = R"(ss)";
+
         // 单位数秒钟前面补0
         if (_second < 10) {
             res = std::regex_replace(res, pattern, "0" + std::to_string(_second));
         } else {
             res = std::regex_replace(res, pattern, std::to_string(_second));
         }
+
         return res;
     }
 
@@ -212,6 +222,7 @@ class Time {
         } catch (...) {
             throw std::runtime_error("Invalid time");
         }
+
         return Time(h, m, s);
     }
 

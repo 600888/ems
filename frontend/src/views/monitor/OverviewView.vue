@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMonitorStore } from '@/stores/monitor'
 import ActionBtn from '@/components/common/ActionBtn.vue'
+
 const monitor = useMonitorStore(),
   router = useRouter()
 const keyTelemetry = computed(() => monitor.ycList.slice(0, 12))
@@ -12,9 +13,9 @@ const keyTelemetry = computed(() => monitor.ycList.slice(0, 12))
     <section class="panel min-h-0 overflow-x-auto">
       <div class="flex items-center justify-between p-4">
         <h3 class="font-semibold">遥测</h3>
-        <ActionBtn @click="router.push('/monitor/telemetry')"
-          >全部 {{ monitor.totals.yc }} 项</ActionBtn
-        >
+        <ActionBtn @click="router.push('/monitor/telemetry')">
+          全部 {{ monitor.totals.yc }} 项
+        </ActionBtn>
       </div>
       <table class="identity-table identity-table-compact">
         <thead>
@@ -39,9 +40,9 @@ const keyTelemetry = computed(() => monitor.ycList.slice(0, 12))
     <section class="panel min-h-0 overflow-x-auto">
       <div class="flex items-center justify-between p-4">
         <h3 class="font-semibold">遥信</h3>
-        <ActionBtn @click="router.push('/monitor/signals')"
-          >全部 {{ monitor.totals.yx }} 项</ActionBtn
-        >
+        <ActionBtn @click="router.push('/monitor/signals')">
+          全部 {{ monitor.totals.yx }} 项
+        </ActionBtn>
       </div>
       <table class="identity-table identity-table-compact">
         <thead>

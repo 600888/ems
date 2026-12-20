@@ -1,11 +1,13 @@
 <script setup lang="ts" generic="T extends string">
 import AppIcon from '@/components/common/AppIcon.vue'
+
 defineProps<{
   label: string
   options: readonly { value: T; label: string; icon?: string; hint?: string }[]
   modelValue: T
   disabled?: boolean
 }>()
+
 defineEmits<{ 'update:modelValue': [value: T] }>()
 </script>
 <template>
@@ -28,9 +30,10 @@ defineEmits<{ 'update:modelValue': [value: T] }>()
       "
       @click="$emit('update:modelValue', option.value)"
     >
-      <span class="flex items-center gap-2"
-        ><AppIcon v-if="option.icon" :name="option.icon" />{{ option.label }}</span
-      >
+      <span class="flex items-center gap-2">
+        <AppIcon v-if="option.icon" :name="option.icon" />
+        {{ option.label }}
+      </span>
       <span v-if="option.hint" class="mt-1 text-caption text-muted">{{ option.hint }}</span>
     </button>
   </div>

@@ -187,31 +187,38 @@ class MySqlConnection final : public detail::Connection {
         if (core::has_expired(ctx))
             return core::make_error(core::ErrorCode::DeadlineExceeded,
                                     core::WriteEffect::NotApplied, "MySQL connect deadline");
+
         const int seconds = budget_seconds(ctx);
         if (!orm.connect(options.host, options.user, options.password, options.database,
                          std::optional<int>(seconds), std::optional<int>(options.port))) {
             return mysql_error_result(orm.get_last_error_code(), core::WriteEffect::NotApplied,
                                       "connect");
         }
+
         // Reconnection inside a transaction could silently turn later statements into autocommit.
         const bool reconnect = false;
         if (mysql_options(orm.native_handle(), MYSQL_OPT_RECONNECT, &reconnect) != 0) {
             return mysql_error_result(mysql_errno(orm.native_handle()),
                                       core::WriteEffect::NotApplied, "session options");
         }
+
         auto prepared = prepare(ctx);
         if (!core::is_ok(prepared)) return prepared;
+
         if (mysql_set_character_set(orm.native_handle(), "utf8mb4") != 0) {
             return mysql_error_result(mysql_errno(orm.native_handle()),
                                       core::WriteEffect::NotApplied, "charset");
         }
+
         orm.set_enable_transaction(false);
         prepared = prepare(ctx);
         if (!core::is_ok(prepared)) return prepared;
+
         if (!orm.execute("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED")) {
             return mysql_error_result(orm.get_last_error_code(), core::WriteEffect::NotApplied,
                                       "isolation");
         }
+
         return core::ok_status();
     }
 
@@ -220,14 +227,17 @@ class MySqlConnection final : public detail::Connection {
             return core::make_error(core::ErrorCode::DeadlineExceeded,
                                     core::WriteEffect::NotApplied, "MySQL operation deadline");
         }
+
         if (!mysql_thread_ready())
             return mysql_error_result(0, core::WriteEffect::NotApplied, "thread init");
+
         const unsigned int seconds = static_cast<unsigned int>(budget_seconds(ctx));
         if (mysql_options(orm.native_handle(), MYSQL_OPT_READ_TIMEOUT, &seconds) != 0 ||
             mysql_options(orm.native_handle(), MYSQL_OPT_WRITE_TIMEOUT, &seconds) != 0) {
             return mysql_error_result(mysql_errno(orm.native_handle()),
                                       core::WriteEffect::NotApplied, "timeouts");
         }
+
         return core::ok_status();
     }
 
@@ -237,6 +247,7 @@ class MySqlConnection final : public detail::Connection {
         if (!orm.begin())
             return mysql_error_result(orm.get_last_error_code(), core::WriteEffect::NotApplied,
                                       "begin");
+
         return core::ok_status();
     }
 
@@ -246,6 +257,7 @@ class MySqlConnection final : public detail::Connection {
         if (!orm.commit())
             return mysql_error_result(orm.get_last_error_code(), core::WriteEffect::Unknown,
                                       "commit");
+
         return core::ok_status();
     }
 
@@ -255,6 +267,7 @@ class MySqlConnection final : public detail::Connection {
         if (!orm.rollback())
             return mysql_error_result(orm.get_last_error_code(), core::WriteEffect::Unknown,
                                       "rollback");
+
         return core::ok_status();
     }
 
@@ -298,6 +311,7 @@ core::Result<std::shared_ptr<detail::TransactionDatabase>> process_database(
     if (core::has_expired(ctx))
         return core::make_error(core::ErrorCode::DeadlineExceeded, core::WriteEffect::NotApplied,
                                 "MySQL initialization deadline");
+
     PoolCallContext call(ctx);
     try {
         MySqlPool::instance().init(static_cast<int>(options.max_connections), options.host,
@@ -307,11 +321,13 @@ core::Result<std::shared_ptr<detail::TransactionDatabase>> process_database(
         return mysql_error_result(ormpp::mysql{}.get_last_error_code(),
                                   core::WriteEffect::NotApplied, "pool initialization");
     }
+
     auto database = std::make_shared<detail::TransactionDatabase>(
         detail::TransactionOptions{},
         [options](const core::CallContext& context) -> core::Result<detail::ConnectionLease> {
             if (!mysql_thread_ready())
                 return mysql_error_result(0, core::WriteEffect::NotApplied, "thread init");
+
             PoolCallContext call(context);
             ormpp::mysql::reset_error();
             const auto deadline = std::min(
@@ -324,9 +340,11 @@ core::Result<std::shared_ptr<detail::TransactionDatabase>> process_database(
                 if (ormpp::mysql{}.has_error())
                     return mysql_error_result(ormpp::mysql{}.get_last_error_code(),
                                               core::WriteEffect::NotApplied, "pool borrow");
+
                 return core::make_error(core::ErrorCode::ResourceExhausted,
                                         core::WriteEffect::NotApplied, "MySQL pool exhausted");
             }
+
             return detail::ConnectionLease{
                 std::move(connection),
                 [](std::shared_ptr<detail::Connection> borrowed, bool healthy) {
@@ -349,14 +367,17 @@ core::Result<std::uint64_t> version_number(const std::string& version) {
         return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplicable,
                                 "invalid history version");
     }
+
     for (const char digit : version) {
         if (digit < '0' || digit > '9' ||
             number > (std::numeric_limits<std::uint64_t>::max() - (digit - '0')) / 10) {
             return core::make_error(core::ErrorCode::InvalidArgument,
                                     core::WriteEffect::NotApplicable, "invalid history version");
         }
+
         number = number * 10 + (digit - '0');
     }
+
     return number;
 }
 
@@ -365,6 +386,7 @@ core::Result<ValueType> parse_type(const std::string& value) {
     if (value == "integer") return ValueType::Integer;
     if (value == "boolean") return ValueType::Boolean;
     if (value == "text") return ValueType::Text;
+
     return core::make_error(core::ErrorCode::CorruptData, core::WriteEffect::NotApplicable,
                             "invalid series value type");
 }
@@ -377,12 +399,15 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
     core::Result<MySqlConnection*> session(ITransaction& tx, const core::CallContext& ctx) {
         auto borrowed = pool_->connection(tx, ctx);
         if (!core::is_ok(borrowed)) return core::error_of(borrowed);
+
         auto* connection = dynamic_cast<MySqlConnection*>(core::value_of(borrowed));
         if (!connection)
             return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplied,
                                     "not a MySQL transaction");
+
         auto prepared = connection->prepare(ctx);
         if (!core::is_ok(prepared)) return core::error_of(prepared);
+
         return connection;
     }
 
@@ -399,23 +424,28 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
                                            const core::CallContext& ctx) override {
         auto number = version_number(version);
         if (!core::is_ok(number)) return core::error_of(number);
+
         if ((scope_kind != "unit" && scope_kind != "station") || !bounded_id(scope_id) ||
             !bounded_id(point_id)) {
             return core::make_error(core::ErrorCode::InvalidArgument,
                                     core::WriteEffect::NotApplicable, "invalid history identity");
         }
+
         auto result = session(tx, ctx);
         if (!core::is_ok(result)) return core::error_of(result);
+
         auto& connection = *core::value_of(result);
         auto& orm = connection.orm;
         const auto headers = orm.query_s<mysql_rows::history_point_version>(
             "scope_kind=? AND scope_id=? AND config_version=?", scope_kind, scope_id,
             core::value_of(number));
         if (orm.has_error()) return failed(tx, connection, "version query");
+
         if (headers.empty() || !headers.front().ready_at || headers.front().ready_at->empty()) {
             return core::make_error(core::ErrorCode::NotReady, core::WriteEffect::NotApplicable,
                                     "point version not ready");
         }
+
         const auto rows = orm.query_s<mysql_rows::history_point_snapshot>(
             "scope_kind=? AND scope_id=? AND config_version=? AND point_id=?", scope_kind, scope_id,
             core::value_of(number), point_id);
@@ -424,15 +454,19 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
             return core::make_error(core::ErrorCode::InvalidArgument,
                                     core::WriteEffect::NotApplicable,
                                     "point absent from ready version");
+
         auto mapping = find_series(tx, point_id, ctx);
         if (!core::is_ok(mapping)) return core::error_of(mapping);
+
         const auto& row = rows.front();
         auto type = parse_type(row.value_type);
         if (!core::is_ok(type)) return core::error_of(type);
+
         if (core::value_of(type) != core::value_of(mapping).value_type) {
             return core::make_error(core::ErrorCode::CorruptData, core::WriteEffect::NotApplicable,
                                     "series type mismatch");
         }
+
         return PointSnapshot{row.scope_kind,
                              row.scope_id,
                              std::to_string(row.config_version),
@@ -451,8 +485,10 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
         if (!bounded_id(point_id))
             return core::make_error(core::ErrorCode::InvalidArgument,
                                     core::WriteEffect::NotApplicable, "invalid point ID");
+
         auto result = session(tx, ctx);
         if (!core::is_ok(result)) return core::error_of(result);
+
         auto& connection = *core::value_of(result);
         const auto rows =
             connection.orm.query_s<mysql_rows::history_point_series>("point_id=?", point_id);
@@ -460,8 +496,10 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
         if (rows.empty())
             return core::make_error(core::ErrorCode::NotFound, core::WriteEffect::NotApplicable,
                                     "point series not found");
+
         auto type = parse_type(rows.front().value_type);
         if (!core::is_ok(type)) return core::error_of(type);
+
         return SeriesMapping{point_id, core::value_of(type), rows.front().series_table};
     }
 
@@ -470,6 +508,7 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
         if (!bounded_id(mapping.point_id) || !valid_series_key(mapping.series_key))
             return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplied,
                                     "invalid series mapping");
+
         std::string type;
         switch (mapping.value_type) {
             case ValueType::Numeric:
@@ -488,20 +527,25 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
                 return core::make_error(core::ErrorCode::InvalidArgument,
                                         core::WriteEffect::NotApplied, "invalid series type");
         }
+
         auto result = session(tx, ctx);
         if (!core::is_ok(result)) return core::error_of(result);
+
         auto& connection = *core::value_of(result);
         const mysql_rows::history_point_series row{mapping.point_id, type, mapping.series_key};
         const auto inserted = connection.orm.insert(row);
         if (inserted == 1 && !connection.orm.has_error()) return core::ok_status();
         if (!connection.orm.has_error() || connection.orm.get_last_error_code() != 1062)
             return failed(tx, connection, "series insert", core::WriteEffect::NotApplied);
+
         auto existing = find_series(tx, mapping.point_id, ctx);
         if (!core::is_ok(existing)) return core::error_of(existing);
+
         const auto& saved = core::value_of(existing);
         if (saved.value_type != mapping.value_type || saved.series_key != mapping.series_key)
             return core::make_error(core::ErrorCode::Conflict, core::WriteEffect::NotApplied,
                                     "point series type or identity changed");
+
         return core::ok_status();
     }
 
@@ -515,26 +559,32 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
             return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplied,
                                     "invalid event identity");
         }
+
         auto result = session(tx, ctx);
         if (!core::is_ok(result)) return core::error_of(result);
+
         auto& connection = *core::value_of(result);
         auto& orm = connection.orm;
         mysql_rows::history_event_identity row{sample.event_id, sample.point_id,
                                                sample.source_time_us, sample.payload_sha256};
         const auto inserted = orm.insert(row);
         if (inserted == 1 && !orm.has_error()) return core::ok_status();
+
         if (inserted != 1 && (!orm.has_error() || orm.get_last_error_code() != 1062)) {
             return failed(tx, connection, "identity insert", core::WriteEffect::NotApplied);
         }
+
         const auto existing =
             orm.query_s<mysql_rows::history_event_identity>("event_id=?", sample.event_id);
         if (orm.has_error() || existing.empty()) return failed(tx, connection, "identity query");
+
         const auto& saved = existing.front();
         if (saved.point_id != row.point_id || saved.source_time_us != row.source_time_us ||
             saved.payload_sha256 != row.payload_sha256) {
             return core::make_error(core::ErrorCode::Conflict, core::WriteEffect::NotApplied,
                                     "event identity conflict");
         }
+
         return core::ok_status();
     }
 
@@ -546,17 +596,21 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
             return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplied,
                                     "invalid quarantine record");
         }
+
         auto result = session(tx, ctx);
         if (!core::is_ok(result)) return core::error_of(result);
+
         auto& connection = *core::value_of(result);
         auto& orm = connection.orm;
         mysql_rows::history_quarantine row{record.scope, record.stream_id, record.event_id,
                                            record.reason, record.payload};
         const auto inserted = orm.insert(row);
         if (inserted == 1 && !orm.has_error()) return core::ok_status();
+
         if (inserted != 1 && (!orm.has_error() || orm.get_last_error_code() != 1062)) {
             return failed(tx, connection, "quarantine insert", core::WriteEffect::NotApplied);
         }
+
         // Compare the BLOB in the server. Fetching it through ormpp's fixed-size text buffer
         // would truncate embedded NULs or large quarantined frames.
         const auto existing = orm.query_s<mysql_rows::QuarantineKey>(
@@ -564,10 +618,12 @@ class HistoryRepositories final : public IHistoryCatalogRepository, public IHist
             "AND BINARY reason=BINARY ? AND raw_payload=?",
             record.scope, record.stream_id, record.event_id, record.reason, record.payload);
         if (orm.has_error()) return failed(tx, connection, "quarantine query");
+
         if (existing.empty()) {
             return core::make_error(core::ErrorCode::Conflict, core::WriteEffect::NotApplied,
                                     "quarantine identity conflict");
         }
+
         return core::ok_status();
     }
 
@@ -586,14 +642,18 @@ core::Result<MySqlDatabaseContext> connect_mysql_database(const MySqlConnectionO
         return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplied,
                                 "invalid MySQL context options");
     }
+
     auto shared = process_database(options, ctx);
     if (!core::is_ok(shared)) return core::error_of(shared);
+
     auto pool = core::value_of(shared);
     auto probe = pool->begin(ctx);
     if (!core::is_ok(probe)) return core::error_of(probe);
+
     auto& tx = *std::get<0>(probe);
     auto borrowed = pool->connection(tx, ctx);
     if (!core::is_ok(borrowed)) return core::error_of(borrowed);
+
     auto& connection = *static_cast<MySqlConnection*>(core::value_of(borrowed));
     if (options.require_history_schema) {
         // Select reflected columns without rows. Missing migrations fail before the process is ready.
@@ -601,86 +661,106 @@ core::Result<MySqlDatabaseContext> connect_mysql_database(const MySqlConnectionO
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "history schema");
+
         connection.orm.query_s<mysql_rows::history_point_snapshot>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "history schema");
+
         connection.orm.query_s<mysql_rows::history_point_series>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "history schema");
+
         connection.orm.query_s<mysql_rows::history_event_identity>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "history schema");
+
         connection.orm.query_s<mysql_rows::history_quarantine>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "history schema");
     }
+
     if (options.require_configuration_schema) {
         connection.orm.query_s<CfgDeviceRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgDeviceTypeRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgTypePointRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgChannelRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgBindingRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgPointYcRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgPointYxRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgPointYkRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
+
         connection.orm.query_s<CfgPointYtRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "configuration schema");
     }
+
     if (options.require_command_schema) {
         connection.orm.query_s<CollectorCommandRow>("1=0");
         if (connection.orm.has_error())
             return mysql_error_result(connection.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "command schema");
     }
+
     if (options.require_alarm_schema) {
         auto verify = [&](auto* row) -> core::Status {
             using Row = std::remove_pointer_t<decltype(row)>;
             const auto prepared = connection.prepare(ctx);
             if (!core::is_ok(prepared)) return prepared;
+
             connection.orm.query_s<Row>("1=0");
             if (connection.orm.has_error())
                 return mysql_error_result(connection.orm.get_last_error_code(),
                                           core::WriteEffect::NotApplied, "alarm schema");
+
             return core::ok_status();
         };
+
         for (const auto& status : {verify(static_cast<detail::AlarmControlRow*>(nullptr)),
                                    verify(static_cast<detail::AlarmOutboxRow*>(nullptr)),
                                    verify(static_cast<detail::AlarmProgressRow*>(nullptr))}) {
             if (!core::is_ok(status)) return core::error_of(status);
         }
     }
+
     auto released = tx.rollback(ctx);
     if (!core::is_ok(released)) return core::error_of(released);
+
     auto repositories = std::make_shared<HistoryRepositories>(pool);
     auto device_config = std::make_shared<detail::OrmDeviceConfigRepository<MySqlConnection>>(
         [repositories](ITransaction& transaction, const core::CallContext& context) {

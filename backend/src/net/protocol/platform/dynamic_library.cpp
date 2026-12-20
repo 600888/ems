@@ -35,6 +35,7 @@ class DynamicLibrary::Impl {
                 error = "FreeLibrary failed: " + std::to_string(code);
             } catch (...) {
             }
+
             return false;
         }
 #else
@@ -44,6 +45,7 @@ class DynamicLibrary::Impl {
                 error = detail ? detail : "dlclose failed";
             } catch (...) {
             }
+
             return false;
         }
 #endif
@@ -55,15 +57,19 @@ class DynamicLibrary::Impl {
 DynamicLibrary::DynamicLibrary() : impl_(std::make_unique<Impl>()) {}
 
 DynamicLibrary::~DynamicLibrary() = default;
+
 DynamicLibrary::DynamicLibrary(DynamicLibrary&& other) noexcept = default;
+
 DynamicLibrary& DynamicLibrary::operator=(DynamicLibrary&& other) noexcept = default;
 
 bool DynamicLibrary::open(const std::string& path) {
     if (!impl_) impl_ = std::make_unique<Impl>();
+
     if (impl_->handle) {
         impl_->error = "Library is already open";
         return false;
     }
+
     try {
         const auto absolute = std::filesystem::absolute(std::filesystem::u8path(path));
 #ifdef _WIN32
@@ -84,12 +90,14 @@ bool DynamicLibrary::open(const std::string& path) {
     } catch (const std::exception& error) {
         impl_->error = error.what();
     }
+
     if (impl_->handle) impl_->error.clear();
     return impl_->handle != nullptr;
 }
 
 void* DynamicLibrary::symbol(const char* name) {
     if (!impl_) return nullptr;
+
     if (!impl_->handle || !name) {
         impl_->error = "Library is not open or symbol name is null";
         return nullptr;

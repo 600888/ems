@@ -31,6 +31,7 @@ class FakeStore final : public RealtimeStoreBase {
         if (it == records_.end()) {
             return core::make_error(ErrorCode::NotFound, WriteEffect::NotApplicable, "no record");
         }
+
         return it->second;
     }
 
@@ -42,17 +43,21 @@ class FakeStore final : public RealtimeStoreBase {
             if (it != records_.end()) {
                 return core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied, "exists");
             }
+
             WriteReceipt r;
             r.revision.opaque = "rev-" + std::to_string(++counter_);
             records_.emplace(k, Record{req.replacement, r.revision});
             return r;
         }
+
         if (it == records_.end()) {
             return core::make_error(ErrorCode::NotFound, WriteEffect::NotApplied, "missing");
         }
+
         if (!(it->second.revision == *req.expected)) {
             return core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied, "cas mismatch");
         }
+
         WriteReceipt r;
         r.revision.opaque = "rev-" + std::to_string(++counter_);
         it->second = Record{req.replacement, r.revision};
@@ -65,9 +70,11 @@ class FakeStore final : public RealtimeStoreBase {
         if (it == records_.end()) {
             return core::make_error(ErrorCode::NotFound, WriteEffect::NotApplied, "missing");
         }
+
         if (!(it->second.revision == req.expected)) {
             return core::make_error(ErrorCode::Conflict, WriteEffect::NotApplied, "cas mismatch");
         }
+
         records_.erase(it);
         return EraseReceipt{};
     }
@@ -166,10 +173,12 @@ TEST(RealtimeBatch, OverLimitReturnsPerItemInvalidArgument) {
     std::vector<RecordKey> keys(65);  // > max_batch_items(64)
     auto results = store.readMany(keys, ctx_short());
     ASSERT_EQ(results.size(), 65u);
+
     for (const auto& r : results) {
         ASSERT_FALSE(core::is_ok(r));
         EXPECT_EQ(core::error_of(r).code, ErrorCode::InvalidArgument);
     }
+
     // 读批量 effect = NotApplicable
     EXPECT_EQ(core::error_of(results[0]).effect, WriteEffect::NotApplicable);
 }

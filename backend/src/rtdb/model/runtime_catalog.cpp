@@ -27,23 +27,29 @@ constexpr std::size_t kMaxCodeLength = 64;  ///< 与 RecordKey 校验一致
  */
 bool validCode(std::string_view text, bool device_segment) {
     if (text.empty() || text.size() > kMaxCodeLength) return false;
+
     const auto alnum = [](char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
     };
+
     if (!alnum(text.front())) return false;
+
     for (std::size_t i = 0; i < text.size(); ++i) {
         const char c = text[i];
         if (!alnum(c) && c != '_' && c != '-') return false;
+
         if (c == '-' && i + 1 < text.size() && text[i + 1] >= '0' && text[i + 1] <= '9') {
             return false;
         }
     }
+
     if (device_segment) {
         for (const char* reserved :
              {"meta", "rt", "config", "stream", "command", "channel", "resource", "process"}) {
             if (text == reserved) return false;
         }
     }
+
     return true;
 }
 
@@ -51,10 +57,12 @@ std::string addressKey(const PointAddress& address) {
     std::string key = address.scope.kind == ScopeKind::Station ? "station|" : "unit|";
     key += address.scope.code;
     key += '|';
+
     for (const auto& part : address.device_path) {
         key += part;
         key += '/';
     }
+
     key += address.code;
     return key;
 }
@@ -87,10 +95,12 @@ class PathResolver {
                 issues.emplace_back("设备树节点 ID 为空");
                 continue;
             }
+
             if (node.parent_node_id == node.node_id.value()) {
                 issues.emplace_back("设备树节点父指针指向自身: " + node.node_id.value());
                 continue;
             }
+
             if (!index_.emplace(node.node_id.value(), &node).second) {
                 issues.emplace_back("设备树节点 ID 重复: " + node.node_id.value());
             }
@@ -111,6 +121,7 @@ class PathResolver {
             path.clear();
             return true;
         }
+
         const auto cached = cache_.find(node.node_id.value());
         if (cached != cache_.end()) {
             path = cached->second;
@@ -125,12 +136,16 @@ class PathResolver {
                 reason = "设备树成环，无法解析路径: " + node.node_id.value();
                 return false;
             }
+
             chain.push_back(current);
+
             if (current->parent_node_id.empty()) {
                 reason = "节点不在作用域根之下: " + node.node_id.value();
                 return false;
             }
+
             current = lookup(current->parent_node_id);
+
             if (current == nullptr) {
                 reason = "父节点不存在: " + node.node_id.value();
                 return false;
@@ -139,17 +154,21 @@ class PathResolver {
 
         std::vector<std::string> resolved;
         resolved.reserve(chain.size());
+
         for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
             if (!validCode((*it)->code, true)) {
                 reason = "设备路径段编码非法: " + (*it)->code;
                 return false;
             }
+
             resolved.push_back((*it)->code);
         }
+
         if (resolved.size() > kMaxPathDepth) {
             reason = "设备路径超过 8 级: " + node.node_id.value();
             return false;
         }
+
         cache_.emplace(node.node_id.value(), resolved);
         path = std::move(resolved);
         return true;
@@ -182,9 +201,11 @@ RuntimeCatalog::RuntimeCatalog(Scope scope, std::string config_version,
 
 bool RuntimeCatalog::addPoint(RuntimePoint point) {
     if (point.point_id.empty() || !validCode(point.address.code, false)) return false;
+
     const std::string key = addressKey(point.address);
     if (point_address_index_.count(key) != 0) return false;
     if (point_id_index_.count(point.point_id.value()) != 0) return false;
+
     point_address_index_.emplace(key, points_.size());
     point_id_index_.emplace(point.point_id.value(), points_.size());
     points_.push_back(std::move(point));
@@ -195,6 +216,7 @@ bool RuntimeCatalog::addDevice(RuntimeDevice device) {
     if (device.device_id.empty() || device.device_path.empty()) return false;
     if (!validCode(device.code, false)) return false;
     if (device_index_.count(device.device_id.value()) != 0) return false;
+
     device_index_.emplace(device.device_id.value(), devices_.size());
     devices_.push_back(std::move(device));
     return true;
@@ -203,6 +225,7 @@ bool RuntimeCatalog::addDevice(RuntimeDevice device) {
 bool RuntimeCatalog::addChannel(RuntimeChannel channel) {
     if (channel.channel_id.empty() || !validCode(channel.code, false)) return false;
     if (channel_index_.count(channel.channel_id.value()) != 0) return false;
+
     channel_index_.emplace(channel.channel_id.value(), channels_.size());
     channels_.push_back(std::move(channel));
     return true;
@@ -210,8 +233,10 @@ bool RuntimeCatalog::addChannel(RuntimeChannel channel) {
 
 bool RuntimeCatalog::addCapability(RuntimeCapability capability) {
     if (capability.device_id.empty() || capability.capability_code.empty()) return false;
+
     const std::string key = capabilityKey(capability.device_id, capability.capability_code);
     if (capability_index_.count(key) != 0) return false;
+
     capability_index_.emplace(key, capabilities_.size());
     capabilities_.push_back(std::move(capability));
     return true;
@@ -252,14 +277,17 @@ RuntimeCatalogBuildResult buildRuntimeCatalog(const DeviceTreeSnapshot& snapshot
     if (!validCode(options.scope.code, false)) {
         issues.emplace_back("作用域编码非法或为空: " + options.scope.code);
     }
+
     if (options.config_version.empty()) {
         issues.emplace_back("配置版本为空");
     }
+
     if (issues.empty()) {
         result.catalog =
             RuntimeCatalog(options.scope, options.config_version, options.activation_revision,
                            options.default_stale_after_ms);
     }
+
     if (!issues.empty()) return result;
 
     PathResolver resolver(snapshot, issues);
@@ -270,12 +298,15 @@ RuntimeCatalogBuildResult buildRuntimeCatalog(const DeviceTreeSnapshot& snapshot
         if (!rootKindMatches(node.kind, options.scope.kind) || node.code != options.scope.code) {
             continue;
         }
+
         if (root != nullptr) {
             issues.emplace_back("作用域根节点不唯一: " + options.scope.code);
             return result;
         }
+
         root = &node;
     }
+
     if (root == nullptr) {
         issues.emplace_back("找不到作用域根节点: " + options.scope.code);
         return result;
@@ -288,12 +319,15 @@ RuntimeCatalogBuildResult buildRuntimeCatalog(const DeviceTreeSnapshot& snapshot
             issues.emplace_back("作用域根不在任何站根之下: " + options.scope.code);
             return result;
         }
+
         station = resolver.lookup(station->parent_node_id);
+
         if (station == nullptr) {
             issues.emplace_back("父节点不存在: " + options.scope.code);
             return result;
         }
     }
+
     const std::string station_code = station->code;
 
     std::vector<std::string> path;
@@ -302,24 +336,29 @@ RuntimeCatalogBuildResult buildRuntimeCatalog(const DeviceTreeSnapshot& snapshot
     for (const auto& node : snapshot.nodes) {
         // 设备与部件产生状态记录；站根/单元根是作用域运行记录，不单独建设备记录。
         if (node.kind != NodeKind::Device && node.kind != NodeKind::Component) continue;
+
         if (!resolver.resolve(node, *root, path, reason)) {
             // 作用域根之外的节点（其他单元/其他站）不属于本目录，跳过；结构性问题仍报出。
             if (reason.find("不在作用域根之下") == std::string::npos) {
                 issues.emplace_back("设备 " + node.node_id.value() + ": " + reason);
             }
+
             continue;
         }
+
         if (path.empty()) {
             issues.emplace_back("设备 " + node.node_id.value() +
                                 ": 设备节点不能同时是作用域根，状态记录会与作用域记录冲突");
             continue;
         }
+
         RuntimeDevice runtime;
         runtime.device_id = node.node_id;
         runtime.code = node.code;
         runtime.scope = options.scope;
         runtime.device_path = path;
         runtime.enabled = node.enabled;
+
         if (!result.catalog.addDevice(std::move(runtime))) {
             issues.emplace_back("设备定义重复或编码非法: " + node.node_id.value());
         }
@@ -332,22 +371,28 @@ RuntimeCatalogBuildResult buildRuntimeCatalog(const DeviceTreeSnapshot& snapshot
                                 ": 归属节点不存在: " + point.owner_node_id);
             continue;
         }
+
         if (!model::point_type_matches_kind(point.point_type, point.kind)) {
             issues.emplace_back("点 " + point.point_id.value() + ": point_type 与 kind 不自洽");
             continue;
         }
+
         if (!resolver.resolve(*owner, *root, path, reason)) {
             if (reason.find("不在作用域根之下") == std::string::npos) {
                 issues.emplace_back("点 " + point.point_id.value() + ": " + reason);
             }
+
             continue;
         }
+
         RuntimePoint runtime;
         runtime.point_id = point.point_id;
+
         // 设备与部件节点都有稳定 ID；单元/站根点不挂设备。
         if (owner->kind == NodeKind::Device || owner->kind == NodeKind::Component) {
             runtime.device_id = owner->node_id;
         }
+
         runtime.address.scope = options.scope;
         runtime.address.device_path = path;
         runtime.address.code = point.code;
@@ -360,9 +405,11 @@ RuntimeCatalogBuildResult buildRuntimeCatalog(const DeviceTreeSnapshot& snapshot
         runtime.enabled = point.enabled;
         runtime.control_device_id = point.control_device_id;
         runtime.source = options.default_source;
+
         if (runtime.source.config_version.empty()) {
             runtime.source.config_version = options.config_version;
         }
+
         if (!result.catalog.addPoint(std::move(runtime))) {
             issues.emplace_back("点地址或点 ID 重复: " + point.point_id.value());
         }
@@ -374,6 +421,7 @@ RuntimeCatalogBuildResult buildRuntimeCatalog(const DeviceTreeSnapshot& snapshot
         runtime.code = channel.code;
         runtime.scope = Scope{ScopeKind::Station, station_code};
         runtime.enabled = channel.enabled;
+
         if (!result.catalog.addChannel(std::move(runtime))) {
             issues.emplace_back("通道定义重复或编码非法: " + channel.channel_id.value());
         }

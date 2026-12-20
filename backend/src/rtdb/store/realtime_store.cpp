@@ -13,11 +13,14 @@ std::string validate_record_key(const RecordKey& key) {
         return "invalid scope kind";
     if (!detail::valid_code(key.scope.code)) return "invalid scope code";
     if (key.device_path.size() > 8) return "device path depth exceeded";
+
     for (const auto& part : key.device_path)
         if (!detail::valid_code(part, true)) return "invalid/reserved device path code";
+
     if (key.kind != RecordKind::DeviceState && key.kind != RecordKind::CommandState &&
         key.kind != RecordKind::CommandRoute && !detail::valid_code(key.name))
         return "invalid point/channel code";
+
     if (key.kind == RecordKind::CommandState || key.kind == RecordKind::CommandRoute) {
         if (key.name.empty() || key.name.size() > 128) return "invalid command ID";
         for (auto c : key.name)
@@ -25,6 +28,7 @@ std::string validate_record_key(const RecordKey& key) {
                   c == '_' || c == '-'))
                 return "invalid command ID";
     }
+
     switch (key.kind) {
         case RecordKind::ChannelState:
             // ChannelState 只允许 station 作用域且设备路径为空
@@ -66,9 +70,11 @@ std::string validate_record_key(const RecordKey& key) {
         default:
             return "invalid record kind";
     }
+
     if (key.scope.code.empty()) {
         return "scope code 为空";
     }
+
     return {};
 }
 

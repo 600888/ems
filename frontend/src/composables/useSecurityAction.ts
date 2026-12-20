@@ -13,6 +13,7 @@ export interface SecurityPrompt {
   username?: string
   minimum?: number
 }
+
 export function useSecurityAction(refresh?: () => Promise<unknown>) {
   const state = reactive({
     open: false,
@@ -21,7 +22,9 @@ export function useSecurityAction(refresh?: () => Promise<unknown>) {
     blocked: false,
     prompt: null as SecurityPrompt | null,
   })
+
   let operation: ((temporary: string) => Promise<unknown>) | undefined
+
   function request(prompt: SecurityPrompt, action: (temporary: string) => Promise<unknown>) {
     state.prompt = prompt
     state.open = true
@@ -29,10 +32,13 @@ export function useSecurityAction(refresh?: () => Promise<unknown>) {
     state.blocked = false
     operation = action
   }
+
   async function confirm(password: string, temporary: string) {
     if (state.busy || state.blocked || !operation) return
+
     state.busy = true
     state.error = ''
+
     try {
       if (state.prompt?.password !== false) await identityApi.reauthenticate(password)
       await operation(temporary)
@@ -51,13 +57,16 @@ export function useSecurityAction(refresh?: () => Promise<unknown>) {
       state.busy = false
     }
   }
+
   async function cancel() {
     if (state.busy) return
+
     const reload = state.blocked
     state.open = false
     state.error = ''
     operation = undefined
     if (reload) await refresh?.()
   }
+
   return { state, request, confirm, cancel }
 }

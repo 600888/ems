@@ -38,30 +38,41 @@ CfgDeviceRow decode_CfgDeviceRow(const Json& j) {
     CfgDeviceRow row;
     if (j.count("id")) row.id = j.at("id").get<std::int64_t>();
     if (j.count("device_id")) row.device_id = j.at("device_id").get<std::string>();
+
     if (j.count("parent_device_id"))
         row.parent_device_id = j.at("parent_device_id").get<std::string>();
+
     if (j.count("node_kind")) row.node_kind = j.at("node_kind").get<std::string>();
     if (j.count("code")) row.code = j.at("code").get<std::string>();
     if (j.count("name")) row.name = j.at("name").get<std::string>();
     if (j.count("path")) row.path = j.at("path").get<std::string>();
     if (j.count("depth")) row.depth = j.at("depth").get<int>();
     if (j.count("sort_order")) row.sort_order = j.at("sort_order").get<int>();
+
     if (j.count("device_type_code"))
         row.device_type_code = j.at("device_type_code").get<std::string>();
+
     if (j.count("type_version")) row.type_version = j.at("type_version").get<std::string>();
     if (j.count("template_id")) row.template_id = j.at("template_id").get<std::string>();
+
     if (j.count("source_device_id"))
         row.source_device_id = j.at("source_device_id").get<std::string>();
+
     if (j.count("vendor")) row.vendor = j.at("vendor").get<std::string>();
     if (j.count("model")) row.model = j.at("model").get<std::string>();
+
     if (j.count("firmware_version"))
         row.firmware_version = j.at("firmware_version").get<std::string>();
+
     if (j.count("rated_power_kw")) row.rated_power_kw = j.at("rated_power_kw").get<double>();
     if (j.count("timezone")) row.timezone = j.at("timezone").get<std::string>();
+
     if (j.count("default_stale_after_ms"))
         row.default_stale_after_ms = j.at("default_stale_after_ms").get<int>();
+
     if (j.count("config_revision"))
         row.config_revision = j.at("config_revision").get<std::int64_t>();
+
     if (j.count("enabled")) row.enabled = j.at("enabled").get<int>();
     if (j.count("description")) row.description = j.at("description").get<std::string>();
     if (j.count("legacy_ref")) row.legacy_ref = j.at("legacy_ref").get<std::string>();
@@ -123,8 +134,10 @@ CfgTypePointRow decode_CfgTypePointRow(const Json& j) {
     if (j.count("value_type")) row.value_type = j.at("value_type").get<std::string>();
     if (j.count("unit")) row.unit = j.at("unit").get<std::string>();
     if (j.count("required")) row.required = j.at("required").get<int>();
+
     if (j.count("capability_codes_json"))
         row.capability_codes_json = j.at("capability_codes_json").get<std::string>();
+
     if (j.count("writable")) row.writable = j.at("writable").get<int>();
     if (j.count("stale_after_ms")) row.stale_after_ms = j.at("stale_after_ms").get<int>();
     if (j.count("sort_order")) row.sort_order = j.at("sort_order").get<int>();
@@ -150,10 +163,13 @@ Json encode(const CfgTemplateRow& row) {
 CfgTemplateRow decode_CfgTemplateRow(const Json& j) {
     CfgTemplateRow row;
     if (j.count("template_id")) row.template_id = j.at("template_id").get<std::string>();
+
     if (j.count("template_version"))
         row.template_version = j.at("template_version").get<std::string>();
+
     if (j.count("device_type_code"))
         row.device_type_code = j.at("device_type_code").get<std::string>();
+
     if (j.count("type_version")) row.type_version = j.at("type_version").get<std::string>();
     if (j.count("vendor")) row.vendor = j.at("vendor").get<std::string>();
     if (j.count("model")) row.model = j.at("model").get<std::string>();
@@ -232,8 +248,10 @@ CfgBindingRow decode_CfgBindingRow(const Json& j) {
     if (j.count("device_id")) row.device_id = j.at("device_id").get<std::string>();
     if (j.count("channel_id")) row.channel_id = j.at("channel_id").get<std::string>();
     if (j.count("device_address")) row.device_address = j.at("device_address").get<std::string>();
+
     if (j.count("profile_version"))
         row.profile_version = j.at("profile_version").get<std::string>();
+
     if (j.count("can_collect")) row.can_collect = j.at("can_collect").get<int>();
     if (j.count("can_control")) row.can_control = j.at("can_control").get<int>();
     if (j.count("can_forward")) row.can_forward = j.at("can_forward").get<int>();
@@ -285,8 +303,10 @@ CfgPointYcRow decode_CfgPointYcRow(const Json& j) {
     CfgPointYcRow row;
     if (j.count("id")) row.id = j.at("id").get<std::int64_t>();
     if (j.count("point_id")) row.point_id = j.at("point_id").get<std::string>();
+
     if (j.count("owner_device_id"))
         row.owner_device_id = j.at("owner_device_id").get<std::string>();
+
     if (j.count("binding_id")) row.binding_id = j.at("binding_id").get<std::string>();
     if (j.count("code")) row.code = j.at("code").get<std::string>();
     if (j.count("name")) row.name = j.at("name").get<std::string>();
@@ -297,8 +317,10 @@ CfgPointYcRow decode_CfgPointYcRow(const Json& j) {
     if (j.count("address_offset")) row.address_offset = j.at("address_offset").get<int>();
     if (j.count("bit_offset")) row.bit_offset = j.at("bit_offset").get<int>();
     if (j.count("register_count")) row.register_count = j.at("register_count").get<int>();
+
     if (j.count("protocol_address_json"))
         row.protocol_address_json = j.at("protocol_address_json").get<std::string>();
+
     if (j.count("wire_type")) row.wire_type = j.at("wire_type").get<std::string>();
     if (j.count("byte_order")) row.byte_order = j.at("byte_order").get<std::string>();
     if (j.count("value_type")) row.value_type = j.at("value_type").get<std::string>();
@@ -310,11 +332,15 @@ CfgPointYcRow decode_CfgPointYcRow(const Json& j) {
     if (j.count("range_max")) row.range_max = j.at("range_max").get<double>();
     if (j.count("deadband")) row.deadband = j.at("deadband").get<double>();
     if (j.count("enabled")) row.enabled = j.at("enabled").get<int>();
+
     if (j.count("disabled_reason"))
         row.disabled_reason = j.at("disabled_reason").get<std::string>();
+
     if (j.count("stale_after_ms")) row.stale_after_ms = j.at("stale_after_ms").get<int>();
+
     if (j.count("source_import_row_id"))
         row.source_import_row_id = j.at("source_import_row_id").get<std::string>();
+
     if (j.count("legacy_ref")) row.legacy_ref = j.at("legacy_ref").get<std::string>();
     if (j.count("description")) row.description = j.at("description").get<std::string>();
     if (j.count("created_at")) row.created_at = j.at("created_at").get<std::string>();
@@ -362,8 +388,10 @@ CfgPointYxRow decode_CfgPointYxRow(const Json& j) {
     CfgPointYxRow row;
     if (j.count("id")) row.id = j.at("id").get<std::int64_t>();
     if (j.count("point_id")) row.point_id = j.at("point_id").get<std::string>();
+
     if (j.count("owner_device_id"))
         row.owner_device_id = j.at("owner_device_id").get<std::string>();
+
     if (j.count("binding_id")) row.binding_id = j.at("binding_id").get<std::string>();
     if (j.count("code")) row.code = j.at("code").get<std::string>();
     if (j.count("name")) row.name = j.at("name").get<std::string>();
@@ -374,8 +402,10 @@ CfgPointYxRow decode_CfgPointYxRow(const Json& j) {
     if (j.count("address_offset")) row.address_offset = j.at("address_offset").get<int>();
     if (j.count("bit_offset")) row.bit_offset = j.at("bit_offset").get<int>();
     if (j.count("register_count")) row.register_count = j.at("register_count").get<int>();
+
     if (j.count("protocol_address_json"))
         row.protocol_address_json = j.at("protocol_address_json").get<std::string>();
+
     if (j.count("wire_type")) row.wire_type = j.at("wire_type").get<std::string>();
     if (j.count("byte_order")) row.byte_order = j.at("byte_order").get<std::string>();
     if (j.count("value_type")) row.value_type = j.at("value_type").get<std::string>();
@@ -384,14 +414,20 @@ CfgPointYxRow decode_CfgPointYxRow(const Json& j) {
     if (j.count("invert")) row.invert = j.at("invert").get<int>();
     if (j.count("enum_json")) row.enum_json = j.at("enum_json").get<std::string>();
     if (j.count("unknown_policy")) row.unknown_policy = j.at("unknown_policy").get<std::string>();
+
     if (j.count("feedback_of_point_id"))
         row.feedback_of_point_id = j.at("feedback_of_point_id").get<std::string>();
+
     if (j.count("enabled")) row.enabled = j.at("enabled").get<int>();
+
     if (j.count("disabled_reason"))
         row.disabled_reason = j.at("disabled_reason").get<std::string>();
+
     if (j.count("stale_after_ms")) row.stale_after_ms = j.at("stale_after_ms").get<int>();
+
     if (j.count("source_import_row_id"))
         row.source_import_row_id = j.at("source_import_row_id").get<std::string>();
+
     if (j.count("legacy_ref")) row.legacy_ref = j.at("legacy_ref").get<std::string>();
     if (j.count("description")) row.description = j.at("description").get<std::string>();
     if (j.count("created_at")) row.created_at = j.at("created_at").get<std::string>();
@@ -442,8 +478,10 @@ CfgPointYkRow decode_CfgPointYkRow(const Json& j) {
     CfgPointYkRow row;
     if (j.count("id")) row.id = j.at("id").get<std::int64_t>();
     if (j.count("point_id")) row.point_id = j.at("point_id").get<std::string>();
+
     if (j.count("owner_device_id"))
         row.owner_device_id = j.at("owner_device_id").get<std::string>();
+
     if (j.count("binding_id")) row.binding_id = j.at("binding_id").get<std::string>();
     if (j.count("code")) row.code = j.at("code").get<std::string>();
     if (j.count("name")) row.name = j.at("name").get<std::string>();
@@ -454,29 +492,41 @@ CfgPointYkRow decode_CfgPointYkRow(const Json& j) {
     if (j.count("address_offset")) row.address_offset = j.at("address_offset").get<int>();
     if (j.count("bit_offset")) row.bit_offset = j.at("bit_offset").get<int>();
     if (j.count("register_count")) row.register_count = j.at("register_count").get<int>();
+
     if (j.count("protocol_address_json"))
         row.protocol_address_json = j.at("protocol_address_json").get<std::string>();
+
     if (j.count("wire_type")) row.wire_type = j.at("wire_type").get<std::string>();
     if (j.count("byte_order")) row.byte_order = j.at("byte_order").get<std::string>();
     if (j.count("value_type")) row.value_type = j.at("value_type").get<std::string>();
     if (j.count("unit")) row.unit = j.at("unit").get<std::string>();
     if (j.count("write_mode")) row.write_mode = j.at("write_mode").get<std::string>();
+
     if (j.count("fixed_raw_value"))
         row.fixed_raw_value = j.at("fixed_raw_value").get<std::int64_t>();
+
     if (j.count("pulse_width_ms")) row.pulse_width_ms = j.at("pulse_width_ms").get<int>();
     if (j.count("min_interval_ms")) row.min_interval_ms = j.at("min_interval_ms").get<int>();
+
     if (j.count("write_group_key"))
         row.write_group_key = j.at("write_group_key").get<std::string>();
+
     if (j.count("feedback_json")) row.feedback_json = j.at("feedback_json").get<std::string>();
+
     if (j.count("feedback_timeout_ms"))
         row.feedback_timeout_ms = j.at("feedback_timeout_ms").get<int>();
+
     if (j.count("failure_policy")) row.failure_policy = j.at("failure_policy").get<std::string>();
     if (j.count("enabled")) row.enabled = j.at("enabled").get<int>();
+
     if (j.count("disabled_reason"))
         row.disabled_reason = j.at("disabled_reason").get<std::string>();
+
     if (j.count("stale_after_ms")) row.stale_after_ms = j.at("stale_after_ms").get<int>();
+
     if (j.count("source_import_row_id"))
         row.source_import_row_id = j.at("source_import_row_id").get<std::string>();
+
     if (j.count("legacy_ref")) row.legacy_ref = j.at("legacy_ref").get<std::string>();
     if (j.count("description")) row.description = j.at("description").get<std::string>();
     if (j.count("created_at")) row.created_at = j.at("created_at").get<std::string>();
@@ -529,8 +579,10 @@ CfgPointYtRow decode_CfgPointYtRow(const Json& j) {
     CfgPointYtRow row;
     if (j.count("id")) row.id = j.at("id").get<std::int64_t>();
     if (j.count("point_id")) row.point_id = j.at("point_id").get<std::string>();
+
     if (j.count("owner_device_id"))
         row.owner_device_id = j.at("owner_device_id").get<std::string>();
+
     if (j.count("binding_id")) row.binding_id = j.at("binding_id").get<std::string>();
     if (j.count("code")) row.code = j.at("code").get<std::string>();
     if (j.count("name")) row.name = j.at("name").get<std::string>();
@@ -541,8 +593,10 @@ CfgPointYtRow decode_CfgPointYtRow(const Json& j) {
     if (j.count("address_offset")) row.address_offset = j.at("address_offset").get<int>();
     if (j.count("bit_offset")) row.bit_offset = j.at("bit_offset").get<int>();
     if (j.count("register_count")) row.register_count = j.at("register_count").get<int>();
+
     if (j.count("protocol_address_json"))
         row.protocol_address_json = j.at("protocol_address_json").get<std::string>();
+
     if (j.count("wire_type")) row.wire_type = j.at("wire_type").get<std::string>();
     if (j.count("byte_order")) row.byte_order = j.at("byte_order").get<std::string>();
     if (j.count("value_type")) row.value_type = j.at("value_type").get<std::string>();
@@ -553,18 +607,26 @@ CfgPointYtRow decode_CfgPointYtRow(const Json& j) {
     if (j.count("range_min")) row.range_min = j.at("range_min").get<double>();
     if (j.count("range_max")) row.range_max = j.at("range_max").get<double>();
     if (j.count("min_interval_ms")) row.min_interval_ms = j.at("min_interval_ms").get<int>();
+
     if (j.count("write_group_key"))
         row.write_group_key = j.at("write_group_key").get<std::string>();
+
     if (j.count("feedback_json")) row.feedback_json = j.at("feedback_json").get<std::string>();
+
     if (j.count("feedback_timeout_ms"))
         row.feedback_timeout_ms = j.at("feedback_timeout_ms").get<int>();
+
     if (j.count("failure_policy")) row.failure_policy = j.at("failure_policy").get<std::string>();
     if (j.count("enabled")) row.enabled = j.at("enabled").get<int>();
+
     if (j.count("disabled_reason"))
         row.disabled_reason = j.at("disabled_reason").get<std::string>();
+
     if (j.count("stale_after_ms")) row.stale_after_ms = j.at("stale_after_ms").get<int>();
+
     if (j.count("source_import_row_id"))
         row.source_import_row_id = j.at("source_import_row_id").get<std::string>();
+
     if (j.count("legacy_ref")) row.legacy_ref = j.at("legacy_ref").get<std::string>();
     if (j.count("description")) row.description = j.at("description").get<std::string>();
     if (j.count("created_at")) row.created_at = j.at("created_at").get<std::string>();
@@ -611,8 +673,10 @@ CfgImportJobRow decode_CfgImportJobRow(const Json& j) {
     if (j.count("row_ok")) row.row_ok = j.at("row_ok").get<int>();
     if (j.count("row_warning")) row.row_warning = j.at("row_warning").get<int>();
     if (j.count("row_error")) row.row_error = j.at("row_error").get<int>();
+
     if (j.count("idempotency_key"))
         row.idempotency_key = j.at("idempotency_key").get<std::string>();
+
     if (j.count("submitted_by")) row.submitted_by = j.at("submitted_by").get<std::string>();
     if (j.count("submitted_at")) row.submitted_at = j.at("submitted_at").get<std::string>();
     if (j.count("finished_at")) row.finished_at = j.at("finished_at").get<std::string>();
@@ -661,15 +725,19 @@ CfgImportRow decode_CfgImportRow(const Json& j) {
     if (j.count("vendor_key")) row.vendor_key = j.at("vendor_key").get<std::string>();
     if (j.count("vendor_name")) row.vendor_name = j.at("vendor_name").get<std::string>();
     if (j.count("point_type")) row.point_type = j.at("point_type").get<std::string>();
+
     if (j.count("target_device_path"))
         row.target_device_path = j.at("target_device_path").get<std::string>();
+
     if (j.count("semantic_code")) row.semantic_code = j.at("semantic_code").get<std::string>();
     if (j.count("address_space")) row.address_space = j.at("address_space").get<std::string>();
     if (j.count("address_offset")) row.address_offset = j.at("address_offset").get<int>();
     if (j.count("bit_offset")) row.bit_offset = j.at("bit_offset").get<int>();
     if (j.count("register_count")) row.register_count = j.at("register_count").get<int>();
+
     if (j.count("protocol_address_json"))
         row.protocol_address_json = j.at("protocol_address_json").get<std::string>();
+
     if (j.count("wire_type")) row.wire_type = j.at("wire_type").get<std::string>();
     if (j.count("byte_order")) row.byte_order = j.at("byte_order").get<std::string>();
     if (j.count("value_type")) row.value_type = j.at("value_type").get<std::string>();
@@ -683,8 +751,10 @@ CfgImportRow decode_CfgImportRow(const Json& j) {
     if (j.count("confirm_note")) row.confirm_note = j.at("confirm_note").get<std::string>();
     if (j.count("confirm_by")) row.confirm_by = j.at("confirm_by").get<std::string>();
     if (j.count("confirm_at")) row.confirm_at = j.at("confirm_at").get<std::string>();
+
     if (j.count("resolved_point_id"))
         row.resolved_point_id = j.at("resolved_point_id").get<std::string>();
+
     return row;
 }
 
@@ -714,8 +784,10 @@ OpsCommStat5mRow decode_OpsCommStat5mRow(const Json& j) {
     if (j.count("avg_latency_ms")) row.avg_latency_ms = j.at("avg_latency_ms").get<int>();
     if (j.count("p95_latency_ms")) row.p95_latency_ms = j.at("p95_latency_ms").get<int>();
     if (j.count("last_valid_at")) row.last_valid_at = j.at("last_valid_at").get<std::string>();
+
     if (j.count("last_error_code"))
         row.last_error_code = j.at("last_error_code").get<std::string>();
+
     return row;
 }
 
@@ -777,6 +849,7 @@ DeviceManagementRecord decode_record(DeviceTable table, const Json& json) {
         case DeviceTable::StateLog:
             return decode_OpsStateLogRow(json);
     }
+
     throw std::invalid_argument("unknown device table");
 }
 }  // namespace ems::web

@@ -9,11 +9,13 @@ import StrategyField from './StrategyField.vue'
 import ModePicker from './ModePicker.vue'
 import TrendPanel from './TrendPanel.vue'
 import RecordTable from './RecordTable.vue'
+
 const props = defineProps<{ kind: Regulation; data: Workspace; editable: boolean }>()
 const config = defineModel<GridControl>({ required: true })
 defineEmits<{ select: [kind: Regulation] }>()
 const meta = computed(() => regulation[props.kind])
 const samples = computed(() => props.data.trends[props.kind])
+
 const metrics = computed(() => {
   const last = samples.value.at(-1)
   return [
@@ -30,11 +32,12 @@ const metrics = computed(() => {
 <template>
   <div class="strategy-columns">
     <StrategyPanel title="AGC / AVC 调度设置" icon="radio-tower">
-      <template #actions
-        ><StatusTag
+      <template #actions>
+        <StatusTag
           :tone="data.control === 'grid' ? 'ok' : 'mute'"
           :label="data.control === 'grid' ? '已获控制权' : '未接管'"
-      /></template>
+        />
+      </template>
       <ModePicker
         label="调节类型"
         :options="
@@ -49,8 +52,8 @@ const metrics = computed(() => {
       <fieldset class="strategy-fields" :disabled="!editable" :inert="!editable">
         <div class="flex items-center gap-3">
           <h3 class="strategy-section mr-auto">{{ meta.title }} · {{ meta.label }}</h3>
-          <span class="text-muted">启用 {{ meta.title }}</span
-          ><el-switch v-model="config.enabled" :aria-label="'启用 ' + meta.title" />
+          <span class="text-muted">启用 {{ meta.title }}</span>
+          <el-switch v-model="config.enabled" :aria-label="'启用 ' + meta.title" />
         </div>
         <StrategyField v-model="config.channel" label="调度通道" :options="data.channels[kind]" />
         <div class="field-pair">
@@ -66,11 +69,8 @@ const metrics = computed(() => {
         <div class="hairline" />
         <h3 class="strategy-section">通信异常处理</h3>
         <div class="field-pair">
-          <StrategyField v-model="config.heartbeat" label="心跳超时" unit="s" /><StrategyField
-            model-value="暂停该通道指令并告警"
-            label="超时动作"
-            disabled
-          />
+          <StrategyField v-model="config.heartbeat" label="心跳超时" unit="s" />
+          <StrategyField model-value="暂停该通道指令并告警" label="超时动作" disabled />
         </div>
       </fieldset>
       <InfoBar

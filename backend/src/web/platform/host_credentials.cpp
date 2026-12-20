@@ -85,6 +85,7 @@ std::string read_host_password(const std::string& prompt) { return console_line(
 
 void create_identity_key(const std::string& path) {
     if (path.empty()) throw std::invalid_argument("key path required");
+
     auto value = random_token();
 #ifdef _WIN32
     PSECURITY_DESCRIPTOR descriptor = nullptr;

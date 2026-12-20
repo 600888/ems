@@ -7,6 +7,7 @@ import Field from '@/components/strategy/StrategyField.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
+
 const props = defineProps<{
   next: Emergency
   saved: Emergency
@@ -15,8 +16,10 @@ const props = defineProps<{
   busy: boolean
   demo: boolean
 }>()
+
 defineEmits<{ confirm: [reason: string]; close: [] }>()
 const reason = ref('')
+
 const device = (d: Emergency) =>
   props.readings.devices.find((item) => item.value === d.device)?.label ?? d.device
 </script>
@@ -73,20 +76,21 @@ const device = (d: Emergency) =>
         :disabled="busy"
       />
     </div>
-    <template #footer
-      ><div class="flex flex-wrap gap-3 items-center">
-        <span class="mr-auto text-muted">{{
-          demo ? '开发演示，仅在本次演示中保存' : '保存后立即生效'
-        }}</span>
+    <template #footer>
+      <div class="flex flex-wrap gap-3 items-center">
+        <span class="mr-auto text-muted">
+          {{ demo ? '开发演示，仅在本次演示中保存' : '保存后立即生效' }}
+        </span>
         <ActionBtn :disabled="busy" @click="$emit('close')">取消</ActionBtn>
         <ActionBtn
           variant="primary"
           :disabled="!reason.trim() || reason.length > 256"
           :loading="busy"
           @click="$emit('confirm', reason.trim())"
-          >确认保存</ActionBtn
         >
-      </div></template
-    >
+          确认保存
+        </ActionBtn>
+      </div>
+    </template>
   </el-dialog>
 </template>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { watch } from 'vue'
 import { useMonitorStore } from '@/stores/monitor'
+
 const monitor = useMonitorStore()
+
 watch(
   () => monitor.pages.yx,
   () => {

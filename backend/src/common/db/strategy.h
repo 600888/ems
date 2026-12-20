@@ -11,6 +11,7 @@ constexpr std::string_view get_alias_struct_name(StrategyRow*) { return "cfg_str
 constexpr std::string_view get_alias_struct_name(StrategyRequestRow*) {
     return "ops_strategy_request";
 }
+
 YLT_REFL(StrategyRow, id, station_id, domain_id, settings_json, runtime_json)
 YLT_REFL(StrategyRequestRow, id, request_id, actor_id, payload_hash)
 inline const auto strategy_auto =
@@ -38,6 +39,7 @@ class OrmStrategyRepository final : public IStrategyRepository {
     core::Result<T> run(ITransaction& tx, const core::CallContext& ctx, Op op) {
         auto connection = acquire_(tx, ctx);
         if (!core::is_ok(connection)) return core::error_of(connection);
+
         CheckedConfigurationSession<Driver> db(*core::value_of(connection), ctx, failure_);
         try {
             return op(db);
@@ -89,6 +91,7 @@ class OrmStrategyRepository final : public IStrategyRepository {
                 auto rows = db.template query_s<StrategyRequestRow>(
                     std::string("request_id=?") + (locks_ ? " FOR UPDATE" : ""), id);
                 if (rows.empty()) return std::nullopt;
+
                 return rows.front();
             });
     }

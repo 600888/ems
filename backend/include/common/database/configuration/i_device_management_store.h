@@ -54,6 +54,7 @@ class IDeviceManagementStore {
    public:
     /** @brief 释放仓储。 */
     virtual ~IDeviceManagementStore() = default;
+
     /**
      * @brief 使用字段白名单与绑定参数读取分页；for_update 只用于短事务锁定。
      * @param[in,out] tx 同上下文事务。
@@ -63,6 +64,7 @@ class IDeviceManagementStore {
      */
     virtual core::Result<DevicePage> query(ITransaction& tx, const DeviceQuery& query,
                                            const core::CallContext& ctx) = 0;
+
     /**
      * @brief 暂存设备、通道、绑定、四遥或导入记录；不提交、不递增工程计数。
      * @param[in,out] tx 同上下文事务。
@@ -72,6 +74,7 @@ class IDeviceManagementStore {
      */
     virtual core::Status put(ITransaction& tx, const DeviceManagementRecord& row,
                              const core::CallContext& ctx) = 0;
+
     /**
      * @brief 在调用方事务内批量新增导入行，复用预编译语句，不查询或覆盖已有行。
      * @param[in,out] tx 同上下文事务，不在此接口提交。
@@ -81,6 +84,7 @@ class IDeviceManagementStore {
      */
     virtual core::Status append_import_rows(ITransaction& tx, const std::vector<CfgImportRow>& rows,
                                             const core::CallContext& ctx) = 0;
+
     /**
      * @brief 批量更新已读取的导入行，保持数据库身份与任务归属。
      * @param[in,out] tx 调用方事务，不在此提交。
@@ -90,6 +94,7 @@ class IDeviceManagementStore {
      */
     virtual core::Status update_import_rows(ITransaction& tx, const std::vector<CfgImportRow>& rows,
                                             const core::CallContext& ctx) = 0;
+
     /**
      * @brief 分批新增或更新已经过服务校验的四遥点，不查询或提交。
      * @param[in,out] tx 调用方事务。
@@ -100,6 +105,7 @@ class IDeviceManagementStore {
     virtual core::Status put_import_points(ITransaction& tx,
                                            const std::vector<DeviceManagementRecord>& points,
                                            const core::CallContext& ctx) = 0;
+
     /**
      * @brief 清空整站工程、导入记录及通信统计和状态，保留站根、类型目录及模板。
      * @param[in,out] tx 已锁定站根的调用方事务；不在此提交或递增配置修订号。

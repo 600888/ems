@@ -10,6 +10,7 @@ import type { UserMenuItem } from '@/types/ui'
 const props = defineProps<{ admin?: boolean }>()
 const auth = useAuthStore()
 const router = useRouter()
+
 const items = computed<UserMenuItem[]>(() => [
   ...(props.admin
     ? [{ key: 'monitor', label: '返回前台', icon: 'monitor', tone: 'accent' as const }]
@@ -22,6 +23,7 @@ const items = computed<UserMenuItem[]>(() => [
   { key: 'profile', label: '个人中心', icon: 'user-round', tone: 'accent' },
   { key: 'logout', label: '退出登录', icon: 'log-out', tone: 'danger' },
 ])
+
 async function select(key: string) {
   if (key === 'logout') {
     try {
@@ -30,8 +32,10 @@ async function select(key: string) {
     } catch (error) {
       ElMessage.error(errorMessage(error))
     }
+
     return
   }
+
   await router.push(
     key === 'users'
       ? '/admin/users'

@@ -11,16 +11,20 @@ import { deviceApi } from '@/api/device'
 import { useDeviceStore } from '@/stores/device'
 import { errorMessage } from '@/api/http'
 import type { EngineeringRecord } from '@/types/engineering'
+
 const route = useRoute(),
   device = useDeviceStore(),
   children = ref<EngineeringRecord[]>([]),
   tab = ref('basic'),
   error = ref(''),
   busy = ref(false)
+
 const id = computed(() => String(route.params.id))
+
 async function load() {
   busy.value = true
   error.value = ''
+
   try {
     await device.selectNode(id.value)
     children.value = (await deviceApi.list({ parent_device_id: id.value })).items
@@ -30,6 +34,7 @@ async function load() {
     busy.value = false
   }
 }
+
 watch(id, load, { immediate: true })
 </script>
 <template>
@@ -38,20 +43,23 @@ watch(id, load, { immediate: true })
     <section class="workspace-content">
       <DeviceToolbar>
         <h2 class="text-title font-semibold">{{ device.current?.name }}</h2>
-        <ActionBtn @click="tab = 'basic'">基本信息</ActionBtn
-        ><ActionBtn @click="tab = 'children'">子节点</ActionBtn
-        ><ActionBtn v-if="device.current?.node_kind === 'component'" @click="tab = 'points'"
-          >四遥点位</ActionBtn
-        >
+        <ActionBtn @click="tab = 'basic'">基本信息</ActionBtn>
+        <ActionBtn @click="tab = 'children'">子节点</ActionBtn>
+        <ActionBtn v-if="device.current?.node_kind === 'component'" @click="tab = 'points'">
+          四遥点位
+        </ActionBtn>
       </DeviceToolbar>
-      <BasicInfo v-if="tab === 'basic'" /><PointMapping v-else-if="tab === 'points'" /><AsyncContent
+      <BasicInfo v-if="tab === 'basic'" />
+      <PointMapping v-else-if="tab === 'points'" />
+      <AsyncContent
         v-else
         :loading="busy"
         :error="error"
         :empty="!children.length"
         empty-title="暂无子节点"
         @retry="load"
-        ><div class="panel overflow-x-auto">
+      >
+        <div class="panel overflow-x-auto">
           <table class="identity-table">
             <thead>
               <tr>
@@ -70,8 +78,8 @@ watch(id, load, { immediate: true })
               </tr>
             </tbody>
           </table>
-        </div></AsyncContent
-      >
+        </div>
+      </AsyncContent>
     </section>
   </div>
 </template>

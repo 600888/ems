@@ -39,11 +39,9 @@ function pick(key: string) {
       :class="open ? 'bg-panel' : 'hover:bg-panel'"
     >
       <AppIcon name="circle-user" :size="24" class="text-accent" />
-      <span
-        class="max-w-[120px] truncate text-body text-ink sm:max-w-[240px]"
-        :title="props.name"
-        >{{ props.name }}</span
-      >
+      <span class="max-w-[120px] truncate text-body text-ink sm:max-w-[240px]" :title="props.name">
+        {{ props.name }}
+      </span>
       <AppIcon
         :name="open ? 'chevron-up' : 'chevron-down'"
         :size="12"

@@ -14,6 +14,7 @@ std::string unique_id() {
         auto n = gen();
         for (int j = 0; j < 16; ++j, n >>= 4) id += "0123456789abcdef"[n & 15];
     }
+
     return id;
 }
 
@@ -29,12 +30,14 @@ T unwrap(core::Result<T> r) {
 void alarm(MySqlDatabaseContext& db, ITransaction& tx, const CfgDeviceRow& root, Json& s,
            bool issue, Millis now, const core::CallContext& ctx) {
     if (issue == (s.count("alarmId") != 0)) return;
+
     AlarmChange event;
     event.event_id = core::EventId(unique_id());
     event.event_time_us = now * 1000;
     event.station_id = core::StationId(root.device_id);
     event.device_id = core::DeviceId(root.device_id);
     event.detail = s.at("status").get<std::string>();
+
     if (issue) {
         s["alarmId"] = unique_id();
         AlarmOccurrence occurrence;
@@ -47,6 +50,7 @@ void alarm(MySqlDatabaseContext& db, ITransaction& tx, const CfgDeviceRow& root,
         event.change = occurrence;
     } else
         event.change = AlarmRecovery{};
+
     event.alarm_id = model::AlarmId(s.at("alarmId").get<std::string>());
     unwrap(db.alarms->apply(tx, event, ctx));
     if (!issue) s.erase("alarmId");
@@ -71,7 +75,9 @@ bool reconcile(Json& s, ITransaction& tx, const Plant& plant, Millis now) {
             pending.push_back(p);
         }
     }
+
     s["pending"] = pending;
+
     if (failed) {
         s["control"] = nullptr;
         s["task"] = nullptr;
@@ -80,11 +86,13 @@ bool reconcile(Json& s, ITransaction& tx, const Plant& plant, Millis now) {
         s["status"] = "设备拒绝、失败或超时，已停发，请重新接管";
         return false;
     }
+
     if (!pending.empty()) {
         s["status"] = pending.front().at("expires") <= now ? "命令结果未知，停止下发并等待核验"
                                                            : "等待设备反馈";
         return false;
     }
+
     return true;
 }
 }  // namespace
@@ -108,12 +116,15 @@ std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std
         StrategyRow row{0, root.device_id, id};
         for (auto& current : rows)
             if (current.domain_id == id) row = current;
+
         auto s = initial(id);
         s.update(Json::parse(row.runtime_json));
         s["settings"].update(Json::parse(row.settings_json));
         if (s.value("owner", "") != owner && s.value("lease", Millis(0)) > now) continue;
+
         int duration = cfg.at("cycle_ms");
         if (s.value("tick", Millis(0)) > now) throw std::runtime_error("strategy_clock_regressed");
+
         s["owner"] = owner;
         s["lease"] = now + std::max(5000, 4 * duration);
         s["cycleMs"] = duration;
@@ -121,6 +132,7 @@ std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std
         s["zone"] = root.timezone.empty() ? "Asia/Shanghai" : root.timezone;
         s["available"] = false;
         s["tick"] = now;
+
         if (s.value("revision", Millis(-1)) != root.config_revision || !s.count("binding") ||
             s["binding"] != d || s.value("armed", false) != cfg.at("enable_output").get<bool>()) {
             s["task"] = nullptr;
@@ -135,10 +147,12 @@ std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std
             s["revision"] = root.config_revision;
             s["armed"] = cfg.at("enable_output");
         }
+
         bind_domain(s, d);
         bool problem = false;
         try {
             expire(s, now);
+
             if (reconcile(s, *tx, plant, now)) {
                 check(root.enabled != 0, "station_disabled");
                 auto input = plant.sample(*tx, s, d, now);
@@ -158,25 +172,30 @@ std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std
                         if (protection.at("enabled") == true)
                             interval = std::max(
                                 interval, int(protection.at("interval").get<double>() * 1000));
+
                         if (now - s.value("lastSent", Millis(0)) < interval) {
                             s["status"] = "等待最小调节间隔";
                             deferred = true;
                             break;
                         }
                     }
+
                     if (!deferred)
                         for (const auto& p : commands) {
                             Order order{unique_id(), p.point, p.value, root.config_revision,
                                         now + std::min(3000, s["freshMs"].get<int>())};
+
                             s["pending"].push_back({{"id", order.id},
                                                     {"point", order.point},
                                                     {"value", order.value},
                                                     {"revision", order.revision},
                                                     {"expires", order.expires}});
+
                             batch.push_back(order);
                             s["lastSent"] = now;
                         }
                 }
+
                 problem = problem || s.value("gap", 0.) > 1e-6 || s.value("exportGap", 0.) > 1e-6 ||
                           (s.at("status") != "监视中" && s.at("status") != "目标在死区内" &&
                            s.at("status") != "等待设备反馈" &&
@@ -192,18 +211,22 @@ std::size_t cycle(database::MySqlDatabaseContext& db, const Json& cfg, const std
             problem = true;
             s["status"] = "策略暂停，请检查实时服务、命令状态及点位绑定";
         }
+
         alarm(db, *tx, root, s, problem, now, ctx);
         row.settings_json = s.at("settings").dump();
         s.erase("settings");
         row.runtime_json = s.dump();
         unwrap(db.strategy->save(*tx, row, ctx));
     }
+
     unwrap(tx->commit(ctx));
+
     for (const auto& command : batch) {
         check(!core::has_expired(ctx) && core::now_utc_micros() / 1000 < command.expires,
               "strategy_cycle_expired");
         plant.send(command);
     }
+
     return batch.size();
 }
 }  // namespace ems::strategy

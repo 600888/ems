@@ -28,6 +28,7 @@ const blocked = computed(() => {
   void props.now
   return alarm.confirmationBlock(alarm.detailId ? [alarm.detailId] : [])
 })
+
 watch(
   () => alarm.detailId,
   () => {
@@ -36,10 +37,12 @@ watch(
     navigationError.value = ''
   },
 )
+
 function navigate(offset: number) {
   const next = alarm.result?.items[position.value + offset]
   if (next) void alarm.openDetail(next.alarm_id)
 }
+
 async function refresh() {
   if (alarm.unresolvedIds.length) await alarm.resolveAcknowledgements()
   else {
@@ -47,10 +50,13 @@ async function refresh() {
     await alarm.openDetail(alarm.detailId)
   }
 }
+
 async function viewDevice() {
   if (!row.value) return
+
   navigationBusy.value = true
   navigationError.value = ''
+
   try {
     await useMonitorStore().selectDevice(row.value.device_id)
     await router.push('/monitor/telemetry')
@@ -60,6 +66,7 @@ async function viewDevice() {
     navigationBusy.value = false
   }
 }
+
 function viewHistory() {
   if (!row.value?.point_id) return
   void router.push({
@@ -71,6 +78,7 @@ function viewHistory() {
     },
   })
 }
+
 const eventLabels = { occurred: '告警发生', cleared: '设备恢复', acknowledged: '告警确认' }
 const qualityLabels = { good: '有效', stale: '数据陈旧', invalid: '无效', missing: '缺测' }
 </script>
@@ -138,11 +146,13 @@ const qualityLabels = { good: '有效', stale: '数据陈旧', invalid: '无效'
                 :tone="alarmLevels[row.severity].tone"
                 :label="alarmLevels[row.severity].label"
                 :dot="false"
-              /><StatusTag
+              />
+              <StatusTag
                 :tone="row.cleared_at_ms == null ? 'danger' : 'ok'"
                 :label="row.cleared_at_ms == null ? '未恢复' : '已恢复'"
                 :dot="false"
-              /><StatusTag
+              />
+              <StatusTag
                 :tone="row.acknowledgement ? 'mute' : 'warn'"
                 :label="row.acknowledgement ? '已确认' : '未确认'"
                 :dot="false"
@@ -224,8 +234,8 @@ const qualityLabels = { good: '有效', stale: '数据陈旧', invalid: '无效'
                   />
                   <div>
                     <p class="text-small">
-                      {{ alarmTime(event.at_ms) }} · {{ eventLabels[event.kind]
-                      }}<span v-if="event.display_name"> · {{ event.display_name }}</span>
+                      {{ alarmTime(event.at_ms) }} · {{ eventLabels[event.kind] }}
+                      <span v-if="event.display_name">· {{ event.display_name }}</span>
                     </p>
                     <p class="mt-1 whitespace-pre-wrap break-words text-small text-muted">
                       {{ event.detail }}
@@ -260,8 +270,9 @@ const qualityLabels = { good: '有效', stale: '数据陈旧', invalid: '无效'
                 icon="arrow-up-right"
                 :loading="navigationBusy"
                 @click="viewDevice"
-                >查看设备</ActionBtn
               >
+                查看设备
+              </ActionBtn>
               <ActionBtn
                 v-if="auth.can('history.read')"
                 size="sm"
@@ -269,11 +280,12 @@ const qualityLabels = { good: '有效', stale: '数据陈旧', invalid: '无效'
                 :disabled="!row.point_id"
                 disabled-reason="该告警未关联可查询的测点"
                 @click="viewHistory"
-                >历史趋势</ActionBtn
               >
-              <ActionBtn size="sm" icon="refresh-cw" :disabled="alarm.ackBusy" @click="refresh"
-                >刷新详情</ActionBtn
-              >
+                历史趋势
+              </ActionBtn>
+              <ActionBtn size="sm" icon="refresh-cw" :disabled="alarm.ackBusy" @click="refresh">
+                刷新详情
+              </ActionBtn>
             </div>
             <AlarmAckForm
               v-if="auth.can('alarm.ack') && !row.acknowledgement"

@@ -14,6 +14,7 @@ constexpr std::string_view get_alias_struct_name(WiringRow*) { return "ems_web`.
 constexpr std::string_view get_alias_struct_name(WiringSummary*) {
     return "ems_web`.`wiring_diagram";
 }
+
 YLT_REFL(WiringRow, station_device_id, drawing_id, name, document, created_by, updated_by,
          created_at, updated_at)
 YLT_REFL(WiringSummary, drawing_id, name, updated_at)
@@ -38,6 +39,7 @@ class OrmWiringRepository final : public IWiringRepository {
     core::Result<T> run(ITransaction& tx, const core::CallContext& ctx, Op op) {
         auto connection = acquire_(tx, ctx);
         if (!core::is_ok(connection)) return core::error_of(connection);
+
         CheckedConfigurationSession<Driver> db(*core::value_of(connection), ctx, failure_);
         try {
             return op(db);
@@ -83,9 +85,11 @@ class OrmWiringRepository final : public IWiringRepository {
                     start, station, key);
                 content += std::get<0>(next.at(0));
             }
+
             result.push_back(
                 {root, key, name, std::move(content), creator, editor, created, updated});
         }
+
         return result;
     }
 
@@ -123,6 +127,7 @@ class OrmWiringRepository final : public IWiringRepository {
         return run<std::optional<WiringRow>>(tx, ctx, [&](auto& db) -> std::optional<WiringRow> {
             auto rows = read_rows(db, station, id, false, lock);
             if (rows.empty()) return std::nullopt;
+
             return std::move(rows.front());
         });
     }
@@ -136,6 +141,7 @@ class OrmWiringRepository final : public IWiringRepository {
                 "station_device_id=? AND name=? AND drawing_id<>? LIMIT 1", row.station_device_id,
                 row.name, row.drawing_id);
             if (!same.empty()) return false;
+
             db.write(row, create ? RecordWriteMode::Insert : RecordWriteMode::Update);
             return true;
         });
@@ -175,12 +181,14 @@ class OrmWiringRepository final : public IWiringRepository {
                         "point_id";
                     break;
             }
+
             std::vector<WiringReference> result;
             auto it = ids.begin();
             while (it != ids.end()) {
                 std::array<std::string, 32> batch{};
                 for (auto& key : batch)
                     if (it != ids.end()) key = *it++;
+
                 auto rows = std::apply(
                     [&](const auto&... keys) {
                         return db.template query_s<
@@ -194,6 +202,7 @@ class OrmWiringRepository final : public IWiringRepository {
                 for (auto& [id, parent, info, enabled] : rows)
                     if (!id.empty()) result.push_back({id, parent, info, enabled != 0});
             }
+
             return result;
         });
     }

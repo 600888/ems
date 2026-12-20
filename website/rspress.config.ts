@@ -28,6 +28,7 @@ function readSidebar(directory: string): SidebarItem[] {
   )
   return meta.map((item) => {
     const route = `/${directory}/${item.name}`
+
     if (item.type === 'dir') {
       return {
         text: item.label,
@@ -36,6 +37,7 @@ function readSidebar(directory: string): SidebarItem[] {
         items: readSidebar(`${directory}/${item.name}`),
       }
     }
+
     return { text: item.label, link: item.name === 'index' ? `/${directory}/` : route }
   })
 }

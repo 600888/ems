@@ -12,6 +12,7 @@ bool has_issue(const ValidationReport& report, const char* code) {
     for (const auto& issue : report.issues) {
         if (issue.code == code) return true;
     }
+
     return false;
 }
 
@@ -39,6 +40,7 @@ struct Fixture {
         PcsDeviceModel model;
         auto type = model.definition();
         draft.capabilities = model.capabilities();
+
         for (const auto& definition : type.standard_points) {
             auto point =
                 make_standard_point(definition, core::PointId("point-" + definition.semantic_code),
@@ -54,6 +56,7 @@ struct Fixture {
             config.disabled_reason = "unsupported";
             draft.points.push_back(config);
         }
+
         catalog.device_types.push_back(std::move(type));
 
         ChannelConfig channel;
@@ -74,6 +77,7 @@ struct Fixture {
         for (auto& point : draft.points) {
             if (point.standard_code == code) return point;
         }
+
         std::abort();
     }
 

@@ -42,12 +42,16 @@ std::string load_identity_key(const std::string& path) {
         auto value = std::getenv("EMS_WEB_EDIT_KEY_FILE");
         if (value) file = value;
     }
+
     if (file.empty()) throw std::invalid_argument("identity key missing");
+
     auto native = std::filesystem::u8path(file);
     if (std::filesystem::file_size(native) > 4096) throw std::invalid_argument("identity key size");
+
     std::ifstream input(native, std::ios::binary);
     std::string key((std::istreambuf_iterator<char>(input)), {});
     if (key.size() < 32 || !input) throw std::invalid_argument("identity key size");
+
     return key;
 }
 }  // namespace ems::web

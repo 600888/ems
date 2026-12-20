@@ -19,6 +19,7 @@ json id_to_json(const std::string& value) { return json(value); }
 std::string json_to_id(const json& j, const char* field) {
     if (!j.contains(field) || j[field].is_null()) return {};
     if (j[field].is_string()) return j[field].get<std::string>();
+
     // 数字：兼容旧数字 ID 直接写入（仍按十进制文本转出）
     return std::to_string(j[field].get<std::int64_t>());
 }
@@ -31,12 +32,14 @@ core::Result<std::int64_t> json_to_i64(const json& j, const char* field) {
     if (!j.contains(field) || j[field].is_null())
         return core::make_error(core::ErrorCode::SchemaMismatch, core::WriteEffect::NotApplicable,
                                 std::string("缺少字段: ") + field);
+
     if (j[field].is_string()) {
         const std::string s = j[field].get<std::string>();
         try {
             std::size_t pos = 0;
             const std::int64_t v = std::stoll(s, &pos);
             if (pos != s.size()) throw std::invalid_argument("trailing");
+
             return v;
         } catch (...) {
             return core::make_error(core::ErrorCode::SchemaMismatch,
@@ -44,7 +47,9 @@ core::Result<std::int64_t> json_to_i64(const json& j, const char* field) {
                                     std::string(field) + " 不是合法十进制字符串: " + s);
         }
     }
+
     if (j[field].is_number_integer()) return j[field].get<std::int64_t>();
+
     return core::make_error(core::ErrorCode::SchemaMismatch, core::WriteEffect::NotApplicable,
                             std::string(field) + " 必须是十进制字符串");
 }
@@ -54,6 +59,7 @@ std::string require_str(const json& j, const char* field, bool& ok) {
         ok = false;
         return {};
     }
+
     return j[field].get<std::string>();
 }
 
@@ -86,6 +92,7 @@ core::Result<model::ValueType> parse_value_type(const std::string& s) {
     if (s == "UInt64") return model::ValueType::UInt64;
     if (s == "Double") return model::ValueType::Double;
     if (s == "String") return model::ValueType::String;
+
     return schema_error("未知 ValueType: " + s);
 }
 
@@ -96,6 +103,7 @@ core::Result<model::PointKind> parse_point_kind(const std::string& s) {
     if (s == "Status") return model::PointKind::Status;
     if (s == "Event") return model::PointKind::Event;
     if (s == "Command") return model::PointKind::Command;
+
     return schema_error("未知 PointKind: " + s);
 }
 
@@ -106,6 +114,7 @@ core::Result<model::PointType> parse_point_type(const std::string& s) {
     if (s == "YX" || s == "yx") return model::PointType::YX;
     if (s == "YK" || s == "yk") return model::PointType::YK;
     if (s == "YT" || s == "yt") return model::PointType::YT;
+
     return schema_error("未知 PointType: " + s);
 }
 
@@ -115,6 +124,7 @@ core::Result<model::WriteMode> parse_write_mode(const std::string& s) {
     if (s == "Direct") return model::WriteMode::Direct;
     if (s == "Fixed") return model::WriteMode::Fixed;
     if (s == "Scaled") return model::WriteMode::Scaled;
+
     return schema_error("未知 WriteMode: " + s);
 }
 
@@ -127,6 +137,7 @@ core::Result<std::string> encode_point_value(model::ValueType type,
     if (!model::value_matches_type(value, type)) {
         return argument_error("值与声明类型不匹配: " + std::string(value_type_name(type)));
     }
+
     json j;
     switch (type) {
         case model::ValueType::Bool:
@@ -143,6 +154,7 @@ core::Result<std::string> encode_point_value(model::ValueType type,
             if (!std::isfinite(d)) {
                 return argument_error("Double 值禁止 NaN/Inf");
             }
+
             j = d;  // double 保留 JSON number
             break;
         }
@@ -150,6 +162,7 @@ core::Result<std::string> encode_point_value(model::ValueType type,
             j = std::get<std::string>(value);
             break;
     }
+
     return j.dump();
 }
 
@@ -159,6 +172,7 @@ core::Result<model::PointValue> decode_point_value(model::ValueType type,
     if (j.is_discarded()) {
         return schema_error("PointValue JSON 解析失败");
     }
+
     switch (type) {
         case model::ValueType::Bool:
             if (!j.is_boolean()) return schema_error("期望 Bool");
@@ -166,20 +180,24 @@ core::Result<model::PointValue> decode_point_value(model::ValueType type,
         case model::ValueType::Int64: {
             if (j.is_number_integer()) return model::PointValue{j.get<std::int64_t>()};
             if (!j.is_string()) return schema_error("期望 Int64 十进制字符串");
+
             auto v = json_to_i64(json{{"v", j}}, "v");
             if (!core::is_ok(v))
                 return core::error_of(v).message.empty() ? schema_error("期望 Int64 十进制字符串")
                                                          : core::error_of(v);
+
             return model::PointValue{core::value_of(v)};
         }
         case model::ValueType::UInt64: {
             if (j.is_number_unsigned()) return model::PointValue{j.get<std::uint64_t>()};
             if (!j.is_string()) return schema_error("期望 UInt64 十进制字符串");
+
             const std::string s = j.get<std::string>();
             try {
                 std::size_t pos = 0;
                 const std::uint64_t v = std::stoull(s, &pos);
                 if (pos != s.size()) throw std::invalid_argument("trailing");
+
                 return model::PointValue{v};
             } catch (...) {
                 return schema_error("非法 UInt64 十进制字符串: " + s);
@@ -192,6 +210,7 @@ core::Result<model::PointValue> decode_point_value(model::ValueType type,
             if (!j.is_string()) return schema_error("期望 String");
             return model::PointValue{j.get<std::string>()};
     }
+
     return schema_error("未知 ValueType");
 }
 
@@ -216,16 +235,20 @@ core::Result<std::string> encode_device(const model::Device& d) {
 core::Result<model::Device> decode_device(const std::string& json_text) {
     json j = json::parse(json_text, nullptr, false);
     if (j.is_discarded()) return schema_error("Device JSON 解析失败");
+
     bool ok = true;
     model::Device d;
     d.device_id = core::DeviceId(require_str(j, "device_id", ok));
     if (!ok) return schema_error("Device 缺少必需字段 device_id");
+
     if (j.contains("parent_device_id") && !j["parent_device_id"].is_null()) {
         d.parent_device_id = core::DeviceId(json_to_id(j, "parent_device_id"));
     }
+
     if (j.contains("node_kind") && j["node_kind"].is_number_integer()) {
         d.node_kind = static_cast<model::DeviceNodeKind>(j["node_kind"].get<int>());
     }
+
     d.code = j.value("code", std::string{});
     d.name = j.value("name", std::string{});
     d.type_version_id = j.value("type_version_id", std::string{});
@@ -249,9 +272,11 @@ core::Result<std::string> encode_point(const model::PointBase& p) {
     j["value_type"] = value_type_name(p.value_type);
     j["unit"] = p.unit;
     j["enabled"] = p.enabled;
+
     if (p.feedback_of.has_value()) {
         j["feedback_of"] = id_to_json(p.feedback_of->value());
     }
+
     switch (p.point_type) {
         case model::PointType::YC: {
             const auto& q = static_cast<const model::YcPoint&>(p);
@@ -271,9 +296,11 @@ core::Result<std::string> encode_point(const model::PointBase& p) {
         case model::PointType::YK: {
             const auto& q = static_cast<const model::YkPoint&>(p);
             j["write_mode"] = write_mode_name(q.write_mode);
+
             if (q.fixed_raw_value.has_value()) {
                 j["fixed_raw_value"] = i64_to_json(*q.fixed_raw_value);
             }
+
             j["pulse_width_ms"] = q.pulse_width_ms;
             j["min_interval_ms"] = q.min_interval_ms;
             j["write_group_key"] = q.write_group_key;
@@ -292,18 +319,21 @@ core::Result<std::string> encode_point(const model::PointBase& p) {
             break;
         }
     }
+
     return j.dump();
 }
 
 core::Result<model::AnyPoint> decode_point(const std::string& json_text) {
     json j = json::parse(json_text, nullptr, false);
     if (j.is_discarded()) return schema_error("Point JSON 解析失败");
+
     bool ok = true;
 
     model::PointKind kind = model::PointKind::Telemetry;
     if (j.contains("kind") && j["kind"].is_string()) {
         auto k = parse_point_kind(j["kind"].get<std::string>());
         if (!core::is_ok(k)) return core::error_of(k);
+
         kind = core::value_of(k);
     }
 
@@ -312,8 +342,10 @@ core::Result<model::AnyPoint> decode_point(const std::string& json_text) {
     if (j.contains("point_type") && j["point_type"].is_string()) {
         auto t = parse_point_type(j["point_type"].get<std::string>());
         if (!core::is_ok(t)) return core::error_of(t);
+
         type = core::value_of(t);
     }
+
     if (!model::point_type_matches_kind(type, kind)) {
         return schema_error("四遥分类与点种类不一致: " + std::string(point_type_name(type)) + "/" +
                             point_kind_name(kind));
@@ -324,16 +356,21 @@ core::Result<model::AnyPoint> decode_point(const std::string& json_text) {
     base->point_id = core::PointId(require_str(j, "point_id", ok));
     base->owner_device_id = core::DeviceId(require_str(j, "owner_device_id", ok));
     if (!ok) return schema_error("Point 缺少必需字段 point_id/owner_device_id");
+
     base->code = j.value("code", std::string{});
     base->name = j.value("name", std::string{});
     base->kind = kind;
+
     if (j.contains("value_type") && j["value_type"].is_string()) {
         auto t = parse_value_type(j["value_type"].get<std::string>());
         if (!core::is_ok(t)) return core::error_of(t);
+
         base->value_type = core::value_of(t);
     }
+
     base->unit = j.value("unit", std::string{});
     base->enabled = get_bool(j, "enabled", true);
+
     if (j.contains("feedback_of") && !j["feedback_of"].is_null()) {
         base->feedback_of = core::PointId(json_to_id(j, "feedback_of"));
     }
@@ -359,13 +396,17 @@ core::Result<model::AnyPoint> decode_point(const std::string& json_text) {
             if (j.contains("write_mode") && j["write_mode"].is_string()) {
                 auto m = parse_write_mode(j["write_mode"].get<std::string>());
                 if (!core::is_ok(m)) return core::error_of(m);
+
                 q.write_mode = core::value_of(m);
             }
+
             if (j.contains("fixed_raw_value") && !j["fixed_raw_value"].is_null()) {
                 auto v = json_to_i64(j, "fixed_raw_value");
                 if (!core::is_ok(v)) return core::error_of(v);
+
                 q.fixed_raw_value = core::value_of(v);
             }
+
             q.pulse_width_ms = j.value("pulse_width_ms", q.pulse_width_ms);
             q.min_interval_ms = j.value("min_interval_ms", q.min_interval_ms);
             q.write_group_key = j.value("write_group_key", q.write_group_key);
@@ -384,6 +425,7 @@ core::Result<model::AnyPoint> decode_point(const std::string& json_text) {
             break;
         }
     }
+
     return point;
 }
 
@@ -406,15 +448,18 @@ core::Result<std::string> encode_binding(const model::DeviceChannelBinding& b) {
 core::Result<model::DeviceChannelBinding> decode_binding(const std::string& json_text) {
     json j = json::parse(json_text, nullptr, false);
     if (j.is_discarded()) return schema_error("DeviceChannelBinding JSON 解析失败");
+
     bool ok = true;
     model::DeviceChannelBinding b;
     b.binding_id = require_str(j, "binding_id", ok);
     b.device_id = core::DeviceId(require_str(j, "device_id", ok));
     b.channel_id = core::ChannelId(require_str(j, "channel_id", ok));
     if (!ok) return schema_error("DeviceChannelBinding 缺少必需字段");
+
     if (j.contains("operations") && j["operations"].is_array()) {
         for (const auto& op : j["operations"]) {
             if (!op.is_string()) return schema_error("operations 元素必须是字符串");
+
             const std::string s = op.get<std::string>();
             if (s == "Collect")
                 b.operations.push_back(model::BindingOp::Collect);
@@ -426,6 +471,7 @@ core::Result<model::DeviceChannelBinding> decode_binding(const std::string& json
                 return schema_error("未知 BindingOp: " + s);
         }
     }
+
     b.protocol_address = j.value("protocol_address", std::string{});
     b.version = j.value("version", std::string{});
     b.enabled = get_bool(j, "enabled", true);
@@ -438,6 +484,7 @@ core::Result<std::string> encode_vendor_route(const model::VendorPointRoute& r) 
     if (!std::isfinite(r.scale) || !std::isfinite(r.offset) || r.address_offset > 65535) {
         return argument_error("VendorPointRoute 转换系数或地址偏移非法");
     }
+
     json j;
     j["route_id"] = r.route_id;
     j["point_id"] = id_to_json(r.point_id.value());
@@ -460,18 +507,21 @@ core::Result<std::string> encode_vendor_route(const model::VendorPointRoute& r) 
 core::Result<model::VendorPointRoute> decode_vendor_route(const std::string& json_text) {
     json j = json::parse(json_text, nullptr, false);
     if (j.is_discarded()) return schema_error("VendorPointRoute JSON 解析失败");
+
     bool ok = true;
     model::VendorPointRoute r;
     r.route_id = require_str(j, "route_id", ok);
     r.point_id = core::PointId(require_str(j, "point_id", ok));
     r.binding_id = require_str(j, "binding_id", ok);
     if (!ok) return schema_error("VendorPointRoute 缺少必需字段");
+
     if ((j.contains("scale") && !j["scale"].is_number()) ||
         (j.contains("offset") && !j["offset"].is_number()) ||
         (j.contains("writable") && !j["writable"].is_boolean()) ||
         (j.contains("enabled") && !j["enabled"].is_boolean())) {
         return schema_error("VendorPointRoute 字段类型非法");
     }
+
     try {
         r.vendor_address = j.value("vendor_address", std::string{});
         r.template_key = j.value("template_key", std::string{});
@@ -488,9 +538,11 @@ core::Result<model::VendorPointRoute> decode_vendor_route(const std::string& jso
     } catch (...) {
         return schema_error("VendorPointRoute 字段类型非法");
     }
+
     if (!std::isfinite(r.scale) || !std::isfinite(r.offset) || r.address_offset > 65535) {
         return schema_error("VendorPointRoute 转换系数或地址偏移非法");
     }
+
     return r;
 }
 
@@ -506,6 +558,7 @@ core::Result<std::string> encode_forwarding_map(const model::ForwardingPointMap&
         dir = "Downstream";
     else if (m.direction == model::ForwardDirection::Bidirectional)
         dir = "Bidirectional";
+
     j["direction"] = dir;
     j["enabled"] = m.enabled;
     return j.dump();
@@ -514,12 +567,15 @@ core::Result<std::string> encode_forwarding_map(const model::ForwardingPointMap&
 core::Result<model::ForwardingPointMap> decode_forwarding_map(const std::string& json_text) {
     json j = json::parse(json_text, nullptr, false);
     if (j.is_discarded()) return schema_error("ForwardingPointMap JSON 解析失败");
+
     bool ok = true;
     model::ForwardingPointMap m;
     m.map_id = require_str(j, "map_id", ok);
     m.point_id = core::PointId(require_str(j, "point_id", ok));
     if (!ok) return schema_error("ForwardingPointMap 缺少必需字段");
+
     m.north_address = j.value("north_address", std::string{});
+
     if (j.contains("direction") && j["direction"].is_string()) {
         const std::string s = j["direction"].get<std::string>();
         if (s == "Upstream")
@@ -531,6 +587,7 @@ core::Result<model::ForwardingPointMap> decode_forwarding_map(const std::string&
         else
             return schema_error("未知 ForwardDirection: " + s);
     }
+
     m.enabled = get_bool(j, "enabled", true);
     return m;
 }

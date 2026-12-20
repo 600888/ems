@@ -4,6 +4,7 @@ import { createServer } from 'vite'
 
 let server, domain, createPreview, api, http
 const signal = new AbortController().signal
+
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' })
   domain = await server.ssrLoadModule('/src/domain/strategy.ts')
@@ -11,6 +12,7 @@ before(async () => {
   ;({ strategyApi: api } = await server.ssrLoadModule('/src/api/strategy.ts'))
   http = await server.ssrLoadModule('/src/api/http.ts')
 })
+
 after(async () => server?.close())
 
 test('模式过滤各自的调度来源，不再包含全局保护，AGC 和 AVC 可单独定位', () => {
@@ -18,15 +20,18 @@ test('模式过滤各自的调度来源，不再包含全局保护，AGC 和 AVC
   assert.equal(domain.navigation('local', 'grid', 'avc').section, 'plan')
   assert.equal(domain.navigation('remote', 'manual').section, 'agc')
   assert.equal(domain.navigation('remote', 'grid', 'avc').section, 'avc')
+
   for (const mode of ['local', 'remote'])
     for (const key of ['demand', 'export'])
       assert.equal(domain.navigation(mode, key).section, mode === 'local' ? 'plan' : 'agc')
+
   assert.equal(domain.regulation.agc.unit, 'kW')
   assert.equal(domain.regulation.avc.unit, 'kvar')
   assert.equal(domain.signed(null), '—')
   assert.equal(domain.signed(NaN), '—')
   assert.equal(domain.signed(0), '0')
 })
+
 test('保存无功参数不改变有功、控制权及其他调度域', async () => {
   const service = createPreview()
   const current = await service.load('01', signal)
@@ -40,6 +45,7 @@ test('保存无功参数不改变有功、控制权及其他调度域', async ()
   assert.equal(workspace.control, current.workspace.control)
   assert.equal((await service.load('02', signal)).workspace.settings.avc.max, 150)
 })
+
 test('CSV 支持相邻时段和午夜边界，拒绝重叠、越界和空值', () => {
   const rows = domain.parsePeriods(
     '开始时间,结束时间,功率\r\n12:00,24:00,+200\r\n00:00,12:00,-120.5',
@@ -52,6 +58,7 @@ test('CSV 支持相邻时段和午夜边界，拒绝重叠、越界和空值', (
   assert.throws(() => domain.parsePeriods('23:00,24:01,50'), /结束时间/)
   assert.throws(() => domain.parsePeriods('23:00,24:00,'), /功率/)
 })
+
 test('线性计划过零分别累计充放电量，缺失时段不参与插值', () => {
   const periods = domain.parsePeriods('00:00,01:00,100\n01:00,02:00,-100\n03:00,04:00,100')
   const [first, second] = domain.planSegments({ periods, interpolation: 'linear' })
@@ -60,6 +67,7 @@ test('线性计划过零分别累计充放电量，缺失时段不参与插值',
   assert.equal(second.negative, 100)
   assert.equal(domain.planSegments({ periods, interpolation: 'step' })[0].positive, 100)
 })
+
 test('按站端日期及重复周期判定有效计划', async () => {
   const { workspace: w } = await createPreview().load('01', signal)
   const friday = Date.parse('2026-10-30T16:00:00Z')
@@ -68,6 +76,7 @@ test('按站端日期及重复周期判定有效计划', async () => {
   w.settings.plan.to = '2026-10-26'
   assert.equal(domain.canTakeOver(w, 'plan'), false)
 })
+
 test('无权、未就绪、只读或离线来源无法接管', async () => {
   const { workspace: w } = await createPreview().load('01', signal)
   assert.equal(domain.canTakeOver(w, 'vpp', 'v1'), true)
@@ -83,6 +92,7 @@ test('无权、未就绪、只读或离线来源无法接管', async () => {
   w.canControl = false
   assert.equal(domain.canTakeOver(w, 'manual'), false)
 })
+
 test('当前分项校验功率边界、空值、窗口预算与操作原因', async () => {
   const {
     workspace: { settings: s },
@@ -96,6 +106,7 @@ test('当前分项校验功率边界、空值、窗口预算与操作原因', as
   assert.ok(domain.validate('demand', s))
   assert.match(domain.validate('manual', s), /原因/)
 })
+
 test('策略请求仅提交当前分项及并发条件，拒收其他调度域和缺失曲线的响应', async (t) => {
   const originalWindow = globalThis.window
   globalThis.window = { setTimeout, clearTimeout }
@@ -116,6 +127,7 @@ test('策略请求仅提交当前分项及并发条件，拒收其他调度域�
   assert.equal(options.headers['X-CSRF-Token'], 'test-token')
   const { request_id, ...body } = JSON.parse(options.body)
   assert.ok(request_id)
+
   assert.deepEqual(body, {
     domain: '01',
     expected_control: 'plan',
@@ -124,11 +136,13 @@ test('策略请求仅提交当前分项及并发条件，拒收其他调度域�
     section: 'avc',
     value: workspace.settings.avc,
   })
+
   await assert.rejects(api.load('02', signal), { reason: 'invalid_strategy' })
   delete workspace.power.events.di
   await assert.rejects(api.load('01', signal), { reason: 'invalid_strategy' })
   delete workspace.power
   const station = await api.load('01', signal)
+
   for (const section of ['demand', 'export']) {
     await api.submit(station, domain.configChange(station.workspace.settings, section))
     const payload = JSON.parse(fetch.mock.calls.at(-1).arguments[1].body)
@@ -136,6 +150,7 @@ test('策略请求仅提交当前分项及并发条件，拒收其他调度域�
     assert.deepEqual(payload.value, workspace.settings[section])
     assert.equal(payload.kind, 'configure')
   }
+
   delete workspace.trends.avc
   await assert.rejects(api.submit(current, domain.configChange(workspace.settings, 'agc')), {
     reason: 'invalid_strategy',

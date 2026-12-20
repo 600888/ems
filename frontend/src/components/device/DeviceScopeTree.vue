@@ -15,10 +15,13 @@ const props = withDefaults(
   }>(),
   { title: '设备目录', width: 288 },
 )
+
 const keyword = defineModel<string>('keyword', { default: '' })
 const emit = defineEmits<{ select: [node: DeviceNode] }>()
+
 const filteredTree = computed(() => {
   const term = keyword.value.trim().toLocaleLowerCase()
+
   const filter = (nodes: DeviceNode[]): DeviceNode[] =>
     nodes.flatMap((node) => {
       const children = filter(node.children ?? [])
@@ -28,6 +31,7 @@ const filteredTree = computed(() => {
         ? [{ ...node, children }]
         : []
     })
+
   return filter(props.tree)
 })
 </script>
@@ -96,12 +100,13 @@ const filteredTree = computed(() => {
               class="truncate text-small"
               :class="data.id === modelValue ? 'font-semibold text-ink' : 'text-muted'"
               :title="data.name"
-              >{{ data.name }}</span
             >
+              {{ data.name }}
+            </span>
             <div class="flex-1" />
-            <span v-if="counts && counts[data.id]" class="text-small tabular-nums text-warn">{{
-              counts[data.id]
-            }}</span>
+            <span v-if="counts && counts[data.id]" class="text-small tabular-nums text-warn">
+              {{ counts[data.id] }}
+            </span>
             <i
               v-else-if="!counts && data.status"
               class="dot"

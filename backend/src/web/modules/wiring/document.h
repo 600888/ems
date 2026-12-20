@@ -26,16 +26,19 @@ struct WiringCheck {
  * @return 解析结果，失败抛 ApiError 或 Json 异常。
  */
 Json parse_wiring(std::string_view body);
+
 /** @brief 检查规范小写图纸标识。
  * @param[in] id 候选标识。
  * @return 是否符合 UUID 格式。
  */
 bool drawing_id_valid(const std::string& id);
+
 /** @brief 规范化图名和数字并检查结构及图内引用。
  * @param[in,out] doc 可修改的正文。
  * @return 校验结果，未知字段抛 ApiError。
  */
 WiringCheck check_document(Json& doc);
+
 /** @brief 读取存储正文并核对摘要列。
  * @param[in] row 仓储行。
  * @param[out] check 结构诊断。

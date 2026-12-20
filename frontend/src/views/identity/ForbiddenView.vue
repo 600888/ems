@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import { useAuthStore } from '@/stores/auth'
+
 const auth = useAuthStore(),
   router = useRouter()
 </script>
@@ -15,9 +16,8 @@ const auth = useAuthStore(),
       tone="danger"
       :min-height="320"
       class="w-full max-w-[540px]"
-      ><ActionBtn variant="primary" @click="router.replace(auth.landing)"
-        >返回工作台</ActionBtn
-      ></EmptyState
     >
+      <ActionBtn variant="primary" @click="router.replace(auth.landing)">返回工作台</ActionBtn>
+    </EmptyState>
   </div>
 </template>

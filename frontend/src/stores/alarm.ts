@@ -14,6 +14,7 @@ export const useAlarmStore = defineStore('alarm', () => {
   const tree = ref<DeviceNode[]>([]),
     treeLoading = ref(false),
     treeError = ref('')
+
   const filters = ref<AlarmFilters>({
     view: 'active',
     device_root_id: '',
@@ -22,6 +23,7 @@ export const useAlarmStore = defineStore('alarm', () => {
     recovery: '',
     keyword: '',
   })
+
   const page = ref(1),
     pageSize = ref(8),
     result = ref<AlarmPage | null>(null)
@@ -31,11 +33,13 @@ export const useAlarmStore = defineStore('alarm', () => {
     receivedAt = ref(0)
   const paused = ref(false),
     selectedIds = ref<string[]>([])
+
   const detail = ref<AlarmDetail | null>(null),
     detailId = ref(''),
     detailLoading = ref(false),
     detailError = ref(''),
     detailReceivedAt = ref(0)
+
   const ackBusy = ref(false),
     actionError = ref(''),
     notice = ref(''),
@@ -43,11 +47,13 @@ export const useAlarmStore = defineStore('alarm', () => {
   const unresolvedIds = ref<string[]>([]),
     resolving = ref(false),
     exporting = ref(false)
+
   let sessionEpoch = 0,
     queryEpoch = 0,
     detailEpoch = 0,
     treeEpoch = 0,
     exportEpoch = 0
+
   let queryController: AbortController | undefined,
     detailController: AbortController | undefined,
     exportController: AbortController | undefined
@@ -58,6 +64,7 @@ export const useAlarmStore = defineStore('alarm', () => {
   const allowedTree = computed(() =>
     scopedDeviceTree(tree.value, auth.session?.scope_mode, auth.session?.scopes ?? []),
   )
+
   const canRead = () => auth.can('alarm.read')
 
   function stopQueries() {
@@ -65,8 +72,10 @@ export const useAlarmStore = defineStore('alarm', () => {
     queryController?.abort()
     loading.value = false
   }
+
   function closeDetail() {
     if (ackBusy.value) return
+
     detailEpoch++
     detailController?.abort()
     detail.value = null
@@ -75,6 +84,7 @@ export const useAlarmStore = defineStore('alarm', () => {
     detailReceivedAt.value = 0
     detailLoading.value = false
   }
+
   function deactivate() {
     sessionEpoch++
     ackBusy.value = false
@@ -86,12 +96,15 @@ export const useAlarmStore = defineStore('alarm', () => {
     exporting.value = false
     selectedIds.value = []
   }
+
   async function loadTree() {
     if (!canRead()) return
+
     const owner = ++treeEpoch,
       session = sessionEpoch
     treeLoading.value = true
     treeError.value = ''
+
     try {
       const nodes = await deviceApi.tree()
       if (owner === treeEpoch && session === sessionEpoch) tree.value = nodes
@@ -101,19 +114,24 @@ export const useAlarmStore = defineStore('alarm', () => {
       if (owner === treeEpoch && session === sessionEpoch) treeLoading.value = false
     }
   }
+
   async function query() {
     if (!canRead()) return false
+
     const validation = alarmFilterError(filters.value)
+
     if (validation) {
       error.value = validation
       return false
     }
+
     queryController?.abort()
     const controller = new AbortController(),
       owner = ++queryEpoch,
       session = sessionEpoch
     queryController = controller
     loading.value = true
+
     try {
       const { data: next, meta } = await alarmApi.query(
         { ...filters.value },
@@ -121,6 +139,7 @@ export const useAlarmStore = defineStore('alarm', () => {
         pageSize.value,
         controller.signal,
       )
+
       if (owner !== queryEpoch || session !== sessionEpoch) return false
       if (
         !Array.isArray(next.items) ||
@@ -129,14 +148,18 @@ export const useAlarmStore = defineStore('alarm', () => {
         !Number.isFinite(next.total)
       )
         throw new Error('告警查询响应异常，请刷新后重试')
+
       // 末页记录减少后自动退回有效页，不留空白的越界页。
       const last = Math.max(1, Math.ceil(next.total / pageSize.value))
+
       if (page.value > last) {
         page.value = last
         return await query()
       }
+
       result.value = next
       const archive = meta.alarm_archive
+
       archivePending.value =
         archive &&
         typeof archive === 'object' &&
@@ -145,6 +168,7 @@ export const useAlarmStore = defineStore('alarm', () => {
         archive.pending > 0
           ? archive.pending
           : 0
+
       receivedAt.value = Date.now()
       error.value = ''
       selectedIds.value = selectedIds.value.filter((id) =>
@@ -158,8 +182,10 @@ export const useAlarmStore = defineStore('alarm', () => {
       if (owner === queryEpoch && session === sessionEpoch) loading.value = false
     }
   }
+
   async function applyFilters(next: AlarmFilters) {
     if (ackBusy.value) return
+
     stopQueries()
     closeDetail()
     filters.value = { ...next, keyword: next.keyword.trim() }
@@ -171,8 +197,10 @@ export const useAlarmStore = defineStore('alarm', () => {
     notice.value = ''
     return query()
   }
+
   async function paginate(next: number, size = pageSize.value) {
     if (ackBusy.value) return
+
     stopQueries()
     page.value = size === pageSize.value ? next : 1
     pageSize.value = size
@@ -181,8 +209,10 @@ export const useAlarmStore = defineStore('alarm', () => {
     selectedIds.value = []
     return query()
   }
+
   async function openDetail(id: string) {
     if (!id || !canRead() || ackBusy.value) return
+
     detailController?.abort()
     const controller = new AbortController(),
       owner = ++detailEpoch,
@@ -193,14 +223,18 @@ export const useAlarmStore = defineStore('alarm', () => {
     detailError.value = ''
     detailReceivedAt.value = 0
     detailLoading.value = true
+
     try {
       const value = await alarmApi.detail(id, controller.signal)
       if (owner !== detailEpoch || session !== sessionEpoch) return
       if (value.alarm_id !== id || !Array.isArray(value.events)) throw new Error('告警详情响应异常')
+
       detail.value = value
       detailReceivedAt.value = Date.now()
+
       if (value.acknowledgement && unresolvedIds.value.includes(id)) {
         unresolvedIds.value = unresolvedIds.value.filter((pending) => pending !== id)
+
         if (!unresolvedIds.value.length) {
           actionError.value = ''
           notice.value = '已读取服务端记录，告警确认结果已核实。'
@@ -213,11 +247,13 @@ export const useAlarmStore = defineStore('alarm', () => {
       if (owner === detailEpoch && session === sessionEpoch) detailLoading.value = false
     }
   }
+
   function confirmationBlock(ids: string[], now = Date.now()) {
     if (!auth.can('alarm.ack')) return '当前账号没有告警确认权限'
     if (ackBusy.value || resolving.value) return '正在处理，请稍候'
     if (loading.value || detailLoading.value) return '正在刷新告警状态，请稍候'
     if (unresolvedIds.value.length) return '上次提交结果未确认，请先刷新确认结果'
+
     const timestamp =
       ids.length === 1 && detail.value?.alarm_id === ids[0]
         ? detailReceivedAt.value
@@ -225,24 +261,31 @@ export const useAlarmStore = defineStore('alarm', () => {
     if (!timestamp || now - timestamp > ALARM_FRESH_MS || error.value)
       return '告警状态已过期或连接中断，请先刷新数据'
     if (!ids.length) return '请先选择要确认的告警'
+
     return ''
   }
+
   async function acknowledge(ids: string[], remark: string) {
     const blocked = confirmationBlock(ids) || alarmRemarkError(remark)
+
     if (blocked) {
       actionError.value = blocked
       return false
     }
+
     const unique = [...new Set(ids)],
       session = sessionEpoch
+
     if (unique.length > 200) {
       actionError.value = '单次最多确认 200 条告警'
       return false
     }
+
     ackBusy.value = true
     actionError.value = ''
     notice.value = ''
     let succeeded = false
+
     try {
       const reply = await alarmApi.acknowledge(unique, remark.trim())
       if (session !== sessionEpoch) return false
@@ -256,6 +299,7 @@ export const useAlarmStore = defineStore('alarm', () => {
         )
       )
         throw new ApiError(502, 'invalid_response', '确认结果不完整', 'Unknown')
+
       const done = reply.items.filter((item) => item.status === 'acknowledged').length
       const skipped = reply.items.filter((item) => item.status === 'already_acknowledged').length
       const failed = reply.items.filter((item) => item.status === 'failed')
@@ -268,6 +312,7 @@ export const useAlarmStore = defineStore('alarm', () => {
       succeeded = !failed.length
     } catch (cause) {
       if (session !== sessionEpoch) return false
+
       const unknown = !(cause instanceof ApiError) || cause.effect === 'Unknown'
       if (unknown) unresolvedIds.value = unique
       actionError.value =
@@ -275,21 +320,27 @@ export const useAlarmStore = defineStore('alarm', () => {
     } finally {
       if (session === sessionEpoch) ackBusy.value = false
     }
+
     if (session === sessionEpoch) {
       await query()
       if (detailId.value) await openDetail(detailId.value)
     }
+
     return succeeded
   }
+
   async function resolveAcknowledgements() {
     if (!canRead() || resolving.value || ackBusy.value) return
+
     const session = sessionEpoch,
       ids = [...unresolvedIds.value]
     resolving.value = true
+
     try {
       const rows = await Promise.all(ids.map((id) => alarmApi.detail(id)))
       if (session !== sessionEpoch) return
       if (rows.some((row, i) => row.alarm_id !== ids[i])) throw new Error('确认结果响应异常')
+
       const pending = rows.filter((row) => !row.acknowledgement)
       unresolvedIds.value = []
       selectedIds.value = pending.map((row) => row.alarm_id)
@@ -304,18 +355,22 @@ export const useAlarmStore = defineStore('alarm', () => {
       if (session === sessionEpoch) resolving.value = false
     }
   }
+
   async function exportRows(): Promise<AlarmRecord[] | null> {
     if (!canRead() || exporting.value || !result.value || error.value) return null
+
     const session = sessionEpoch,
       owner = ++exportEpoch,
       controller = new AbortController()
     exportController = controller
     exporting.value = true
+
     try {
       const value = await alarmApi.export({ ...filters.value }, controller.signal)
       if (session !== sessionEpoch || owner !== exportEpoch) return null
       if (!Array.isArray(value.items) || value.items.length > 10000)
         throw new Error('导出结果超出限制')
+
       notice.value = value.truncated
         ? '导出已达 10000 条上限，请缩小查询范围。'
         : `已导出 ${value.items.length} 条告警记录。`
@@ -326,11 +381,13 @@ export const useAlarmStore = defineStore('alarm', () => {
         notice.value = errorMessage(cause)
         noticeTone.value = 'warn'
       }
+
       return null
     } finally {
       if (session === sessionEpoch && owner === exportEpoch) exporting.value = false
     }
   }
+
   // 轮询会话只更新时间戳时不清空；身份、权限或资源范围变化立即隔离所有异步结果。
   watch(
     () =>
@@ -351,6 +408,7 @@ export const useAlarmStore = defineStore('alarm', () => {
       treeError.value = ''
       result.value = null
       receivedAt.value = 0
+
       filters.value = {
         view: 'active',
         device_root_id: '',
@@ -359,6 +417,7 @@ export const useAlarmStore = defineStore('alarm', () => {
         recovery: '',
         keyword: '',
       }
+
       page.value = 1
       paused.value = false
       error.value = ''

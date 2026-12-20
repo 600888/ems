@@ -35,11 +35,14 @@ const hours = ref(12)
 const editing = ref(false)
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const paused = ref(motion.matches)
+
 function syncMotion() {
   paused.value = motion.matches
 }
+
 motion.addEventListener('change', syncMotion)
 onBeforeUnmount(() => motion.removeEventListener('change', syncMotion))
+
 const {
   readings,
   updated,
@@ -59,7 +62,9 @@ const {
   alarmStatus,
   historyStatus,
 } = useDashboard(mode, hours)
+
 const demo = computed(() => mode.value !== 'live')
+
 const energy = [
   ['generation', '光伏发电', Sun, 'pv'],
   ['charge', '储能充电', BatteryCharging, 'storage'],
@@ -68,7 +73,9 @@ const energy = [
   ['discharge', '储能放电', Battery, 'storage'],
   ['feed', '余电上网', ArrowUpRight, 'grid'],
 ] as const
+
 const chargeState = computed(() => flowState('storage', readings.value.storage).state)
+
 const ticks = computed(() => {
   const values = series.value.flatMap((s) => s.values.map((v) => v ?? 0))
   const min = Math.min(0, ...values),
@@ -82,15 +89,21 @@ const ticks = computed(() => {
     ? [1, 0.5, 0]
     : Array.from({ length: top - bottom + 1 }, (_, i) => Number(((top - i) * step).toPrecision(5)))
 })
+
 const clock = (time: number) => alarmTime(time, true)
+
 const axis = (time: number) => clock(time).slice(0, 5)
+
 const page = ref<HTMLElement>()
 const full = ref(false)
+
 function sync() {
   full.value = document.fullscreenElement === page.value
 }
+
 document.addEventListener('fullscreenchange', sync)
 onBeforeUnmount(() => document.removeEventListener('fullscreenchange', sync))
+
 async function toggleFull() {
   try {
     if (full.value) await document.exitFullscreen()
@@ -104,46 +117,51 @@ async function toggleFull() {
   <div ref="page" class="dashboard">
     <header class="overview-bar">
       <h1>运行概览</h1>
-      <span class="station truncate">{{
-        demo ? '华东示范储能站' : (station?.name ?? '站端')
-      }}</span>
+      <span class="station truncate">
+        {{ demo ? '华东示范储能站' : (station?.name ?? '站端') }}
+      </span>
       <router-link class="strategy" to="/monitor/strategy">
-        <span class="text-muted">控制模式</span> {{ control || '查看策略' }}
+        <span class="text-muted">控制模式</span>
+        {{ control || '查看策略' }}
         <ChevronRight :size="16" />
       </router-link>
       <div class="tools">
-        <span v-if="demo" class="weather"
-          ><component :is="mode === 'noon' ? Sun : Sunset" class="text-warn" :size="20" /> 晴
-          {{ mode === 'noon' ? 26 : 23 }} °C</span
-        >
+        <span v-if="demo" class="weather">
+          <component :is="mode === 'noon' ? Sun : Sunset" class="text-warn" :size="20" />
+          晴 {{ mode === 'noon' ? 26 : 23 }} °C
+        </span>
         <span
           class="source"
           :class="!demo && status === '实时更新' ? 'text-ok' : 'text-warn'"
           role="status"
         >
-          <RefreshCw v-if="!demo" :size="15" />{{ status }}
+          <RefreshCw v-if="!demo" :size="15" />
+          {{ status }}
           <time v-if="updated">{{ clock(updated) }}</time>
         </span>
         <button v-if="!demo && !station" class="text-accent" @click="retry++">重试</button>
-        <ActionBtn v-if="!demo && station" size="sm" @click="editing = true"
-          ><Settings2 :size="15" />测点设置</ActionBtn
-        >
+        <ActionBtn v-if="!demo && station" size="sm" @click="editing = true">
+          <Settings2 :size="15" />
+          测点设置
+        </ActionBtn>
         <select v-model="mode" aria-label="数据模式">
           <option value="live">实时监视</option>
           <option value="noon">午间演示</option>
           <option value="evening">傍晚演示</option>
         </select>
-        <ActionBtn size="sm" @click="toggleFull"
-          ><component :is="full ? Minimize : Maximize" :size="15" />{{
-            full ? '退出全屏' : '全屏'
-          }}</ActionBtn
-        >
+        <ActionBtn size="sm" @click="toggleFull">
+          <component :is="full ? Minimize : Maximize" :size="15" />
+          {{ full ? '退出全屏' : '全屏' }}
+        </ActionBtn>
       </div>
     </header>
     <div class="overview-grid">
       <section class="energy-map">
         <header>
-          <h2><Workflow />{{ demo ? '能量流向演示' : '实时能量流向' }}</h2>
+          <h2>
+            <Workflow />
+            {{ demo ? '能量流向演示' : '实时能量流向' }}
+          </h2>
           <button
             type="button"
             class="mr-auto inline-flex items-center gap-1 rounded p-1 text-small text-muted hover:bg-raised hover:text-ink"
@@ -154,18 +172,28 @@ async function toggleFull() {
             <component :is="paused ? Play : Pause" :size="16" />
             <span v-if="paused" class="hidden sm:inline">播放</span>
           </button>
-          <router-link to="/monitor/wiring">查看主接线图<ChevronRight /></router-link>
+          <router-link to="/monitor/wiring">
+            查看主接线图
+            <ChevronRight />
+          </router-link>
         </header>
         <EnergyFlow :readings="readings" :paused="paused" />
       </section>
       <section class="battery-state">
         <header>
-          <h2><BatteryCharging />储能状态</h2>
-          <router-link to="/monitor/overview">设备监视<ChevronRight /></router-link>
+          <h2>
+            <BatteryCharging />
+            储能状态
+          </h2>
+          <router-link to="/monitor/overview">
+            设备监视
+            <ChevronRight />
+          </router-link>
         </header>
         <div class="battery-body">
           <div class="soc" :style="{ '--soc': (readings.soc ?? 0) + '%' }">
-            <strong>{{ formatValue(readings.soc, 1) }}%</strong><span>SOC</span>
+            <strong>{{ formatValue(readings.soc, 1) }}%</strong>
+            <span>SOC</span>
           </div>
           <dl>
             <div>
@@ -191,15 +219,17 @@ async function toggleFull() {
       </section>
       <section class="daily">
         <header>
-          <h2><ChartColumn />今日电量</h2>
+          <h2>
+            <ChartColumn />
+            今日电量
+          </h2>
           <span class="text-muted">MWh</span>
         </header>
         <dl>
           <div v-for="[key, title, icon, tone] in energy" :key="key">
             <dt>
-              <component :is="icon" :size="17" :style="{ color: 'var(--' + tone + ')' }" />{{
-                title
-              }}
+              <component :is="icon" :size="17" :style="{ color: 'var(--' + tone + ')' }" />
+              {{ title }}
             </dt>
             <dd>{{ formatValue(readings[key]) }}</dd>
           </div>
@@ -207,11 +237,16 @@ async function toggleFull() {
       </section>
       <section class="trend">
         <header>
-          <h2><ChartSpline />功率趋势 <small>MW</small></h2>
+          <h2>
+            <ChartSpline />
+            功率趋势
+            <small>MW</small>
+          </h2>
           <div class="legend">
-            <span v-for="k in branches" :key="k"
-              ><i :style="{ background: 'var(--' + k + ')' }" />{{ legend[k] }}</span
-            >
+            <span v-for="k in branches" :key="k">
+              <i :style="{ background: 'var(--' + k + ')' }" />
+              {{ legend[k] }}
+            </span>
           </div>
           <select v-model.number="hours" aria-label="功率趋势时间范围">
             <option v-for="h in [1, 6, 12, 24]" :key="h" :value="h">近 {{ h }} 小时</option>
@@ -231,9 +266,14 @@ async function toggleFull() {
       <section class="alerts">
         <header>
           <h2>
-            <BellRing />活动告警 <small v-if="alarmCount != null">{{ alarmCount }}</small>
+            <BellRing />
+            活动告警
+            <small v-if="alarmCount != null">{{ alarmCount }}</small>
           </h2>
-          <router-link v-if="canAlarm" to="/alarms">告警中心<ChevronRight /></router-link>
+          <router-link v-if="canAlarm" to="/alarms">
+            告警中心
+            <ChevronRight />
+          </router-link>
         </header>
         <div v-if="alarmStatus" class="empty">{{ alarmStatus }}</div>
         <ul v-else>

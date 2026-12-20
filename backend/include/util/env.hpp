@@ -95,6 +95,7 @@ inline std::string transpondConfDir() {
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
+
     return path;
 }
 
@@ -105,6 +106,7 @@ inline std::string emsMqttCloudConfDir() {
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
+
     return path;
 }
 
@@ -115,6 +117,7 @@ inline std::string emsProvdConfDir() {
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
+
     return path;
 }
 
@@ -125,6 +128,7 @@ inline std::string wiringBackupPath() {
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
+
     return path;
 }
 
@@ -135,6 +139,7 @@ inline std::string pythonScriptPath() {
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
+
     return path;
 }
 
@@ -145,6 +150,7 @@ inline std::string strategyModelPythonScriptPath() {
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
+
     return path;
 }
 
@@ -155,5 +161,6 @@ inline std::string emsUpgradeFolderPath() {
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
+
     return path;
 }

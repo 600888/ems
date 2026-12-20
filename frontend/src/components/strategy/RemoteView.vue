@@ -8,11 +8,13 @@ import StrategyPanel from './StrategyPanel.vue'
 import StrategyField from './StrategyField.vue'
 import ModePicker from './ModePicker.vue'
 import RecordTable from './RecordTable.vue'
+
 const props = defineProps<{ data: Workspace; section: 'vpp' | 'dispatch'; editable: boolean }>()
 const form = defineModel<Settings>({ required: true })
 const v = computed(() => form.value.vpp),
   d = computed(() => form.value.dispatch)
 const active = computed(() => props.data.control === props.section)
+
 const platforms = computed<RecordList>(() => ({
   headers: ['平台名称', '通道', '通信状态', '授权状态', '控制权', '最近心跳'],
   rows: props.data.platforms.map((p) => [
@@ -32,9 +34,9 @@ const platforms = computed<RecordList>(() => ({
 <template>
   <div class="strategy-columns">
     <StrategyPanel :title="tabInfo[section][0] + '设置'" :icon="tabInfo[section][1]">
-      <template #actions
-        ><StatusTag :label="active ? '已获控制权' : '未接管'" :tone="active ? 'ok' : 'mute'"
-      /></template>
+      <template #actions>
+        <StatusTag :label="active ? '已获控制权' : '未接管'" :tone="active ? 'ok' : 'mute'" />
+      </template>
       <fieldset class="strategy-fields" :disabled="!editable" :inert="!editable">
         <template v-if="section === 'vpp'">
           <h3 class="strategy-section">平台接入</h3>
@@ -50,20 +52,14 @@ const platforms = computed<RecordList>(() => ({
               label="指令类型"
               :options="['储能有功功率', '并网点有功功率']"
             />
-            <StrategyField v-model="v.from" label="授权起始日期" type="date" /><StrategyField
-              v-model="v.to"
-              label="授权结束日期"
-              type="date"
-            />
+            <StrategyField v-model="v.from" label="授权起始日期" type="date" />
+            <StrategyField v-model="v.to" label="授权结束日期" type="date" />
           </div>
           <div class="hairline" />
           <h3 class="strategy-section">异常处理</h3>
           <div class="field-pair">
-            <StrategyField v-model="v.validSeconds" label="指令有效期" unit="s" /><StrategyField
-              v-model="v.heartbeat"
-              label="心跳超时"
-              unit="s"
-            />
+            <StrategyField v-model="v.validSeconds" label="指令有效期" unit="s" />
+            <StrategyField v-model="v.heartbeat" label="心跳超时" unit="s" />
           </div>
           <StrategyField model-value="暂停平台指令并告警" label="失联处理" disabled />
         </template>
@@ -94,11 +90,8 @@ const platforms = computed<RecordList>(() => ({
           <div class="hairline" />
           <h3 class="strategy-section">有效性检查</h3>
           <div class="field-pair">
-            <StrategyField :model-value="data.zone" label="时区" disabled /><StrategyField
-              v-model="d.heartbeat"
-              label="心跳超时"
-              unit="s"
-            />
+            <StrategyField :model-value="data.zone" label="时区" disabled />
+            <StrategyField v-model="d.heartbeat" label="心跳超时" unit="s" />
           </div>
           <StrategyField model-value="暂停跟踪并告警" label="指令缺失或过期时" disabled />
         </template>
@@ -113,8 +106,8 @@ const platforms = computed<RecordList>(() => ({
         icon="network"
         :data="platforms"
       >
-        <template #details
-          ><div class="p-6 space-y-4">
+        <template #details>
+          <div class="p-6 space-y-4">
             <h3 class="strategy-section">接管检查</h3>
             <InfoBar
               :tone="canTakeOver(data, 'vpp', v.platform) ? 'ok' : 'warn'"
@@ -123,8 +116,9 @@ const platforms = computed<RecordList>(() => ({
                   ? '平台在线，控制授权有效，已通过接管检查。'
                   : '暂不可接管，请核实通信状态、授权、目标点绑定和待确认指令。'
               "
-            /></div
-        ></template>
+            />
+          </div>
+        </template>
       </RecordTable>
       <RecordTable
         v-else-if="d.format === 'schedule'"

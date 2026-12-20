@@ -14,10 +14,12 @@ const props = defineProps<{
   blocked: boolean
   prompt: SecurityPrompt | null
 }>()
+
 const emit = defineEmits<{ confirm: [password: string, temporary: string]; cancel: [] }>()
 const password = ref('')
 const temporary = ref('')
 const errors = reactive({ password: '', temporary: '' })
+
 watch(
   () => props.open,
   () => {
@@ -27,6 +29,7 @@ watch(
     errors.temporary = ''
   },
 )
+
 function submit() {
   errors.password =
     props.prompt?.password !== false && !password.value ? '请输入你当前账号的密码' : ''
@@ -58,7 +61,8 @@ function submit() {
         :hint="`${prompt.minimum ?? 12}–32 个字符，至少三类字符`"
         required
         v-slot="field"
-        ><el-input
+      >
+        <el-input
           :id="field.id"
           v-model="temporary"
           type="password"
@@ -66,7 +70,8 @@ function submit() {
           autocomplete="new-password"
           placeholder="请输入临时密码"
           :disabled="busy"
-      /></FormField>
+        />
+      </FormField>
       <FormField
         v-if="prompt.password !== false"
         label="管理员当前密码"
@@ -74,7 +79,8 @@ function submit() {
         hint="验证你自己的密码，不是目标用户的密码。"
         required
         v-slot="field"
-        ><el-input
+      >
+        <el-input
           :id="field.id"
           v-model="password"
           type="password"
@@ -82,21 +88,22 @@ function submit() {
           autocomplete="current-password"
           placeholder="验证你自己的密码"
           :disabled="busy"
-      /></FormField>
+        />
+      </FormField>
       <InfoBar v-if="error" tone="danger" :text="error" size="md" />
       <div class="mt-1 flex justify-end gap-3">
-        <ActionBtn :disabled="busy" @click="emit('cancel')">{{
-          blocked ? '关闭并刷新' : '取消'
-        }}</ActionBtn
-        ><ActionBtn
+        <ActionBtn :disabled="busy" @click="emit('cancel')">
+          {{ blocked ? '关闭并刷新' : '取消' }}
+        </ActionBtn>
+        <ActionBtn
           type="submit"
           :variant="prompt.destructive ? 'danger' : 'primary'"
           :loading="busy"
           :disabled="blocked"
-          ><AppIcon v-if="prompt.destructive" name="triangle-alert" :size="15" />{{
-            prompt.confirmLabel ?? '确认'
-          }}</ActionBtn
         >
+          <AppIcon v-if="prompt.destructive" name="triangle-alert" :size="15" />
+          {{ prompt.confirmLabel ?? '确认' }}
+        </ActionBtn>
       </div>
     </form>
   </el-dialog>

@@ -13,6 +13,7 @@ const props = defineProps<{
   tree: DeviceNode[]
   disabled?: boolean
 }>()
+
 const emit = defineEmits<{
   'update:modelValue': [value: ResourceScope[]]
   'update:scopeMode': [value: 'all' | 'selected']
@@ -21,6 +22,7 @@ const treeRef = ref<InstanceType<typeof ElTree>>()
 const keyword = ref('')
 const groupName = useId()
 const all = computed(() => props.scopeMode === 'all')
+
 watch(
   [() => props.modelValue, () => props.tree],
   async () => {
@@ -31,11 +33,14 @@ watch(
   },
   { deep: true, immediate: true },
 )
+
 watch(keyword, (value) => treeRef.value?.filter(value))
+
 function changeMode(mode: 'all' | 'selected') {
   emit('update:scopeMode', mode)
   if (mode === 'all') emit('update:modelValue', [])
 }
+
 function onCheck(_node: DeviceNode, info: { checkedKeys: (string | number)[] }) {
   emit('update:modelValue', scopesFromKeys(props.tree, info.checkedKeys.map(String)))
 }
@@ -44,31 +49,34 @@ function onCheck(_node: DeviceNode, info: { checkedKeys: (string | number)[] }) 
   <div class="flex min-h-0 flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h3 class="text-section font-semibold">设备授权范围</h3>
-      <span class="text-body text-accent">{{
-        all ? '全部站与设备' : `已选择 ${modelValue.length} 个范围`
-      }}</span>
+      <span class="text-body text-accent">
+        {{ all ? '全部站与设备' : `已选择 ${modelValue.length} 个范围` }}
+      </span>
     </div>
     <div class="flex flex-wrap gap-x-6 gap-y-2 text-body">
-      <label class="flex items-center gap-2"
-        ><input
+      <label class="flex items-center gap-2">
+        <input
           type="radio"
           :name="groupName"
           :checked="!all"
           :disabled="disabled"
           class="accent-accent"
           @change="changeMode('selected')"
-        />指定站 / 设备子树</label
-      >
-      <label class="flex items-center gap-2" :class="role !== 'admin' && 'text-subtle'"
-        ><input
+        />
+        指定站 / 设备子树
+      </label>
+      <label class="flex items-center gap-2" :class="role !== 'admin' && 'text-subtle'">
+        <input
           type="radio"
           :name="groupName"
           :checked="all"
           :disabled="disabled || role !== 'admin'"
           class="accent-accent"
           @change="changeMode('all')"
-        />全部站与设备<span class="text-small text-subtle">（仅管理员）</span></label
-      >
+        />
+        全部站与设备
+        <span class="text-small text-subtle">（仅管理员）</span>
+      </label>
     </div>
     <template v-if="!all">
       <el-input
@@ -76,8 +84,9 @@ function onCheck(_node: DeviceNode, info: { checkedKeys: (string | number)[] }) 
         placeholder="搜索站、单元或设备"
         clearable
         aria-label="搜索设备授权范围"
-        ><template #prefix><AppIcon name="search" /></template
-      ></el-input>
+      >
+        <template #prefix><AppIcon name="search" /></template>
+      </el-input>
       <div
         class="max-h-[360px] min-h-[220px] overflow-y-auto rounded-[5px] border border-line bg-surface px-3 py-2"
       >
@@ -95,14 +104,12 @@ function onCheck(_node: DeviceNode, info: { checkedKeys: (string | number)[] }) 
           "
           @check="onCheck"
         >
-          <template #default="{ data }"
-            ><span class="flex min-w-0 items-center gap-2 text-body"
-              ><AppIcon
-                :name="data.icon === 'container' ? 'boxes' : data.icon"
-                class="text-muted"
-              /><span class="truncate">{{ data.name }}</span></span
-            ></template
-          >
+          <template #default="{ data }">
+            <span class="flex min-w-0 items-center gap-2 text-body">
+              <AppIcon :name="data.icon === 'container' ? 'boxes' : data.icon" class="text-muted" />
+              <span class="truncate">{{ data.name }}</span>
+            </span>
+          </template>
         </el-tree>
       </div>
       <p class="text-small leading-relaxed text-muted">

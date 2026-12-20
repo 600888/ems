@@ -28,6 +28,7 @@ class ITimeSeriesStore {
                                                   const core::CallContext& ctx) {
         std::vector<core::Status> result;
         result.reserve(samples.size());
+
         for (const auto& sample : samples) {
             if (core::has_expired(ctx))
                 result.emplace_back(core::make_error(core::ErrorCode::DeadlineExceeded,
@@ -35,6 +36,7 @@ class ITimeSeriesStore {
             else
                 result.push_back(write(sample, ctx));
         }
+
         return result;
     }
 };

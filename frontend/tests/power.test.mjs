@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { createServer } from 'vite'
+
 let server, power, createPreview, configChange
+
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' })
   power = await server.ssrLoadModule('/src/domain/power.ts')
   ;({ configChange } = await server.ssrLoadModule('/src/domain/strategy.ts'))
   ;({ createPreview } = await server.ssrLoadModule('/dev/strategy-preview.ts'))
 })
+
 after(async () => server?.close())
 const signal = new AbortController().signal
+
 const settings = async () => (await createPreview().load('01', signal)).workspace.settings
 
 test('八个功率页签独立于能量管理，子页只选择对应配置', () => {
@@ -23,14 +27,17 @@ test('八个功率页签独立于能量管理，子页只选择对应配置', ()
     'di',
     'fault',
   ])
+
   for (const tab of power.powerKeys) assert.equal(power.powerNavigation(tab).tab, tab)
   assert.equal(power.powerNavigation('manual').tab, 'limits')
   assert.equal(power.powerNavigation('soc', 'socIsland').section, 'socIsland')
   assert.equal(power.powerNavigation('fault', 'lcLoss').section, 'lcLoss')
   assert.equal(power.powerNavigation('fault', 'socIsland').section, 'dispatchLoss')
 })
+
 test('未接入配置不能提交，演示数据通过各分项校验', async () => {
   const s = await settings()
+
   for (const key of [
     'limits',
     'overload',
@@ -47,6 +54,7 @@ test('未接入配置不能提交，演示数据通过各分项校验', async ()
     assert.throws(() => configChange({}, key))
   }
 })
+
 test('功率限值、主变容量与备电条件', async () => {
   const s = await settings()
   assert.equal(power.threshold(s.overload), 4500)
@@ -65,6 +73,7 @@ test('功率限值、主变容量与备电条件', async () => {
   s.backup.trigger = s.backup.reserve
   assert.ok(power.powerError('backup', s))
 })
+
 test('SOC 边界与恢复值、通信超时和降功率用时校验', async () => {
   const s = await settings()
   assert.match(power.socError({ ...s.socGrid, max: 98 }, false), /95/)
@@ -80,6 +89,7 @@ test('SOC 边界与恢复值、通信超时和降功率用时校验', async () =
   s.loggerLoss.count = 1.2
   assert.ok(power.powerError('loggerLoss', s))
 })
+
 test('急停配置携带原因，保存不改变控制权、其他分项或调度域', async () => {
   const service = createPreview()
   const current = await service.load('01', signal)

@@ -54,11 +54,13 @@ class OrmAlarmRepository final : public IAlarmRepository {
                 position = get_progress(db, station_id, true);
                 if (!position) reject(core::ErrorCode::CorruptData, "alarm progress missing");
             }
+
             auto previous =
                 db.template query_s<AlarmOutboxRow>("event_id=?", change.event_id.value());
             if (!previous.empty()) {
                 if (previous.front().event_json != event)
                     reject(core::ErrorCode::Conflict, "alarm event identity conflict");
+
                 return AlarmChangeResult::Duplicate;
             }
 
@@ -68,6 +70,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
             const auto ack = std::get_if<AlarmAcknowledgement>(&change.change);
             if (occurrence && !rows.empty())
                 reject(core::ErrorCode::Conflict, "alarm already occurred");
+
             if (!occurrence && (rows.empty() || rows.front().station_id != station_id ||
                                 rows.front().device_id != change.device_id.value()))
                 reject(core::ErrorCode::NotFound, "alarm instance missing");
@@ -91,9 +94,12 @@ class OrmAlarmRepository final : public IAlarmRepository {
             } else {
                 row = std::move(rows.front());
                 if (ack && row.acknowledged_at_us) return AlarmChangeResult::AlreadyAcknowledged;
+
                 if (change.event_time_us < row.occurred_at_us)
                     reject(core::ErrorCode::Conflict, "alarm change precedes occurrence");
+
                 state = Json::parse(row.state_json);
+
                 if (ack) {
                     row.acknowledged_at_us = change.event_time_us;
                     state["acknowledgement"] = Json::parse(event).at("acknowledgement");
@@ -101,11 +107,13 @@ class OrmAlarmRepository final : public IAlarmRepository {
                 } else {
                     if (row.cleared_at_us)
                         reject(core::ErrorCode::Conflict, "alarm already cleared");
+
                     row.active_key.reset();
                     row.cleared_at_us = change.event_time_us;
                     state["cleared_at_us"] = change.event_time_us;
                 }
             }
+
             if (position->committed_seq == std::numeric_limits<std::int64_t>::max())
                 reject(core::ErrorCode::ResourceExhausted, "alarm stream sequence exhausted");
 
@@ -133,6 +141,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
             auto rows = db.template query_s<AlarmControlRow>("station_id=? AND alarm_id=?",
                                                              station_id.value(), alarm_id.value());
             if (rows.empty()) return std::nullopt;
+
             return state_of(rows.front());
         });
     }
@@ -166,6 +175,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
                 station_id.value());
             if (rows.size() > kMaxActiveAlarmRows)
                 reject(core::ErrorCode::ResourceExhausted, "active alarm query budget exceeded");
+
             std::vector<AlarmState> states;
             states.reserve(rows.size());
             for (const auto& row : rows) states.push_back(state_of(row));
@@ -180,6 +190,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
         return run<AlarmArchiveProgress>(tx, ctx, [&](auto& db) {
             auto row = get_progress(db, station_id.value(), false);
             if (!row) return AlarmArchiveProgress{};
+
             return AlarmArchiveProgress{row->committed_seq, row->archived_seq};
         });
     }
@@ -195,10 +206,13 @@ class OrmAlarmRepository final : public IAlarmRepository {
         return run<std::vector<AlarmArchiveItem>>(tx, ctx, [&](auto& db) {
             if (bounds.archived_seq < 0 || bounds.committed_seq < bounds.archived_seq)
                 reject(core::ErrorCode::InvalidArgument, "invalid alarm archive bounds");
+
             const auto size = bounds.committed_seq - bounds.archived_seq;
             if (alarm_id.empty() && size > kMaxPendingAlarmRows)
                 reject(core::ErrorCode::ResourceExhausted, "alarm archive backlog exceeds budget");
+
             if (size == 0) return std::vector<AlarmArchiveItem>{};
+
             const std::string where = "station_id=? AND stream_seq>? AND stream_seq<=?";
             auto rows =
                 alarm_id.empty()
@@ -211,6 +225,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
                           bounds.archived_seq, bounds.committed_seq, alarm_id.value());
             if (alarm_id.empty() ? rows.size() != static_cast<std::size_t>(size) : rows.size() > 3)
                 reject(core::ErrorCode::CorruptData, "invalid alarm outbox range");
+
             std::vector<AlarmArchiveItem> items;
             for (auto& row : rows) items.push_back(archive_item(std::move(row)));
             return items;
@@ -227,6 +242,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
                 auto position = get_progress(db, station_id.value(), false);
                 if (!position || position->archived_seq == position->committed_seq)
                     return std::nullopt;
+
                 auto row = get_delivery(db, station_id.value(), position->archived_seq + 1);
                 if (!row) reject(core::ErrorCode::CorruptData, "invalid alarm outbox entry");
                 return archive_item(std::move(*row));
@@ -243,14 +259,17 @@ class OrmAlarmRepository final : public IAlarmRepository {
             if (!position || item.stream_seq <= 0 || item.stream_seq > position->committed_seq ||
                 item.stream_seq - 1 > position->archived_seq)
                 reject(core::ErrorCode::Conflict, "alarm archive sequence mismatch");
+
             auto row = get_delivery(db, station_id, item.stream_seq);
             if (!row || row->event_id != item.event_id.value() ||
                 row->event_json != item.event_json || row->state_json != item.state_json)
                 reject(core::ErrorCode::Conflict, "alarm archive identity mismatch");
+
             if (item.stream_seq > position->archived_seq) {
                 position->archived_seq = item.stream_seq;
                 db.write(*position, RecordWriteMode::Update);
             }
+
             return core::Unit{};
         });
     }
@@ -278,6 +297,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
             return model::AlarmLifecycle::Occurred;
         if (std::holds_alternative<AlarmAcknowledgement>(event.change))
             return model::AlarmLifecycle::Acknowledged;
+
         return model::AlarmLifecycle::Cleared;
     }
 
@@ -288,8 +308,10 @@ class OrmAlarmRepository final : public IAlarmRepository {
         bounded(event.station_id.value(), 64, true);
         bounded(event.device_id.value(), 64, true);
         bounded(event.detail, 2048);
+
         if (event.event_time_us < 0 || event.event_time_us > kMaxAlarmArchiveTimeUs)
             reject(core::ErrorCode::InvalidArgument, "invalid alarm time");
+
         Json json = {{"event_id", event.event_id.value()},
                      {"alarm_id", event.alarm_id.value()},
                      {"station_id", event.station_id.value()},
@@ -304,10 +326,12 @@ class OrmAlarmRepository final : public IAlarmRepository {
             bounded(data->device_name, 512);
             bounded(data->device_path, 2048);
             bounded(data->trigger_summary, 2048);
+
             if (data->severity != model::AlarmSeverity::Critical &&
                 data->severity != model::AlarmSeverity::Warning &&
                 data->severity != model::AlarmSeverity::Info)
                 reject(core::ErrorCode::InvalidArgument, "invalid alarm severity");
+
             json["occurrence"] = {{"active_key", data->active_key},
                                   {"alarm_code", data->alarm_code},
                                   {"name", data->name},
@@ -315,6 +339,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
                                   {"device_name", data->device_name},
                                   {"device_path", data->device_path},
                                   {"trigger_summary", data->trigger_summary}};
+
             for (const auto& [key, value] :
                  std::initializer_list<std::pair<const char*, const std::string&>>{
                      {"point_id", data->point_id},
@@ -326,6 +351,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
                 if (!value.empty()) json["occurrence"][key] = value;
             }
         }
+
         if (const auto* ack = std::get_if<AlarmAcknowledgement>(&event.change)) {
             bounded(ack->user_id, 64, true);
             bounded(ack->display_name, 512, true);
@@ -334,6 +360,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
                                        {"display_name", ack->display_name},
                                        {"remark", ack->remark}};
         }
+
         try {
             return json.dump();
         } catch (const Json::type_error&) {
@@ -357,6 +384,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
     static AlarmArchiveItem archive_item(AlarmOutboxRow row) {
         if (row.kind < 0 || row.kind > 2)
             reject(core::ErrorCode::CorruptData, "invalid alarm outbox entry");
+
         return {core::EventId(std::move(row.event_id)),
                 model::AlarmId(std::move(row.alarm_id)),
                 core::StationId(std::move(row.station_id)),
@@ -375,9 +403,11 @@ class OrmAlarmRepository final : public IAlarmRepository {
         auto rows = db.template query_s<AlarmProgressRow>(
             "station_id=?" + (lock ? lock_ : std::string{}), station_id);
         if (rows.empty()) return std::nullopt;
+
         const auto& row = rows.front();
         if (row.archived_seq < 0 || row.committed_seq < row.archived_seq)
             reject(core::ErrorCode::CorruptData, "invalid alarm archive progress");
+
         return row;
     }
 
@@ -388,6 +418,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
         auto rows =
             db.template query_s<AlarmOutboxRow>("station_id=? AND stream_seq=?", station_id, seq);
         if (rows.empty()) return std::nullopt;
+
         return std::move(rows.front());
     }
 
@@ -408,8 +439,10 @@ class OrmAlarmRepository final : public IAlarmRepository {
             Json{{"station_id", change.station_id.value()}, {"device_id", change.device_id.value()}}
                 .dump();
         row.occurred_at = core::format_rfc3339_utc(change.event_time_us);
+
         if (row.occurred_at.size() != 24)
             reject(core::ErrorCode::InvalidArgument, "invalid alarm audit time");
+
         row.occurred_at[10] = ' ';
         row.occurred_at.pop_back();
         const auto result = audit_->append(tx, row, ctx);
@@ -422,6 +455,7 @@ class OrmAlarmRepository final : public IAlarmRepository {
     core::Result<T> run(ITransaction& tx, const core::CallContext& ctx, Op op) {
         auto acquired = acquire_(tx, ctx);
         if (!core::is_ok(acquired)) return core::error_of(acquired);
+
         Session db(*core::value_of(acquired), ctx, failure_);
         try {
             return op(db);

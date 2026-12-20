@@ -42,6 +42,17 @@ python scripts/format.py --scope python
 
 默认就地格式化全部自有源码，包含未暂存文件，跳过依赖、构建与缓存目录。`--check` 仅检查，`--diff` 仅预览差异。C/C++、前端和 Python 使用下方提交门禁的同一套规则。手动全量运行还会使用 `.cmake-format.yaml` 格式化自有 CMake 文件。
 
+### 函数和逻辑块之间的空行
+
+手动脚本和提交门禁在 clang-format 与 Prettier 的基础上，用 Tree-sitter 解析 C/C++、JS/TS 和 Vue 的脚本区。请使用 Python 3.10+ 并安装上方依赖。
+
+- 相邻函数、方法和函数声明之间留一行。Doxygen 等前置注释随声明一起分组。
+- 前端导入区与后续代码分开，独立的箭头函数和较长的顶层初始化语句之间留一行。
+- 函数体内按多行分支、循环、异常处理等结构分段。连续的短校验可放在一起。
+- 业务含义发生变化时仍可手动留一行，例如连续调用分别完成数据转换和持久化。
+
+单独运行 clang-format 或 Prettier 不会执行这些补空行规则。修改规则后可运行 `python scripts/test_format_spacing.py` 检查注释、字符串、宏和 Vue 模板等边界情况。
+
 ### 既有 Bash 脚本（仅 C/C++）
 
 ```bash

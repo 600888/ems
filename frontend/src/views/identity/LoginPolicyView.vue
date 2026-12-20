@@ -21,18 +21,23 @@ const form = reactive<LoginPolicy>({
   password_min_length: 12,
   login_notice: '',
 })
+
 const errors = reactive<Record<string, string>>({})
 const ready = ref(false)
 const task = useAsyncTask()
+
 async function load() {
   await task.run(async () => {
     Object.assign(form, await usersApi.policy())
     ready.value = true
   })
 }
+
 const security = useSecurityAction(load)
+
 function save() {
   if (!ready.value) return
+
   for (const [key, min, max] of [
     ['failed_login_limit', 3, 6],
     ['lock_minutes', 10, 30],
@@ -44,9 +49,12 @@ function save() {
         ? ''
         : `请输入 ${min}–${max} 之间的整数`
   }
+
   errors.login_notice = Array.from(form.login_notice).length > 500 ? '通知不能超过 500 个字符' : ''
   if (Object.values(errors).some(Boolean)) return
+
   const payload = { ...form }
+
   security.request(
     {
       title: '保存账户与会话保护设置',
@@ -59,6 +67,7 @@ function save() {
     },
   )
 }
+
 const values = [
   {
     key: 'failed_login_limit',
@@ -73,14 +82,15 @@ const values = [
     suffix: '分钟',
   },
 ] as const
+
 onMounted(load)
 </script>
 <template>
   <div class="identity-page">
     <AdminPageActions>
-      <ActionBtn variant="primary" icon="check" :disabled="!ready || task.busy.value" @click="save"
-        >保存设置</ActionBtn
-      >
+      <ActionBtn variant="primary" icon="check" :disabled="!ready || task.busy.value" @click="save">
+        保存设置
+      </ActionBtn>
     </AdminPageActions>
     <UserNavigation />
     <AsyncContent :loading="task.busy.value" :error="task.error.value" @retry="load">
@@ -99,14 +109,16 @@ onMounted(load)
                 :hint="item.hint"
                 :error="errors[item.key]"
                 v-slot="field"
-                ><el-input
+              >
+                <el-input
                   :id="field.id"
                   v-model.number="form[item.key]"
                   inputmode="numeric"
                   :aria-invalid="field.invalid"
-                  ><template #suffix>{{ item.suffix }}</template></el-input
-                ></FormField
-              >
+                >
+                  <template #suffix>{{ item.suffix }}</template>
+                </el-input>
+              </FormField>
             </div>
           </section>
           <section class="identity-policy-section">
@@ -116,13 +128,15 @@ onMounted(load)
               hint="范围 10–30 分钟；后台自动刷新不计为用户操作"
               :error="errors.idle_timeout_minutes"
               v-slot="field"
-              ><el-input
+            >
+              <el-input
                 :id="field.id"
                 v-model.number="form.idle_timeout_minutes"
                 inputmode="numeric"
-                ><template #suffix>分钟</template></el-input
-              ></FormField
-            >
+              >
+                <template #suffix>分钟</template>
+              </el-input>
+            </FormField>
           </section>
           <section class="identity-policy-section">
             <h2 class="text-section font-semibold">密码规则</h2>
@@ -132,13 +146,15 @@ onMounted(load)
                 hint="可设置 12–32，最大长度固定为 32"
                 :error="errors.password_min_length"
                 v-slot="field"
-                ><el-input
+              >
+                <el-input
                   :id="field.id"
                   v-model.number="form.password_min_length"
                   inputmode="numeric"
-                  ><template #suffix>个字符</template></el-input
-                ></FormField
-              >
+                >
+                  <template #suffix>个字符</template>
+                </el-input>
+              </FormField>
               <div class="flex flex-col gap-2">
                 <p class="text-body text-muted">字符要求</p>
                 <p class="text-body">大写、小写、数字、特殊符号至少三类</p>
@@ -153,13 +169,15 @@ onMounted(load)
               hint="最多 500 个字符，仅显示纯文本。"
               :error="errors.login_notice"
               v-slot="field"
-              ><el-input
+            >
+              <el-input
                 :id="field.id"
                 v-model="form.login_notice"
                 type="textarea"
                 :rows="3"
                 placeholder="输入显示在登录页的站内通知"
-            /></FormField>
+              />
+            </FormField>
           </section>
         </form>
         <aside class="flex flex-col gap-5">
@@ -207,11 +225,8 @@ onMounted(load)
             登录保护设置不改变用户角色及设备授权范围。
           </p>
         </aside>
-      </div> </AsyncContent
-    ><SecurityDialog
-      v-bind="security.state"
-      @confirm="security.confirm"
-      @cancel="security.cancel"
-    />
+      </div>
+    </AsyncContent>
+    <SecurityDialog v-bind="security.state" @confirm="security.confirm" @cancel="security.cancel" />
   </div>
 </template>

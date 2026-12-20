@@ -5,13 +5,16 @@ import { errorMessage } from '@/api/http'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import AdminPageActions from '@/components/layout/AdminPageActions.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
+
 const types = ref<Record<string, unknown>[]>([]),
   templates = ref<Record<string, unknown>[]>([]),
   busy = ref(false),
   error = ref('')
+
 async function load() {
   busy.value = true
   error.value = ''
+
   try {
     const [t, m] = await Promise.all([deviceApi.types(), deviceApi.templates()])
     types.value = t.items
@@ -22,6 +25,7 @@ async function load() {
     busy.value = false
   }
 }
+
 onMounted(load)
 </script>
 <template>
@@ -29,8 +33,8 @@ onMounted(load)
     <AdminPageActions>
       <ActionBtn icon="refresh-cw" :loading="busy" @click="load">刷新</ActionBtn>
     </AdminPageActions>
-    <AsyncContent :loading="busy" :error="error" @retry="load"
-      ><section class="panel overflow-x-auto">
+    <AsyncContent :loading="busy" :error="error" @retry="load">
+      <section class="panel overflow-x-auto">
         <h2 class="p-4 text-section font-semibold">设备类型</h2>
         <table class="identity-table">
           <thead>
@@ -79,7 +83,7 @@ onMounted(load)
         <p class="p-4 text-small text-muted">
           在设备详情右侧选择“型号模板”，可将模板补充应用到设备绑定。
         </p>
-      </section></AsyncContent
-    >
+      </section>
+    </AsyncContent>
   </div>
 </template>

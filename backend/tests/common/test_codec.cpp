@@ -22,6 +22,7 @@ T expect_ok(const core::Result<T>& r) {
     if (!core::is_ok(r)) {
         ADD_FAILURE() << "期望成功，实际错误: " << core::error_of(r).message;
     }
+
     return core::is_ok(r) ? core::value_of(r) : T{};
 }
 

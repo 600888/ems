@@ -50,6 +50,7 @@ struct Adapter {
             points = require(rtdb::PointClient::open(path, catalog, ctx));
             loaded = revision;
         }
+
         auto input = strategy::sample(
             s, domain, records,
             [&](const std::string& type, const std::string& id) {
@@ -58,11 +59,13 @@ struct Adapter {
             now);
         if (s.at("armed") == true) {
             connect();
+
             for (auto& id : s.at("outputs")) {
                 auto device = require(commands->resolveDevice(id, revision, ctx));
                 check(!device.empty(), "collector_not_ready");
             }
         }
+
         return input;
     }
 
@@ -74,9 +77,11 @@ struct Adapter {
                   "command_identity_conflict");
             return row->status;
         }
+
         connect();
         auto r = commands->readCommand(order.id, ctx);
         if (!core::is_ok(r)) return "Unknown";
+
         const auto& record = core::value_of(r);
         check(record.request.point_id == order.point &&
                   record.request.config_revision == order.revision &&
@@ -115,15 +120,18 @@ int execute(int argc, char** argv) {
         else
             throw std::invalid_argument("usage: ems-strategy [--config file] [--check | --once]");
     }
+
     std::ifstream stream(file);
     check(stream.good(), "strategy_config_not_found");
     Json cfg;
     stream >> cfg;
     validate_site(cfg);
+
     auto path = [&](const char* key) {
         return (file.parent_path() / std::filesystem::u8path(cfg.at(key).get<std::string>()))
             .u8string();
     };
+
     Adapter a;
     a.path = path("rtdb_config");
     a.scope = cfg.at("scope_code").get<std::string>();
@@ -132,6 +140,7 @@ int execute(int argc, char** argv) {
     std::cout << "ems-strategy domains=" << cfg.at("domains").size()
               << " output=" << cfg.at("enable_output") << std::endl;
     if (validate) return 0;
+
     std::signal(SIGINT, stop);
     std::signal(SIGTERM, stop);
     std::string owner = unique_id();
@@ -141,11 +150,13 @@ int execute(int argc, char** argv) {
         while (!once && !stopped) std::this_thread::sleep_for(interval);
         return 0;
     }
+
     auto options = require(database::load_mysql_options(dbPath));
     options.require_configuration_schema = options.require_command_schema =
         options.require_alarm_schema = true;
     a.db = require(database::connect_mysql_database(
         options, core::make_call_context(std::chrono::seconds(8))));
+
     do {
         auto start = std::chrono::steady_clock::now();
         try {
@@ -156,8 +167,10 @@ int execute(int argc, char** argv) {
             a.points.reset();
             if (once) return 1;
         }
+
         if (!once && !stopped) std::this_thread::sleep_until(start + interval);
     } while (!once && !stopped);
+
     return 0;
 }
 }  // namespace

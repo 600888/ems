@@ -66,6 +66,7 @@ inline std::string format_rfc3339_utc(UtcMicros t) {
     if (!is_valid_time(t)) {
         return "invalid_time";
     }
+
     const std::time_t seconds = static_cast<std::time_t>(t / 1000000);
     const int millis = static_cast<int>((t % 1000000) / 1000);
     std::tm tm_utc{};

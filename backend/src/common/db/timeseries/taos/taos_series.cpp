@@ -49,6 +49,7 @@ using ResultPtr = std::unique_ptr<TAOS_RES, ResultCloser>;
 template <typename T>
 bool read_scalar(TAOS_ROW row, const int* lengths, int index, T& value) {
     if (!row[index] || lengths[index] != static_cast<int>(sizeof(T))) return false;
+
     std::memcpy(&value, row[index], sizeof(T));
     return true;
 }
@@ -83,7 +84,9 @@ core::Result<Sample> read_sample(TAOS_ROW row, const int* lengths, const SeriesM
         return core::make_error(core::ErrorCode::CorruptData, core::WriteEffect::NotApplicable,
                                 "invalid TDengine history row");
     }
+
     sample.time_origin = static_cast<std::uint8_t>(origin);
+
     if (row[2]) {
         switch (mapping.value_type) {
             case ValueType::Numeric: {
@@ -92,6 +95,7 @@ core::Result<Sample> read_sample(TAOS_ROW row, const int* lengths, const SeriesM
                     return core::make_error(core::ErrorCode::CorruptData,
                                             core::WriteEffect::NotApplicable, "numeric row");
                 }
+
                 sample.value = value;
                 break;
             }
@@ -101,6 +105,7 @@ core::Result<Sample> read_sample(TAOS_ROW row, const int* lengths, const SeriesM
                     return core::make_error(core::ErrorCode::CorruptData,
                                             core::WriteEffect::NotApplicable, "integer row");
                 }
+
                 sample.value = value;
                 break;
             }
@@ -110,6 +115,7 @@ core::Result<Sample> read_sample(TAOS_ROW row, const int* lengths, const SeriesM
                     return core::make_error(core::ErrorCode::CorruptData,
                                             core::WriteEffect::NotApplicable, "boolean row");
                 }
+
                 sample.value = value != 0;
                 break;
             }
@@ -118,6 +124,7 @@ core::Result<Sample> read_sample(TAOS_ROW row, const int* lengths, const SeriesM
                 break;
         }
     }
+
     return sample;
 }
 
@@ -136,6 +143,7 @@ const char* insert_sql(ValueType type) {
             return "INSERT INTO ? USING ems_history.telemetry_text TAGS(?) "
                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
     }
+
     return nullptr;
 }
 
@@ -198,6 +206,7 @@ struct BoundSample {
                 value_type = TSDB_DATA_TYPE_BINARY;
                 break;
         }
+
         lengths = {static_cast<std::int32_t>(sample.point_id.size()),
                    static_cast<std::int32_t>(sizeof(timestamp)),
                    static_cast<std::int32_t>(sample.event_id.size()),
@@ -219,9 +228,11 @@ struct BoundSample {
                    static_cast<std::int32_t>(sample.source_epoch.size()),
                    static_cast<std::int32_t>(sample.sequence.size()),
                    static_cast<std::int32_t>(sizeof(measurement_timestamp))};
+
         value_is_null = std::holds_alternative<std::monostate>(sample.value) ? 1 : 0;
         tags = {bind_value(TSDB_DATA_TYPE_BINARY, const_cast<char*>(sample.point_id.data()),
                            &lengths[0])};
+
         columns = {bind_value(TSDB_DATA_TYPE_TIMESTAMP, &timestamp, &lengths[1]),
                    bind_value(TSDB_DATA_TYPE_BINARY, const_cast<char*>(sample.event_id.data()),
                               &lengths[2]),
@@ -266,6 +277,7 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
             if (core::has_expired(ctx))
                 return core::make_error(core::ErrorCode::DeadlineExceeded,
                                         core::WriteEffect::NotApplicable);
+
             ResultPtr result(taos_query(connection_.get(), sql));
             if (!result || taos_errno(result.get()) != 0 ||
                 taos_result_precision(result.get()) != 1)
@@ -273,22 +285,26 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                                         core::WriteEffect::NotApplicable,
                                         "TDengine alarm schema or precision mismatch");
         }
+
         return core::ok_status();
     }
 
     core::Status write_alarm(const AlarmArchiveItem& item, const core::CallContext& ctx) override {
         auto columns = detail::alarm_state_columns(item);
         if (!core::is_ok(columns)) return core::error_of(columns);
+
         std::lock_guard<std::mutex> lock(mutex_);
         auto state = std::get<0>(std::move(columns));
         auto event = insert_alarm_row(item, state, false, ctx);
         if (!core::is_ok(event)) return event;
+
         auto snapshot = insert_alarm_row(item, state, true, ctx);
         if (!core::is_ok(snapshot)) {
             auto error = core::error_of(snapshot);
             error.effect = core::WriteEffect::Unknown;
             return error;
         }
+
         return core::ok_status();
     }
 
@@ -299,6 +315,7 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
         constexpr auto effect = core::WriteEffect::NotApplicable;
         if (!detail::valid_alarm_query(query))
             return core::make_error(core::ErrorCode::InvalidArgument, effect);
+
         std::lock_guard<std::mutex> lock(mutex_);
         if (core::has_expired(ctx))
             return core::make_error(core::ErrorCode::DeadlineExceeded, effect);
@@ -313,12 +330,14 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
         else
             sql += " AND occurred_at_us >= " + std::to_string(query.start_us) +
                    " AND occurred_at_us <= " + std::to_string(query.end_us);
+
         sql += " LIMIT " + std::to_string(budget + 1);
 
         TAOS_STMT2_OPTION options{};
         StatementPtr statement(taos_stmt2_init(connection_.get(), &options));
         if (!statement || taos_stmt2_prepare(statement.get(), sql.c_str(), 0) != 0)
             return taos_error("alarm read prepare", effect);
+
         const auto& station = query.station_id.value();
         const auto& alarm = query.alarm_id.value();
         auto station_size = static_cast<std::int32_t>(station.size());
@@ -332,24 +351,31 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
         if (taos_stmt2_bind_param(statement.get(), &bindings, -1) != 0 ||
             taos_stmt2_exec(statement.get(), &affected) != 0)
             return taos_error("alarm read execute", effect);
+
         ResultPtr result(taos_stmt2_result(statement.get()));
         if (!result || taos_errno(result.get()) != 0 || taos_num_fields(result.get()) != 2)
             return taos_error("alarm read result", effect);
+
         std::vector<ArchivedAlarmRow> rows;
         while (auto row = taos_fetch_row(result.get())) {
             if (core::has_expired(ctx))
                 return core::make_error(core::ErrorCode::DeadlineExceeded, effect);
             if (rows.size() == budget)
                 return core::make_error(core::ErrorCode::ResourceExhausted, effect);
+
             const int* lengths = taos_fetch_lengths(result.get());
             std::int64_t seq = 0;
             if (!lengths || !read_scalar(row, lengths, 0, seq))
                 return core::make_error(core::ErrorCode::CorruptData, effect);
+
             auto parsed = detail::read_alarm_row(query, seq, read_text(row, lengths, 1));
             if (!core::is_ok(parsed)) return core::error_of(parsed);
+
             rows.push_back(std::get<0>(std::move(parsed)));
         }
+
         if (taos_errno(result.get()) != 0) return taos_error("alarm read fetch", effect);
+
         return rows;
     }
 
@@ -363,9 +389,11 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
             return std::vector<core::Status>(
                 samples.size(), core::make_error(code, core::WriteEffect::NotApplied, reason));
         };
+
         if (samples.empty()) return {};
         if (samples.size() > 256)
             return reject(core::ErrorCode::InvalidArgument, "TDengine batch bounds");
+
         std::array<std::vector<std::size_t>, 4> groups;
         for (std::size_t i = 0; i < samples.size(); ++i) {
             const auto& sample = samples[i];
@@ -381,12 +409,15 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                                    std::holds_alternative<std::string>(sample.value));
             if (!valid_series_key(sample.series_key) || !insert_sql(sample.value_type) || !matching)
                 return reject(core::ErrorCode::InvalidArgument, "invalid typed history sample");
+
             groups[static_cast<std::size_t>(sample.value_type)].push_back(i);
         }
+
         std::lock_guard<std::mutex> lock(mutex_);
         std::vector<core::Status> result(samples.size(), core::ok_status());
         for (const auto& indices : groups) {
             if (indices.empty()) continue;
+
             core::Status status = core::ok_status();
             if (core::has_expired(ctx)) {
                 status = core::make_error(core::ErrorCode::DeadlineExceeded,
@@ -403,6 +434,7 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                     std::vector<char*> tables;
                     std::vector<TAOS_STMT2_BIND*> tags, columns;
                     rows.reserve(indices.size());
+
                     for (const auto index : indices) {
                         rows.push_back(std::make_unique<BoundSample>(samples[index]));
                         const auto& row = rows.back();
@@ -410,6 +442,7 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                         tags.push_back(row->tags.data());
                         columns.push_back(row->columns.data());
                     }
+
                     TAOS_STMT2_BINDV bindings{static_cast<int>(rows.size()), tables.data(),
                                               tags.data(), columns.data()};
                     int affected = 0;
@@ -419,8 +452,10 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                         status = taos_error("batch insert", core::WriteEffect::Unknown);
                 }
             }
+
             for (const auto index : indices) result[index] = status;
         }
+
         return result;
     }
 
@@ -432,11 +467,13 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
             return core::make_error(core::ErrorCode::DeadlineExceeded,
                                     core::WriteEffect::NotApplicable, "TDengine deadline");
         }
+
         if (limit == 0 || limit > 1001 || mappings.size() > 64 ||
             (query.scope_kind != "station" && query.scope_kind != "unit")) {
             return core::make_error(core::ErrorCode::InvalidArgument,
                                     core::WriteEffect::NotApplicable, "history scan bounds");
         }
+
         std::lock_guard<std::mutex> lock(mutex_);
         std::vector<Sample> samples;
         for (const auto& mapping : mappings) {
@@ -444,10 +481,12 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                 return core::make_error(core::ErrorCode::DeadlineExceeded,
                                         core::WriteEffect::NotApplicable, "TDengine deadline");
             }
+
             if (!valid_series_key(mapping.series_key)) {
                 return core::make_error(core::ErrorCode::CorruptData,
                                         core::WriteEffect::NotApplicable, "series mapping");
             }
+
             std::string sql =
                 "SELECT ts,event_id,sample_value,quality,ingest_ts,time_origin,time_reason,"
                 "quality_reason,payload_sha256,scope_kind,scope_id,config_revision,source_id,"
@@ -469,23 +508,27 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                            std::to_string(cursor.source_time_us);
                 }
             }
+
             sql += " ORDER BY ts,event_id LIMIT " + std::to_string(limit);
             TAOS_STMT2_OPTION options{};
             StatementPtr statement(taos_stmt2_init(connection_.get(), &options));
             if (!statement || taos_stmt2_prepare(statement.get(), sql.c_str(), 0) != 0) {
                 return taos_error("scan prepare", core::WriteEffect::NotApplicable);
             }
+
             std::int32_t scope_length = static_cast<std::int32_t>(query.scope_id.size());
             std::int32_t event_length =
                 query.cursor ? static_cast<std::int32_t>(query.cursor->event_id.size()) : 0;
             std::vector<TAOS_STMT2_BIND> columns;
             columns.push_back(bind_value(TSDB_DATA_TYPE_BINARY,
                                          const_cast<char*>(query.scope_id.data()), &scope_length));
+
             if (bind_event_id) {
                 columns.push_back(bind_value(TSDB_DATA_TYPE_BINARY,
                                              const_cast<char*>(query.cursor->event_id.data()),
                                              &event_length));
             }
+
             TAOS_STMT2_BIND* column_bindings[] = {columns.data()};
             TAOS_STMT2_BINDV bindings{1, nullptr, nullptr, column_bindings};
             int affected = 0;
@@ -493,24 +536,30 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
                 taos_stmt2_exec(statement.get(), &affected) != 0) {
                 return taos_error("scan execute", core::WriteEffect::NotApplicable);
             }
+
             ResultPtr result(taos_stmt2_result(statement.get()));
             if (!result || taos_errno(result.get()) != 0 ||
                 taos_result_precision(result.get()) != 1 || taos_num_fields(result.get()) != 17) {
                 return taos_error("scan result", core::WriteEffect::NotApplicable);
             }
+
             while (auto row = taos_fetch_row(result.get())) {
                 const int* lengths = taos_fetch_lengths(result.get());
                 if (!lengths) {
                     return taos_error("scan lengths", core::WriteEffect::NotApplicable);
                 }
+
                 auto sample = read_sample(row, lengths, mapping);
                 if (!core::is_ok(sample)) return core::error_of(sample);
+
                 samples.push_back(core::value_of(sample));
             }
+
             if (taos_errno(result.get()) != 0) {
                 return taos_error("scan fetch", core::WriteEffect::NotApplicable);
             }
         }
+
         std::sort(samples.begin(), samples.end(), [](const Sample& left, const Sample& right) {
             return std::tie(left.source_time_us, left.point_id, left.event_id) <
                    std::tie(right.source_time_us, right.point_id, right.event_id);
@@ -525,6 +574,7 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
         if (core::has_expired(ctx))
             return core::make_error(core::ErrorCode::DeadlineExceeded,
                                     core::WriteEffect::NotApplied);
+
         const auto* sql =
             snapshot
                 ? "INSERT INTO ? USING ems_history.alarm_state TAGS(?) VALUES(?,?,?,?,?,?,?,?,?,?)"
@@ -545,19 +595,23 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
         auto tag = bind_value(TSDB_DATA_TYPE_BINARY,
                               const_cast<char*>(item.station_id.value().data()), &station_length);
         std::size_t index = 0;
+
         const auto add = [&](int type, void* value, std::size_t bytes) {
             lengths[index] = static_cast<std::int32_t>(bytes);
             columns[index] = bind_value(type, value, &lengths[index]);
             ++index;
         };
+
         const auto text = [&](const std::string& value) {
             add(TSDB_DATA_TYPE_BINARY, const_cast<char*>(value.data()), value.size());
         };
+
         add(TSDB_DATA_TYPE_TIMESTAMP, &timestamp, sizeof(timestamp));
         text(item.event_id.value());
         text(item.alarm_id.value());
         text(item.device_id.value());
         add(TSDB_DATA_TYPE_BIGINT, &sequence, sizeof(sequence));
+
         if (snapshot) {
             add(TSDB_DATA_TYPE_BIGINT, &state.occurred_at_us, sizeof(state.occurred_at_us));
             add(TSDB_DATA_TYPE_BIGINT, &state.cleared_at_us, sizeof(state.cleared_at_us));
@@ -568,15 +622,18 @@ class TaosSeriesStore final : public ITimeSeriesDatabase {
             add(TSDB_DATA_TYPE_TINYINT, &kind, sizeof(kind));
             text(item.event_json);
         }
+
         char* tables[] = {table.data()};
         TAOS_STMT2_BIND* tags[] = {&tag};
         TAOS_STMT2_BIND* values[] = {columns.data()};
         TAOS_STMT2_BINDV bindings{1, tables, tags, values};
         if (taos_stmt2_bind_param(statement.get(), &bindings, -1) != 0)
             return taos_error("alarm bind", core::WriteEffect::NotApplied);
+
         int affected = 0;
         if (taos_stmt2_exec(statement.get(), &affected) != 0)
             return taos_error("alarm write", core::WriteEffect::Unknown);
+
         return core::ok_status();
     }
 
@@ -591,30 +648,37 @@ core::Result<std::unique_ptr<ITimeSeriesDatabase>> connect_taos_series(
     static std::once_flag initialization;
     static std::string config_dir;
     static int configuration_status = 0;
+
     std::call_once(initialization, [&] {
         config_dir = options.config_dir;
+
         if (!config_dir.empty())
             configuration_status = taos_options(TSDB_OPTION_CONFIGDIR, config_dir.c_str());
     });
+
     if (configuration_status != 0 || config_dir != options.config_dir)
         return core::make_error(core::ErrorCode::Conflict, core::WriteEffect::NotApplicable,
                                 "TDengine process client configuration mismatch");
+
     const char* client_info = taos_get_client_info();
     const std::string client_version = client_info ? client_info : "";
     if (client_version.rfind("3.4.3.", 0) != 0 || options.database != "ems_history") {
         return core::make_error(core::ErrorCode::Unsupported, core::WriteEffect::NotApplicable,
                                 "TDengine 3.4.3 client and ems_history database required");
     }
+
     TaosPtr connection(taos_connect(options.host.c_str(), options.user.c_str(),
                                     options.password.c_str(), options.database.c_str(),
                                     options.port));
     if (!connection) return taos_error("connect", core::WriteEffect::NotApplicable);
+
     const char* server_info = taos_get_server_info(connection.get());
     const std::string server_version = server_info ? server_info : "";
     if (server_version.rfind("3.4.3.", 0) != 0 && server_version.rfind("ver:3.4.3.", 0) != 0) {
         return core::make_error(core::ErrorCode::Unsupported, core::WriteEffect::NotApplicable,
                                 "TDengine 3.4.3 server required");
     }
+
     for (const auto* table :
          {"telemetry_numeric", "telemetry_integer", "telemetry_boolean", "telemetry_text"}) {
         const std::string sql =
@@ -629,6 +693,7 @@ core::Result<std::unique_ptr<ITimeSeriesDatabase>> connect_taos_series(
                                     core::WriteEffect::NotApplicable,
                                     "TDengine history schema or precision mismatch");
     }
+
     return std::unique_ptr<ITimeSeriesDatabase>(new TaosSeriesStore(std::move(connection)));
 }
 

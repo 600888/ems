@@ -157,6 +157,19 @@ def commands(scope, env):
     return base, ["--write"], ["--check"]
 
 
+def load_spacing():
+    if LOCAL_TOOLS.is_dir():
+        sys.path.insert(0, str(LOCAL_TOOLS))
+    try:
+        from format_spacing import spaced
+    except ImportError as exc:
+        raise RuntimeError(
+            f"{exc}. Install tools: python -m pip install --upgrade "
+            "--target .cache/format-tools -r scripts/requirements-format.txt"
+        ) from exc
+    return spaced
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -196,9 +209,11 @@ def main():
 
     # Validate all tools before formatting the first file.
     tools = {scope: commands(scope, env) for scope in scopes}
+    spacing = load_spacing() if {"cpp", "web"}.intersection(scopes) else None
     failed = False
     for scope in scopes:
         files = groups[scope]
+        spaced = spacing if scope in {"cpp", "web"} else None
         base, write, check = tools[scope]
         print(f"{scope}: {len(files)} files", flush=True)
         if args.diff:
@@ -222,10 +237,13 @@ def main():
                     print(result.stderr, file=sys.stderr)
                     failed = True
                     continue
+                after = result.stdout
+                if spaced:
+                    after = spaced(path, after.encode("utf-8")).decode("utf-8")
                 sys.stdout.writelines(
                     difflib.unified_diff(
                         before.splitlines(keepends=True),
-                        result.stdout.splitlines(keepends=True),
+                        after.splitlines(keepends=True),
                         fromfile=f"a/{path.as_posix()}",
                         tofile=f"b/{path.as_posix()}",
                     )
@@ -233,14 +251,30 @@ def main():
         else:
             # Bounded argument batches also work with Windows command line limits.
             for start in range(0, len(files), 20):
+                batch = files[start : start + 20]
                 result = subprocess.run(
-                    base
-                    + (check if args.check else write)
-                    + [str(path) for path in files[start : start + 20]],
+                    base + (check if args.check else write) + [str(path) for path in batch],
                     cwd=ROOT,
                     env=env,
                 )
                 failed = failed or result.returncode != 0
+                if result.returncode or not spaced:
+                    continue
+                changed = []
+                for path in batch:
+                    before = (ROOT / path).read_bytes()
+                    after = spaced(path, before)
+                    if before == after:
+                        continue
+                    if args.check:
+                        print(f"Missing blank lines: {path}", file=sys.stderr)
+                        failed = True
+                    else:
+                        (ROOT / path).write_bytes(after)
+                        changed.append(str(path))
+                # Splitting a group of trailing comments can change clang-format alignment.
+                if changed and scope == "cpp":
+                    subprocess.run(base + write + changed, cwd=ROOT, env=env, check=True)
     return int(failed)
 
 

@@ -35,6 +35,7 @@ class TransactionDatabase::Transaction final : public ITransaction {
             return rejected(core::ErrorCode::InvalidArgument,
                             "inactive or foreign-thread transaction");
         }
+
         if (invalid_) {
             const bool rolled_back = cleanup();
             return core::make_error(
@@ -42,6 +43,7 @@ class TransactionDatabase::Transaction final : public ITransaction {
                 rolled_back ? core::WriteEffect::NotApplied : core::WriteEffect::Unknown,
                 "transaction is not committable");
         }
+
         if (core::has_expired(ctx)) {
             const auto rolled_back = cleanup();
             return core::make_error(
@@ -49,6 +51,7 @@ class TransactionDatabase::Transaction final : public ITransaction {
                 rolled_back ? core::WriteEffect::NotApplied : core::WriteEffect::Unknown,
                 "transaction deadline before commit");
         }
+
         core::Status result;
         try {
             result = lease_.connection->commit(ctx);
@@ -56,13 +59,16 @@ class TransactionDatabase::Transaction final : public ITransaction {
             result = core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::Unknown,
                                       "database commit exception");
         }
+
         // A failed commit may have reached the server. Never return this connection to the pool.
         state_->release(std::move(lease_), core::is_ok(result));
+
         if (!core::is_ok(result)) {
             auto error = core::error_of(result);
             error.effect = core::WriteEffect::Unknown;
             return error;
         }
+
         return CommitReceipt{};
     }
 
@@ -70,13 +76,16 @@ class TransactionDatabase::Transaction final : public ITransaction {
         if (owner_ != std::this_thread::get_id()) {
             return rejected(core::ErrorCode::InvalidArgument, "foreign-thread transaction");
         }
+
         if (!lease_.connection) return core::ok_status();
+
         if (core::has_expired(ctx)) {
             const bool ok = cleanup();
             return core::make_error(core::ErrorCode::DeadlineExceeded,
                                     ok ? core::WriteEffect::NotApplied : core::WriteEffect::Unknown,
                                     "rollback deadline");
         }
+
         core::Status result;
         try {
             result = lease_.connection->rollback(ctx);
@@ -84,6 +93,7 @@ class TransactionDatabase::Transaction final : public ITransaction {
             result = core::make_error(core::ErrorCode::Unavailable, core::WriteEffect::Unknown,
                                       "database rollback exception");
         }
+
         state_->release(std::move(lease_), core::is_ok(result) && !invalid_);
         return result;
     }
@@ -95,6 +105,7 @@ class TransactionDatabase::Transaction final : public ITransaction {
                 core::make_call_context(state_->options.cleanup_timeout)));
         } catch (...) {
         }
+
         state_->release(std::move(lease_), healthy && !invalid_);
         return healthy;
     }
@@ -117,6 +128,7 @@ core::Result<std::unique_ptr<ITransaction>> TransactionDatabase::begin(
     const core::CallContext& ctx) {
     if (core::has_expired(ctx))
         return rejected(core::ErrorCode::DeadlineExceeded, "transaction deadline");
+
     auto state = state_;
     if (!state->factory || state->options.cleanup_timeout.count() <= 0)
         return rejected(core::ErrorCode::InvalidArgument, "invalid transaction options");
@@ -129,30 +141,36 @@ core::Result<std::unique_ptr<ITransaction>> TransactionDatabase::begin(
     } catch (...) {
         return rejected(core::ErrorCode::Unavailable, "database connection borrow failed");
     }
+
     if (!core::is_ok(borrowed)) {
         if (state->closing.load())
             return rejected(core::ErrorCode::Unavailable, "database context closed");
         return core::error_of(borrowed);
     }
+
     auto lease = std::move(core::value_of(borrowed));
     if (!lease.connection || !lease.release)
         return rejected(core::ErrorCode::Unavailable, "invalid database connection lease");
+
     if (state->closing.load() || core::has_expired(ctx)) {
         state->release(std::move(lease), true);
         return rejected(state->closing.load() ? core::ErrorCode::Unavailable
                                               : core::ErrorCode::DeadlineExceeded,
                         "database borrow cancelled");
     }
+
     core::Status started;
     try {
         started = lease.connection->begin(ctx);
     } catch (...) {
         started = rejected(core::ErrorCode::Unavailable, "database begin exception");
     }
+
     if (!core::is_ok(started)) {
         state->release(std::move(lease), false);
         return core::error_of(started);
     }
+
     return std::unique_ptr<ITransaction>(new Transaction(std::move(state), std::move(lease)));
 }
 
@@ -165,9 +183,11 @@ core::Result<Connection*> TransactionDatabase::connection(ITransaction& tx,
         return rejected(core::ErrorCode::InvalidArgument,
                         "inactive or foreign database transaction");
     }
+
     if (core::has_expired(ctx)) {
         return rejected(core::ErrorCode::DeadlineExceeded, "repository deadline");
     }
+
     return transaction->lease_.connection.get();
 }
 

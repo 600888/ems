@@ -81,10 +81,13 @@ std::vector<h::PointValue> read(h::ProtocolHandler& handler, const std::vector<s
     do {
         count = handler.read_batch(codes, samples);
         if (count == expected) break;
+
         std::this_thread::sleep_for(5ms);
     } while (std::chrono::steady_clock::now() < deadline);
+
     if (count != expected)
         throw std::runtime_error("read " + Json(codes).dump() + ": " + handler.last_error());
+
     CHECK(samples.size() == codes.size());
     for (std::size_t i = 0; i < codes.size(); ++i) CHECK(samples[i].code == codes[i]);
     return samples;
@@ -113,6 +116,7 @@ void factory() {
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
+
     CHECK(rejected);
     std::vector<h::PointValue> values(1);
     CHECK(dlt->read_batch({"0x02010100"}, values) == -1);
@@ -123,6 +127,7 @@ void factory() {
 void modbus() {
     PluginManager manager;
     manager.set_plugin_dir(fs::path(EMS_HANDLER_modbus_PLUGIN).parent_path().string());
+
     {
         h::ModbusProtoHandler server(manager), client(manager);
         const int port = unused_port();
@@ -143,16 +148,20 @@ void modbus() {
         CHECK(values[1].value == 1);
         CHECK(values[2].quality != 0);
         CHECK(values[0].timestamp > 0);
+
         // 原生库可能将异常响应标记为断连，使用处理器状态决定是否恢复会话。
         if (!client.is_connected()) {
             CHECK(client.disconnect());
             connect(client);
         }
+
         CHECK(!client.write_value("1:6:0:0", 100));
+
         if (!client.is_connected()) {
             CHECK(client.disconnect());
             connect(client);
         }
+
         CHECK(read(client, {"1:3:0:0"}, 1)[0].value == 1234);
         CHECK(!client.initialize(client_cfg));
         CHECK(client.disconnect());
@@ -164,6 +173,7 @@ void modbus() {
         values = read(client, large, static_cast<int>(large.size()));
         CHECK(values.back().value == 1234);
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 #endif
@@ -172,6 +182,7 @@ void modbus() {
 void iec104() {
     PluginManager manager;
     manager.set_plugin_dir(fs::path(EMS_HANDLER_iec104_PLUGIN).parent_path().string());
+
     {
         auto server = h::create_handler(manager, "IEC104");
         auto client = h::create_handler(manager, "IEC104");
@@ -199,13 +210,16 @@ void iec104() {
         do {
             values = read(*client, {"1:100:13"}, 1);
             if (values[0].value == 23.5) break;
+
             std::this_thread::sleep_for(5ms);
         } while (std::chrono::steady_clock::now() < deadline);
+
         CHECK(values[0].value == 23.5);
         CHECK(client->disconnect());
         connect(*client);
         CHECK(read(*client, {"1:100:13"}, 1)[0].value == 23.5);
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 #endif
@@ -214,6 +228,7 @@ void iec104() {
 void dlt645() {
     PluginManager manager;
     manager.set_plugin_dir(fs::path(EMS_HANDLER_dlt645_PLUGIN).parent_path().string());
+
     {
         h::Dlt645Handler server(manager), client(manager);
         Json cfg = {{"ip", "127.0.0.1"},
@@ -243,6 +258,7 @@ void dlt645() {
         connect(client);
         CHECK(read(client, {"0x02010100"}, 1)[0].value > 230);
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 #endif
@@ -251,6 +267,7 @@ void dlt645() {
 void dlt698() {
     PluginManager manager;
     manager.set_plugin_dir(fs::path(EMS_HANDLER_dlt698_PLUGIN).parent_path().string());
+
     {
         h::Dlt698Handler server(manager), client(manager);
         Json cfg = {{"ip", "127.0.0.1"},
@@ -282,6 +299,7 @@ void dlt698() {
         CHECK(client.disconnect());
         CHECK(server.disconnect());
     }
+
     CHECK(manager.loaded_library_count() == 0);
 }
 #endif
@@ -309,6 +327,7 @@ void channel(const std::string& protocol, const char* plugin_path,
     CHECK(worker.start(manager));
     CHECK(!worker.command_route("unconfigured-point"));
     CHECK(worker.command_route("stable-command-point").has_value());
+
     {
         auto client = h::create_handler(manager, protocol);
         settings["role"] = "client";
@@ -317,9 +336,11 @@ void channel(const std::string& protocol, const char* plugin_path,
         const auto deadline = std::chrono::steady_clock::now() + 5s;
         while (!client->connect() && std::chrono::steady_clock::now() < deadline)
             std::this_thread::sleep_for(10ms);
+
         CHECK(client->is_connected());
         CHECK(read(*client, {code}, 1).size() == 1);
     }
+
     worker.stop();
     worker.join();
     CHECK(worker.state() == ChannelState::Stopped);
@@ -339,8 +360,10 @@ void channel(const std::string& protocol, const char* plugin_path,
         if (contents.find("[" + protocol + "][RX]") != std::string::npos &&
             contents.find("[" + protocol + "][TX]") != std::string::npos)
             break;
+
         std::this_thread::sleep_for(10ms);
     } while (std::chrono::steady_clock::now() < deadline);
+
     CHECK(contents.find("[" + protocol + "][RX]") != std::string::npos);
     CHECK(contents.find("[" + protocol + "][TX]") != std::string::npos);
     CHECK(contents.find("(length=") != std::string::npos);
@@ -392,6 +415,7 @@ class FakePeerHandler final : public h::ProtocolHandler {
         std::lock_guard<std::mutex> lock(probe_->mutex);
         result = "[]";
         if (probe_->delivered) return 0;
+
         probe_->delivered = true;
         result = R"([{"id":11,"code":"1:1001:45","point_id":"pcs-set-on","value":1,)";
         result += R"("expires_at_ms":4102444800000}])";
@@ -424,6 +448,7 @@ void channel_peer_control() {
         return std::unique_ptr<h::ProtocolHandler>(new FakePeerHandler(probe));
     });
     std::atomic<bool> seen{false};
+
     worker.set_peer_control_sink(
         [&seen](const ChannelThread::PeerControl& control, ChannelThread::PeerOutcomeHandler done) {
             CHECK(control.control_id == 11);
@@ -433,6 +458,7 @@ void channel_peer_control() {
             seen = true;
             done(true, "");
         });
+
     worker.set_poll_interval(50);
     CHECK(worker.start(manager));
     const auto deadline = std::chrono::steady_clock::now() + 5s;
@@ -441,8 +467,10 @@ void channel_peer_control() {
             std::lock_guard<std::mutex> lock(probe->mutex);
             if (probe->resolved) break;
         }
+
         std::this_thread::sleep_for(10ms);
     }
+
     worker.stop();
     worker.join();
     CHECK(worker.state() == ChannelState::Stopped);
@@ -478,6 +506,7 @@ int main(int argc, char** argv) {
     const ProcessLogger logger("test_channel_handlers");
 #endif
     if (argc != 2) return 2;
+
     try {
         const std::string scenario = argv[1];
         if (scenario == "factory") factory();

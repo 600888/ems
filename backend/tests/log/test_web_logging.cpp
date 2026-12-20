@@ -39,6 +39,7 @@ int main() {
                                          std::to_string(static_cast<int>(level)) + ":\n" + text);
             }
         }
+
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

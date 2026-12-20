@@ -8,12 +8,14 @@ import PowerRange from './PowerRange.vue'
 import Field from '@/components/strategy/StrategyField.vue'
 import TrendPanel from '@/components/strategy/TrendPanel.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
+
 const props = defineProps<{
   data: Workspace
   readings: PowerReadings
   saved: Limits
   editable: boolean
 }>()
+
 const model = defineModel<Limits>({ required: true })
 const actual = computed(() => props.readings.grid.at(-1)?.actual ?? null)
 const high = computed(() => (props.saved.purchase === 'limited' ? props.saved.purchaseMax : null))
@@ -21,6 +23,7 @@ const feed = computed(() => feedLimit(props.saved, props.readings.ratedKw))
 const margin = computed(() =>
   actual.value == null || high.value == null ? null : high.value - actual.value,
 )
+
 const exceeded = computed(
   () =>
     actual.value != null &&
@@ -99,14 +102,15 @@ const exceeded = computed(
         label="其他发电系统额定功率"
         unit="kW"
       />
-      <template #hint
-        ><InfoBar
+      <template #hint>
+        <InfoBar
           :text="
             data.settings.export.enabled
               ? '防逆流已投入，调整馈网限值时请同时核对防逆流参数。'
               : '防逆流已退出，当前按馈网控制方式运行。'
           "
-      /></template>
+        />
+      </template>
     </PowerForm>
     <div class="strategy-stack">
       <TrendPanel

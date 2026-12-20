@@ -5,6 +5,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import { formatTime } from '@/domain/identity'
 import type { SessionSummary } from '@/types/identity'
+
 withDefaults(
   defineProps<{
     sessions: SessionSummary[]
@@ -15,6 +16,7 @@ withDefaults(
   }>(),
   { canRevokeAll: true },
 )
+
 const emit = defineEmits<{ revoke: [session: SessionSummary]; revokeAll: []; retry: [] }>()
 </script>
 <template>
@@ -23,7 +25,8 @@ const emit = defineEmits<{ revoke: [session: SessionSummary]; revokeAll: []; ret
       <div>
         <h2 class="text-section font-semibold">{{ compact ? '登录设备' : '在线会话' }}</h2>
         <p class="mt-1 text-body text-muted">
-          {{ sessions.length }} 个有效会话<span v-if="!compact"> · 每账号最多 3 个</span>
+          {{ sessions.length }} 个有效会话
+          <span v-if="!compact">· 每账号最多 3 个</span>
         </p>
       </div>
       <ActionBtn
@@ -32,8 +35,9 @@ const emit = defineEmits<{ revoke: [session: SessionSummary]; revokeAll: []; ret
         icon="log-out"
         :disabled="loading"
         @click="emit('revokeAll')"
-        >退出全部会话</ActionBtn
       >
+        退出全部会话
+      </ActionBtn>
     </header>
     <AsyncContent :loading="loading" :error="error" @retry="emit('retry')">
       <EmptyState
@@ -56,9 +60,10 @@ const emit = defineEmits<{ revoke: [session: SessionSummary]; revokeAll: []; ret
               {{ session.source_ip }} · 最近活动 {{ formatTime(session.last_interactive_at, true) }}
             </p>
           </div>
-          <span v-if="session.current" class="rounded bg-ok-soft px-2 py-1 text-small text-ok"
-            >当前设备</span
-          ><button
+          <span v-if="session.current" class="rounded bg-ok-soft px-2 py-1 text-small text-ok">
+            当前设备
+          </span>
+          <button
             v-else
             type="button"
             class="text-body text-danger"
@@ -83,8 +88,8 @@ const emit = defineEmits<{ revoke: [session: SessionSummary]; revokeAll: []; ret
             <tr v-for="session in sessions" :key="session.session_id">
               <td>
                 <p>
-                  {{ session.client
-                  }}<span v-if="session.current" class="ml-2 text-small text-ok">当前设备</span>
+                  {{ session.client }}
+                  <span v-if="session.current" class="ml-2 text-small text-ok">当前设备</span>
                 </p>
                 <p class="mt-0.5 text-small text-muted">
                   登录于 {{ formatTime(session.created_at, true) }}

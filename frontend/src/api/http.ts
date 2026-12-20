@@ -13,6 +13,7 @@ export class ApiError extends Error {
 }
 
 let csrfToken = ''
+
 const reasonMessages: Record<string, string> = {
   wiring_not_found: '图纸已删除，请重新选择。',
   wiring_name_conflict: '站内已有同名图纸，请修改图名。',
@@ -59,6 +60,7 @@ const reasonMessages: Record<string, string> = {
   station_clear_confirmation_mismatch: '确认编码与当前站编码不一致，请重新输入。',
   invalid_device_code: '编码仅支持字母、数字、下划线和连字符。',
 }
+
 export function setCsrfToken(value: string) {
   csrfToken = value
 }
@@ -79,9 +81,12 @@ export async function requestResponse<T>(
     () => controller.abort(),
     options.timeoutMs ?? (multipart ? 120000 : 12000),
   )
+
   const abort = () => controller.abort()
+
   options.signal?.addEventListener('abort', abort, { once: true })
   if (options.signal?.aborted) controller.abort()
+
   try {
     const response = await fetch(path, {
       method: body === undefined ? 'GET' : 'POST',
@@ -95,10 +100,13 @@ export async function requestResponse<T>(
       },
       ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
     })
+
     const payload = await response.json().catch(() => null)
+
     if (!response.ok) {
       const error = payload?.error
       const reason = error?.reason ?? 'service_unavailable'
+
       if (
         !options.anonymous &&
         response.status === 401 &&
@@ -106,6 +114,7 @@ export async function requestResponse<T>(
       ) {
         window.dispatchEvent(new CustomEvent('ems:session-ended', { detail: 'expired' }))
       }
+
       throw new ApiError(
         response.status,
         reason,
@@ -115,6 +124,7 @@ export async function requestResponse<T>(
         error?.details,
       )
     }
+
     if (!payload || !('data' in payload))
       throw new ApiError(
         502,
@@ -122,6 +132,7 @@ export async function requestResponse<T>(
         '服务响应异常，请稍后重试',
         body ? 'Unknown' : 'NotApplicable',
       )
+
     return { data: payload.data as T, meta: payload.meta ?? {} }
   } catch (error) {
     if (error instanceof ApiError) throw error
@@ -132,6 +143,7 @@ export async function requestResponse<T>(
         '请求超时，请检查连接后重试',
         body ? 'Unknown' : 'NotApplicable',
       )
+
     throw new ApiError(
       503,
       'network_unavailable',
@@ -163,9 +175,11 @@ export function errorMessage(error: unknown) {
         'field' in detail
       )
         return [String(detail.field)]
+
       return []
     })
     if (reasons.length) return `${error.message}：${reasons.slice(0, 5).join('；')}`
   }
+
   return error instanceof Error ? error.message : '操作失败，请稍后重试'
 }

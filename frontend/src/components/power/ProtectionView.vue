@@ -9,12 +9,14 @@ import TrendPanel from '@/components/strategy/TrendPanel.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+
 const props = defineProps<{ section: Protection; data: Workspace; editable: boolean }>()
 const form = defineModel<Settings>({ required: true })
 const d = computed(() => form.value.demand),
   e = computed(() => form.value.export)
 const limit = computed(() => e.value.margin - (e.value.mode === 'zero' ? 0 : e.value.allowed))
 const actual = computed(() => props.data.trends[props.section].at(-1)?.actual)
+
 const diff = computed(() =>
   actual.value == null
     ? null
@@ -22,12 +24,15 @@ const diff = computed(() =>
       ? actual.value - limit.value
       : d.value.limit - actual.value,
 )
+
 const budget = computed(() => {
   const b = props.data.budget
   if (!b || b.window !== d.value.window) return null
+
   const total = (d.value.limit * d.value.window) / 60,
     reserved = b.lag + d.value.margin
   if (!(total > 0 && reserved >= 0)) return null
+
   const available = total - reserved - b.used
   return {
     total,
@@ -41,6 +46,7 @@ const budget = computed(() => {
     ],
   }
 })
+
 const steps = computed(() => [
   ['battery', '限制放电', '先降低储能放电功率'],
   ...(e.value.charge ? [['battery-charging', '吸收余电', '按可充功率增加充电']] : []),
@@ -51,10 +57,10 @@ const steps = computed(() => [
 <template>
   <div class="strategy-columns">
     <StrategyPanel :title="powerTabs[section][0] + '设置'" :icon="powerTabs[section][1]">
-      <template #actions
-        ><span class="text-muted">功能投入</span
-        ><el-switch v-model="form[section].enabled" aria-label="功能投入" :disabled="!editable"
-      /></template>
+      <template #actions>
+        <span class="text-muted">功能投入</span>
+        <el-switch v-model="form[section].enabled" aria-label="功能投入" :disabled="!editable" />
+      </template>
       <fieldset class="strategy-fields" :disabled="!editable" :inert="!editable">
         <template v-if="section === 'demand'">
           <h3 class="strategy-section">计量与限值</h3>
@@ -80,7 +86,8 @@ const steps = computed(() => [
               label="限制瞬时购电功率"
               unit="kW"
               :disabled="!d.instant"
-            /><el-switch v-model="d.instant" aria-label="限制瞬时购电功率" />
+            />
+            <el-switch v-model="d.instant" aria-label="限制瞬时购电功率" />
           </div>
           <StrategyField label="窗口数据不完整时" model-value="暂停需量调度并告警" disabled />
         </template>
@@ -160,14 +167,15 @@ const steps = computed(() => [
         ]"
       />
       <StrategyPanel title="本窗口电量预算" icon="clock-3">
-        <template #actions
-          ><span v-if="budget" class="text-accent"
-            >剩余 {{ budget.minutes }}:{{ budget.seconds }}</span
-          ></template
-        >
+        <template #actions>
+          <span v-if="budget" class="text-accent">
+            剩余 {{ budget.minutes }}:{{ budget.seconds }}
+          </span>
+        </template>
         <template v-if="budget">
           <div class="flex justify-between">
-            窗口总预算 <strong>{{ budget.total.toFixed(1) }} kWh</strong>
+            窗口总预算
+            <strong>{{ budget.total.toFixed(1) }} kWh</strong>
           </div>
           <div class="flex h-3 overflow-hidden rounded">
             <div
@@ -184,9 +192,10 @@ const steps = computed(() => [
               v-for="b in budget.items"
               :key="b.label"
               class="flex items-center gap-2 text-muted"
-              ><i class="dot" :style="{ color: 'var(--c-' + b.color + ')' }" />{{ b.label }}
-              {{ b.value.toFixed(1) }} kWh</span
             >
+              <i class="dot" :style="{ color: 'var(--c-' + b.color + ')' }" />
+              {{ b.label }} {{ b.value.toFixed(1) }} kWh
+            </span>
           </div>
           <InfoBar
             :tone="budget.available < 0 ? 'warn' : 'info'"
@@ -195,8 +204,9 @@ const steps = computed(() => [
                 ? '预算不足，请核查本窗口购电量。'
                 : '剩余可用电量已扣除通信延迟和能量裕量。'
             "
-          /> </template
-        ><EmptyState v-else title="暂无该计费窗口的预算数据" />
+          />
+        </template>
+        <EmptyState v-else title="暂无该计费窗口的预算数据" />
       </StrategyPanel>
     </div>
     <div v-else class="strategy-stack">
@@ -215,23 +225,24 @@ const steps = computed(() => [
           { key: 'actual', label: '并网点实测', color: 'accent' },
         ]"
       />
-      <StrategyPanel title="防逆流动作顺序" icon="list-ordered"
-        ><template #actions
-          ><span class="text-muted text-small">控制下限 = 购电裕量 − 允许上网功率</span></template
-        >
+      <StrategyPanel title="防逆流动作顺序" icon="list-ordered">
+        <template #actions>
+          <span class="text-muted text-small">控制下限 = 购电裕量 − 允许上网功率</span>
+        </template>
         <div class="flex flex-col sm:flex-row gap-3 items-center py-3">
-          <template v-for="([icon, title, desc], i) in steps" :key="title"
-            ><AppIcon v-if="i" name="chevron-right" class="text-subtle rotate-90 sm:rotate-0" />
+          <template v-for="([icon, title, desc], i) in steps" :key="title">
+            <AppIcon v-if="i" name="chevron-right" class="text-subtle rotate-90 sm:rotate-0" />
             <div class="flex-1 text-center">
               <AppIcon
                 :name="icon"
                 :size="26"
                 class="mx-auto mb-2"
                 :class="icon === 'bell-ring' ? 'text-warn' : 'text-accent'"
-              /><b>{{ title }}</b>
+              />
+              <b>{{ title }}</b>
               <p class="mt-2 text-small text-muted">{{ desc }}</p>
-            </div></template
-          >
+            </div>
+          </template>
         </div>
         <InfoBar
           :text="

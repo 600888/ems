@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppIcon from '@/components/common/AppIcon.vue'
+
 const features = [
   { icon: 'monitor', title: '运行监视', text: '实时四遥、告警与历史曲线' },
   { icon: 'sliders-horizontal', title: '运行操作', text: '按权限提交遥控、遥调与告警处置' },
@@ -12,12 +13,13 @@ const features = [
       class="flex h-[88px] shrink-0 items-center justify-between gap-4 border-b border-line bg-nav px-6 lg:px-12"
     >
       <div class="flex items-center gap-[10px]">
-        <AppIcon name="zap" :size="26" class="text-accent" /><span class="text-title font-bold"
-          >EMS</span
-        ><span class="text-lead text-muted">能源管理系统</span>
+        <AppIcon name="zap" :size="26" class="text-accent" />
+        <span class="text-title font-bold">EMS</span>
+        <span class="text-lead text-muted">能源管理系统</span>
       </div>
       <div class="hidden items-center gap-3 text-body text-muted sm:flex">
-        <AppIcon name="building-2" :size="17" />华东示范储能站
+        <AppIcon name="building-2" :size="17" />
+        华东示范储能站
       </div>
     </header>
     <main class="flex flex-1">
@@ -25,10 +27,13 @@ const features = [
         class="hidden w-[52.083%] flex-col gap-8 border-r border-line bg-nav px-16 py-[88px] lg:flex 2xl:px-[100px] 2xl:py-[104px]"
       >
         <p class="flex items-center gap-3 text-lead font-medium text-accent">
-          <AppIcon name="radio" :size="20" />站端工作台
+          <AppIcon name="radio" :size="20" />
+          站端工作台
         </p>
         <h1 class="text-hero leading-[1.5] font-semibold 2xl:text-hero-lg">
-          华东示范储能站<br />能源管理系统
+          华东示范储能站
+          <br />
+          能源管理系统
         </h1>
         <p class="max-w-[660px] text-section leading-relaxed text-muted">
           登录后，按账号角色与设备授权范围访问运行数据和管理功能。
@@ -53,7 +58,8 @@ const features = [
     <footer
       class="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-6 py-4 text-small text-muted lg:px-12"
     >
-      <span>EMS · 华东示范储能站</span><span class="text-subtle">访问异常请联系站内运维人员</span>
+      <span>EMS · 华东示范储能站</span>
+      <span class="text-subtle">访问异常请联系站内运维人员</span>
     </footer>
   </div>
 </template>

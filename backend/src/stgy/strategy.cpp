@@ -123,9 +123,11 @@ Json initial(const std::string& id) {
     auto s = defaults;
     s["domain"] = id;
     s["label"] = id;
+
     for (auto k : {"agc", "avc", "dispatch", "vpp"})
         s["records"][k] = {{"headers", {"接收时间", "指令类型", "请求值", "指令来源", "处理结果"}},
                            {"rows", Json::array()}};
+
     return s;
 }
 
@@ -157,6 +159,7 @@ bool date_ok(const std::string& d) {
         d.find_first_not_of("-0123456789") != std::string::npos ||
         std::count(d.begin(), d.end(), '-') != 2)
         return false;
+
     int y = std::stoi(d.substr(0, 4)), m = std::stoi(d.substr(5, 2)), day = std::stoi(d.substr(8));
     int last[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) last[2]++;
@@ -192,6 +195,7 @@ bool live(const Json& s, const std::string& key, const Json& id, Millis now) {
     const auto& beats = s.at("beats");
     const auto& config = s.at("settings").at(key);
     if (!beats.count(key) || beats.at(key).at("id") != id) return false;
+
     auto age = now - beats.at(key).at("time").get<Millis>();
     return age >= 0 && age < config.at("heartbeat").get<double>() * 1000;
 }
@@ -201,6 +205,7 @@ void validate(const std::string& k, const Json& v, const Json& s) {
     const auto defaults = initial("").at("settings");
     check(defaults.count(k) && v.is_object() && v.size() == defaults.at(k).size(),
           "invalid_strategy_section");
+
     for (auto it = defaults.at(k).begin(); it != defaults.at(k).end(); ++it) {
         const auto& x = v.at(it.key());
         if (it->is_number())
@@ -213,13 +218,17 @@ void validate(const std::string& k, const Json& v, const Json& s) {
         else
             check(it->type() == x.type(), "invalid_strategy_type");
     }
+
     if (v.count("from"))
         check(date_ok(v.at("from")) && date_ok(v.at("to")) && v.at("from") <= v.at("to"),
               "invalid_strategy_dates");
+
     for (auto name : {"heartbeat", "validSeconds"})
         if (v.count(name)) check(v.at(name) > 0 && v.at(name) <= 3600, "invalid_strategy_timeout");
+
     if (v.count("channel"))
         check(has(s.at("channels").at(k), v.at("channel")), "strategy_channel_unbound");
+
     const auto& target = v.count("target") ? v.at("target") : Json(nullptr);
     if (k == "plan") {
         check((target == "ess" || target == "pcc") &&
@@ -227,6 +236,7 @@ void validate(const std::string& k, const Json& v, const Json& s) {
                   (v.at("repeat") == "每天" || v.at("repeat") == "周一至周五" ||
                    v.at("repeat") == "周六至周日"),
               "invalid_schedule");
+
         periods(v.at("periods"));
         check(!v.at("enabled").get<bool>() || !v.at("periods").empty(), "empty_schedule");
     } else if (k == "manual") {
@@ -268,6 +278,7 @@ void validate(const std::string& k, const Json& v, const Json& s) {
                   (v.at("interpolation") == "阶梯" || v.at("interpolation") == "线性"),
               "invalid_dispatch");
     }
+
     if (k == "demand" || k == "export") {
         auto& d = k == "demand" ? v : s.at("settings").at("demand");
         auto& e = k == "export" ? v : s.at("settings").at("export");
@@ -285,6 +296,7 @@ void expire(Json& s, Millis now) {
         s["control"] = applies(s["settings"]["plan"], local(s, now)) ? Json("plan") : Json(nullptr);
         s["status"] = "手动租期结束";
     }
+
     for (auto k : {"agc", "avc", "vpp", "dispatch"}) {
         auto& r = s["remote"];
         if (r.count(k) && (r[k].at("expires") <= now || !live(s, k, r[k].at("channel"), now) ||
@@ -305,12 +317,15 @@ void refresh(Json& s, Millis now) {
     ready["plan"] = on && applies(c["plan"], t);
     ready["manual"] = on;
     ready["grid"] = false;
+
     for (auto k : {"agc", "avc"})
         if (on && c[k]["enabled"] == true && live(s, k, c[k]["channel"], now) &&
             (std::string(k) != "avc" || s.value("qCapable", false)))
             ready["grid"] = true;
+
     ready["dispatch"] = on && live(s, "dispatch", c["dispatch"]["channel"], now);
     ready["vpp"] = false;
+
     for (auto& p : s["platforms"]) {
         p["online"] = live(s, "vpp", p.at("value"), now);
         auto& v = c["vpp"];
@@ -318,6 +333,7 @@ void refresh(Json& s, Millis now) {
                      p.at("value") == v["platform"] && v["from"] <= t.day && v["to"] >= t.day;
         if (p["ready"] == true) ready["vpp"] = true;
     }
+
     if (age < 0 || age > s.value("freshMs", 3000)) s["status"] = "策略进程未就绪或数据已过期";
 }
 
@@ -330,6 +346,7 @@ void control(Json& s, const Json& b, const std::string& actor, Millis now) {
           "invalid_control_payload");
     if (source == "vpp") check(b.at("platform") == s["settings"]["vpp"]["platform"], "invalid_vpp");
     s["task"] = nullptr;
+
     if (source == "manual") {
         const auto& m = b.at("manual");
         validate("manual", m, s);
@@ -338,6 +355,7 @@ void control(Json& s, const Json& b, const std::string& actor, Millis now) {
         check(value >= bounds.at(0) && value <= bounds.at(1) && b.at("reason") == m.at("reason"),
               "manual_outside_limits");
         s["settings"]["manual"] = m;
+
         s["task"] = {{"operator", actor},
                      {"started", now},
                      {"expires", now + m.at("minutes").get<Millis>() * 60000},
@@ -345,6 +363,7 @@ void control(Json& s, const Json& b, const std::string& actor, Millis now) {
                      {"limit", value},
                      {"constraint", "等待策略计算"}};
     }
+
     s["control"] = source;
     s["failed"] = false;
     s["remote"] = Json::object();
@@ -355,11 +374,13 @@ void control(Json& s, const Json& b, const std::string& actor, Millis now) {
 void receive(Json& s, const Json& b, const std::string& actor, Millis now) {
     std::string k = b.at("section"), id = b.at("channel");
     const auto& routes = s.at("routes");
+
     check(std::any_of(routes.begin(), routes.end(),
                       [&](const auto& r) {
                           return r.at("actor") == actor && r.at("id") == id && r.at("section") == k;
                       }),
           "strategy_channel_denied");
+
     auto& c = s["settings"].at(k);
     check(c.at(k == "vpp" ? "platform" : "channel") == id, "strategy_channel_unbound");
     auto sent = b.at("sent_at").get<Millis>();
@@ -370,11 +391,14 @@ void receive(Json& s, const Json& b, const std::string& actor, Millis now) {
     auto t = local(s, now);
     if (k == "vpp") {
         s["heartbeatLabel"] = t.clock;
+
         for (auto& p : s["platforms"])
             if (p["value"] == id) p["lastHeartbeat"] = t.clock;
     }
+
     refresh(s, now);
     if (!b.count("power") && !b.count("periods")) return;
+
     bool grid = k == "agc" || k == "avc";
     auto source = grid ? std::string("grid") : k;
     check(s["control"] == source && s["ready"][source] == true && (!grid || c["enabled"] == true) &&
@@ -398,11 +422,13 @@ void receive(Json& s, const Json& b, const std::string& actor, Millis now) {
         value = std::to_string(r["periods"].size()) + " 段";
         auto& rows = s["records"]["schedule"]["rows"];
         rows = Json::array();
+
         for (const auto& p : r["periods"]) {
             auto clock = [](int n) {
                 return std::to_string(n / 60) + ":" + (n % 60 < 10 ? "0" : "") +
                        std::to_string(n % 60);
             };
+
             rows.push_back(
                 Json::array({clock(p.at("start")) + " – " + clock(p.at("end")), c.at("target"),
                              p.at("power").dump() + unit, id, "已接收"}));
@@ -415,6 +441,7 @@ void receive(Json& s, const Json& b, const std::string& actor, Millis now) {
         r["power"] = p;
         value = p.dump() + unit;
     }
+
     s["remote"][k] = r;
     auto& rows = s["records"][k]["rows"];
     rows.insert(rows.begin(), Json::array({t.clock, k, value, id, "已接收"}));

@@ -7,6 +7,7 @@
 namespace ems::rtdb::detail {
 constexpr std::size_t max_key_bytes = 2048;
 constexpr std::size_t max_fields = 256;
+
 /**
  * @brief 构造带写入确定性的实时存储错误。
  * @param[in] code 错误码。

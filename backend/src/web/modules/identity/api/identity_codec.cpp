@@ -48,10 +48,12 @@ std::string identity_text(const Json& body, const char* key, std::size_t maximum
                           bool allow_line_breaks) {
     if (!body.contains(key) || !body.at(key).is_string())
         throw ApiError(400, "InvalidArgument", "invalid_argument");
+
     auto text = body.at(key).get<std::string>();
     std::size_t count = 0;
     if (text.size() > maximum * 4 || (!allow_empty && text.empty()))
         throw ApiError(400, "InvalidArgument", "invalid_argument");
+
     for (std::size_t i = 0; i < text.size();) {
         unsigned char c = text[i++];
         unsigned value = 0;
@@ -73,19 +75,23 @@ std::string identity_text(const Json& body, const char* key, std::size_t maximum
             minimum = 0x10000;
         } else
             throw ApiError(400, "InvalidArgument", "invalid_argument");
+
         while (remaining--) {
             if (i == text.size() || (static_cast<unsigned char>(text[i]) & 0xc0) != 0x80)
                 throw ApiError(400, "InvalidArgument", "invalid_argument");
             value = (value << 6) | (static_cast<unsigned char>(text[i++]) & 63);
         }
+
         if (value < minimum || value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff) ||
             (value < 32 && !(allow_line_breaks && (value == 9 || value == 10 || value == 13))) ||
             value == 127)
             throw ApiError(400, "InvalidArgument", "invalid_argument");
         if (++count > maximum) throw ApiError(400, "InvalidArgument", "invalid_argument");
     }
+
     if (!allow_empty && text.find_first_not_of(' ') == std::string::npos)
         throw ApiError(400, "InvalidArgument", "invalid_argument");
+
     return text;
 }
 
@@ -106,6 +112,7 @@ void validate_password(const std::string& password, const std::string& username,
     } catch (const ApiError&) {
         throw ApiError(422, "InvalidArgument", "password_policy_failed");
     }
+
     for (unsigned char c : password) {
         if ((c & 0xc0) != 0x80) ++length;
         upper |= c >= 'A' && c <= 'Z';
@@ -113,6 +120,7 @@ void validate_password(const std::string& password, const std::string& username,
         digit |= c >= '0' && c <= '9';
         special |= !(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9');
     }
+
     auto folded = password;
     std::transform(folded.begin(), folded.end(), folded.begin(),
                    [](unsigned char c) { return char(std::tolower(c)); });
@@ -130,6 +138,7 @@ std::string identity_enum(const Json& body, const char* key,
     auto value = identity_text(body, key, 32);
     for (auto choice : choices)
         if (value == choice) return value;
+
     throw ApiError(400, "InvalidArgument", "invalid_argument");
 }
 
@@ -137,10 +146,12 @@ std::pair<int, int> identity_page(const Json& body) {
     for (auto key : {"page", "page_size"})
         if (body.contains(key) && !body.at(key).is_number_integer())
             throw ApiError(400, "InvalidArgument", "invalid_argument");
+
     auto page = body.value("page", std::int64_t{1}),
          size = body.value("page_size", std::int64_t{20});
     if (page < 1 || page > 10000 || size < 1 || size > 200)
         throw ApiError(400, "InvalidArgument", "invalid_argument");
+
     return {int(page), int(size)};
 }
 
@@ -155,6 +166,7 @@ Json public_user(const AuthorizationService& auth, const database::UserRecord& u
         list.push_back({{"station_id", s.station_id},
                         {"device_root_id",
                          s.device_root_id.empty() ? Json(nullptr) : Json(s.device_root_id)}});
+
     Json result = {{"user_id", user.user_id},
                    {"username", user.username},
                    {"display_name", user.display_name},

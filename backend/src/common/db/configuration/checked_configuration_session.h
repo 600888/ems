@@ -74,10 +74,12 @@ class CheckedConfigurationSession {
     template <class Row>
     void write(const Row& row, RecordWriteMode mode) {
         prepare();
+
         if (mode == RecordWriteMode::Insert)
             driver_.orm.insert(row);
         else
             driver_.orm.update(row);
+
         check();
     }
 
@@ -98,11 +100,14 @@ class CheckedConfigurationSession {
     template <class Row>
     void write_rows(const std::vector<Row>& rows, RecordWriteMode mode) {
         if (rows.empty()) return;
+
         prepare();
+
         if (mode == RecordWriteMode::Insert)
             driver_.orm.insert(rows);
         else
             driver_.orm.update(rows);
+
         check();
     }
 

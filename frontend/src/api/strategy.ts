@@ -5,6 +5,7 @@ import type { StrategyService, Workspace } from '@/types/strategy'
 function validPowerData({ power, settings }: Workspace) {
   // 现有站端仅返回需量控制和防逆流，两者不依赖扩展数据。
   if (power == null) return true
+
   return (
     Array.isArray(power.grid) &&
     Array.isArray(power.soc) &&
@@ -20,13 +21,16 @@ function validPowerData({ power, settings }: Workspace) {
     (!settings.overload || Array.isArray(settings.overload.others))
   )
 }
+
 function validWorkspace(w: Workspace) {
   if (!w?.domain || !w.zone || !Number.isFinite(w.time)) return false
+
   try {
     new Intl.DateTimeFormat('en', { timeZone: w.zone }).format(w.time)
   } catch {
     return false
   }
+
   const controls = [...sources.local, ...sources.remote]
   return (
     Array.isArray(w.domains) &&
@@ -52,6 +56,7 @@ function validWorkspace(w: Workspace) {
     )
   )
 }
+
 async function call(
   path: string,
   body: { domain?: string } & Record<string, unknown>,
@@ -70,10 +75,13 @@ async function call(
       '策略服务响应不完整或调度域不匹配',
       path === 'query' ? 'NotApplicable' : 'Unknown',
     )
+
   return { workspace: data, revision: meta.config_revision }
 }
+
 export const strategyApi: StrategyService = {
   load: (domain, signal) => call('query', { domain: domain || undefined }, signal),
+
   submit: ({ workspace, revision }, change) =>
     call(change.kind, {
       domain: workspace.domain,

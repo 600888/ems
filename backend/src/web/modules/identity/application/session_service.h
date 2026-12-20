@@ -23,10 +23,12 @@ class SessionService {
      * @param[in] ttl_seconds 会话有效时长。
      */
     SessionService(Json users, std::size_t max_sessions, int ttl_seconds);
+
     /** @brief 创建生产持久身份服务。
      * @param[in] authorization 公共身份服务和仓储，共享所有权。
      */
     explicit SessionService(std::shared_ptr<AuthorizationService> authorization);
+
     /**
      * @brief 校验密码并创建安全随机会话；错误与账号不存在一致。
      * @param[in] request username/password JSON。
@@ -34,6 +36,7 @@ class SessionService {
      * @return 会话令牌与会话内容；账号未装配、容量或频率限制时抛 ApiError。
      */
     std::pair<std::string, Session> login(const Json& request, const IdentityCall& call = {});
+
     /**
      * @brief 读取未过期会话。
      * @param[in] token cookie 令牌。
@@ -41,12 +44,14 @@ class SessionService {
      * @return 主体与 CSRF 信息；不存在返回 401。
      */
     Session get(const std::string& token, const IdentityCall& call = {});
+
     /**
      * @brief 注销当前会话。
      * @param[in] token cookie 令牌。
      * @param[in] call 调用期限及来源。
      */
     void logout(const std::string& token, const IdentityCall& call = {});
+
     /** @brief 执行持久会话相关用例；HTTP 入口已校验 Origin/CSRF。
      * @param[in] path 固定路径。 @param[in] token Cookie。 @param[in] body 白名单请求。
      * @param[in] call 调用信息。 @return 公开 DTO。
@@ -60,14 +65,17 @@ class SessionService {
    private:
     std::shared_ptr<AuthorizationService> authorization_;
     std::string dummy_;
+
     /** @brief 来源及凭据限流，不持有密码派生锁。
      * @param[in] key 来源键。 @param[in] limit 每分钟上限。
      */
     void rate(const std::string& key, int limit);
+
     /** @brief 持久登录。 @param[in] request 凭据。 @param[in] call 调用信息。
      * @return Cookie 和公开会话。
      */
     std::pair<std::string, Session> persistent_login(const Json& request, const IdentityCall& call);
+
     Json users_;
     std::size_t capacity_;
     int ttl_;

@@ -21,9 +21,11 @@ using namespace database;
 namespace {
 bool manifest_flag(const Json& item, const char* key, bool fallback) {
     if (!item.contains(key)) return fallback;
+
     const auto& value = item.at(key);
     if (value.is_boolean()) return value.get<bool>();
     if (value.is_number_integer() && (value == 0 || value == 1)) return value == 1;
+
     throw ApiError(422, "InvalidArgument", "manifest_boolean_required");
 }
 
@@ -45,6 +47,7 @@ const Json& resolve_binding(const Json& entry, const std::string& device_code, c
     int collect_bindings = 0;
     for (const auto& binding : bindings) {
         if (binding.at("device_code") != device_code) continue;
+
         const bool collect = manifest_flag(binding, "can_collect", false);
         if (!explicit_code.empty()) {
             if (binding.at("channel_code") == explicit_code && collect) {
@@ -52,15 +55,19 @@ const Json& resolve_binding(const Json& entry, const std::string& device_code, c
                     throw ApiError(422, "InvalidArgument", "station_binding_ambiguous");
                 found = &binding;
             }
+
             continue;
         }
+
         if (collect) {
             ++collect_bindings;
             found = &binding;
         }
     }
+
     if (found == nullptr || (!explicit_code.empty() ? false : collect_bindings != 1))
         throw ApiError(422, "InvalidArgument", "station_binding_ambiguous");
+
     (void)entry;
     return *found;
 }
@@ -80,6 +87,7 @@ void prepare_station_point_files(StationPackage& package, const std::string& wor
         const auto protocol = channel->at("protocol").get<std::string>();
         const auto key = std::make_pair(file, protocol);
         if (package.parsed_point_files.count(key)) continue;
+
         try {
             package.parsed_point_files.emplace(
                 key, parse_vendor_xlsx(package.point_files.at(file), workspace, protocol));
@@ -131,12 +139,14 @@ DeviceResult station_import_action(DeviceRequest& request, const std::string& pa
                      {"point_files",
                       Json::array({Json{{"device_code", "pcs01"}, {"file", "pcs01.xlsx"}}})}}};
     }
+
     if (action != "create" && action != "inspect")
         throw ApiError(404, "NotFound", "route_not_found");
     if (!upload.package) throw ApiError(500, "Internal", "package_not_preparsed");
     // 整站导入跨越全部设备子树：限定子树的账号不能执行。
     if (!request.principal.device_roots.count("*"))
         throw ApiError(403, "PermissionDenied", "unscoped_station_import");
+
     request.principal.require("device.write");
     request.principal.require("channel.write");
     request.principal.require("binding.write");
@@ -153,11 +163,13 @@ DeviceResult station_import_action(DeviceRequest& request, const std::string& pa
         warnings.push_back({{"code", "station_code_mismatch"},
                             {"package_station_code", package_station_code},
                             {"station_code", station_code}});
+
     if (action == "inspect")
         return {{{"station_code", station_code},
                  {"package_station_code", package_station_code},
                  {"station_code_match", station_code_match},
                  {"warnings", std::move(warnings)}}};
+
     // 整个包在一个工程事务内落地：设备、通讯参数及全部四遥点共同保存。
     const std::string revision =
         std::to_string(request.station.at("config_revision").get<std::int64_t>());
@@ -182,14 +194,18 @@ DeviceResult station_import_action(DeviceRequest& request, const std::string& pa
         if (kind != "unit") {
             fields["device_type_code"] = device.at("device_type_code");
             fields["type_version"] = device.at("type_version");
+
             for (auto key : {"vendor", "model", "firmware_version"})
                 if (device.contains(key)) fields[key] = device.at(key);
+
             if (device.contains("rated_power_kw"))
                 fields["rated_power_kw"] = device.at("rated_power_kw");
         }
+
         if (kind == "component")
             fields["source_device_id"] =
                 device_ids.at(device.at("source_device_code").get<std::string>());
+
         device_action(request, "/api/devices/create",
                       {{"device_id", id},
                        {"expected_config_revision", revision},
@@ -208,6 +224,7 @@ DeviceResult station_import_action(DeviceRequest& request, const std::string& pa
                        {"enabled", manifest_flag(channel, "enabled", true)}};
         for (auto key : {"poll_interval_ms", "timeout_ms", "retry_times", "max_sessions"})
             if (channel.contains(key)) fields[key] = channel.at(key);
+
         if (channel.contains("serial")) fields["serial"] = channel.at("serial");
         binding_action(request, "/api/channels/create",
                        {{"channel_id", id},
@@ -227,14 +244,17 @@ DeviceResult station_import_action(DeviceRequest& request, const std::string& pa
         for (auto key_name :
              {"profile_version", "can_collect", "can_control", "can_forward", "description"})
             if (binding.contains(key_name)) fields[key_name] = binding.at(key_name);
+
         for (auto key_name : {"can_collect", "can_control", "can_forward"})
             if (binding.contains(key_name))
                 fields[key_name] = manifest_flag(binding, key_name, false);
+
         binding_action(request, "/api/bindings/create",
                        {{"device_id", device_ids.at(binding.at("device_code").get<std::string>())},
                         {"binding_id", id},
                         {"expected_config_revision", revision},
                         {"fields", std::move(fields)}});
+
         binding_ids.emplace(key, id);
     }
 
@@ -260,6 +280,7 @@ DeviceResult station_import_action(DeviceRequest& request, const std::string& pa
             const auto target = request.device(device_ids.at(target_code));
             for (auto& row : file.parsed["rows"]) row["target_device_path"] = target.at("path");
         }
+
         DeviceResult created =
             import_action(request, "/api/point-imports/create",
                           {{"device_id", device_id},
@@ -269,6 +290,7 @@ DeviceResult station_import_action(DeviceRequest& request, const std::string& pa
         if (created.data.at("status") == "failed" || created.data.value("row_error", 0) != 0)
             throw ApiError(422, "InvalidArgument", "station_point_file_invalid", "NotApplied",
                            Json::array({{{"device_code", device_code}, {"file", file.filename}}}));
+
         const auto applied =
             import_action(request, "/api/point-imports/apply",
                           {{"import_job_id", created.data.at("import_job_id")},

@@ -34,10 +34,13 @@ export const alarmApi = {
       { ...filters, include_descendants: true, page, page_size: pageSize },
       signal,
     ),
+
   detail: async (id: string, signal?: AbortSignal) =>
     (await call<AlarmDetail>('detail', { alarm_id: id }, signal)).data,
+
   acknowledge: async (ids: string[], remark: string) =>
     (await call<AlarmAckResult>('acknowledge', { alarm_ids: ids, remark })).data,
+
   export: async (filters: AlarmFilters, signal?: AbortSignal) =>
     (
       await call<{ items: AlarmRecord[]; truncated: boolean }>(

@@ -2,7 +2,9 @@
 import FormField from '@/components/common/FormField.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import type { Option } from '@/types/strategy'
+
 const model = defineModel<string | number>({ required: true })
+
 defineProps<{
   label: string
   options?: readonly (string | Option)[]
@@ -12,6 +14,7 @@ defineProps<{
   placeholder?: string
   error?: string
 }>()
+
 function input(e: Event) {
   const el = e.target as HTMLInputElement
   model.value = el.type === 'number' ? el.valueAsNumber : el.value

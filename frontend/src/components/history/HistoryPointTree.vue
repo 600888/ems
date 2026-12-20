@@ -20,13 +20,16 @@ watch(
   () => history.tree,
   (nodes) => {
     const keys: string[] = []
+
     function collect(children: HistoryTreeChild[]) {
       for (const child of children) {
         if (child.isPoint || !child.children?.some((item) => !item.isPoint)) continue
+
         keys.push(child.id)
         collect(child.children)
       }
     }
+
     collect(nodes)
     defaultExpandedKeys.value = keys
   },
@@ -58,10 +61,12 @@ function hasChildren(data: HistoryTreeChild) {
 
 function onExpand(node: TreeNode, data: HistoryTreeChild) {
   if (!hasChildren(data)) return
+
   if (node.expanded) {
     node.collapse()
     return
   }
+
   node.expand()
   void loadExpanded(data)
 }
@@ -90,6 +95,7 @@ function dotClass(status?: string) {
   if (status === 'alarm') return 'text-warn'
   if (status === 'offline') return 'text-subtle'
   if (status === 'online') return 'text-ok'
+
   return 'text-subtle'
 }
 </script>
@@ -194,13 +200,16 @@ function dotClass(status?: string) {
 
     <div class="flex items-center gap-3 py-[2px]">
       <span class="flex items-center gap-[5px] text-caption text-muted">
-        <i class="dot text-ok" />在线
+        <i class="dot text-ok" />
+        在线
       </span>
       <span class="flex items-center gap-[5px] text-caption text-muted">
-        <i class="dot text-warn" />告警
+        <i class="dot text-warn" />
+        告警
       </span>
       <span class="flex items-center gap-[5px] text-caption text-muted">
-        <i class="dot text-subtle" />离线
+        <i class="dot text-subtle" />
+        离线
       </span>
     </div>
     <p class="text-caption text-subtle">勾选设备或测点加入对比</p>

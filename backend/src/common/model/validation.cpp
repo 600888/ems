@@ -28,30 +28,37 @@ bool detect_device_cycle(const ModelCatalog& catalog, std::vector<ValidationIssu
     for (const auto& node : catalog.devices) {
         color[node.device_id.value()] = 0;
     }
+
     // 迭代 DFS：沿 parent_device_id 走到根；路径上的节点若再次出现即成环
     for (const auto& start : catalog.devices) {
         if (color[start.device_id.value()] != 0) continue;
+
         std::vector<const Device*> stack;
         const Device* cur = &start;
         while (cur != nullptr && color[cur->device_id.value()] == 0) {
             color[cur->device_id.value()] = 1;
             stack.push_back(cur);
+
             if (cur->parent_device_id.empty()) {
                 cur = nullptr;
                 break;
             }
+
             cur = catalog.find_device(cur->parent_device_id);
         }
+
         if (cur != nullptr && color[cur->device_id.value()] == 1) {
             // 回到栈中节点：成环
             cyclic = true;
             issues.push_back({validation_code::kDeviceCycle, cur->device_id.value(),
                               "parent_device_id", "设备树引用成环"});
         }
+
         for (auto* n : stack) {
             color[n->device_id.value()] = 2;
         }
     }
+
     return cyclic;
 }
 
@@ -77,6 +84,7 @@ bool parent_kind_allows(DeviceNodeKind child, DeviceNodeKind parent) {
             return parent == DeviceNodeKind::Station || parent == DeviceNodeKind::Unit ||
                    parent == DeviceNodeKind::Device || parent == DeviceNodeKind::Component;
     }
+
     return false;
 }
 
@@ -92,12 +100,14 @@ bool value_matches_type(const PointValue& value, ValueType type) noexcept {
             return std::holds_alternative<std::uint64_t>(value);
         case ValueType::Double: {
             if (!std::holds_alternative<double>(value)) return false;
+
             const double d = std::get<double>(value);
             return std::isfinite(d);  // 禁止 NaN/Inf
         }
         case ValueType::String:
             return std::holds_alternative<std::string>(value);
     }
+
     return false;
 }
 
@@ -105,14 +115,17 @@ void ModelCatalog::add_issue(std::vector<ValidationIssue>& issues, const char* c
                              const std::string& object_id, const std::string& field_path,
                              const std::string& reason) const {
     if (issues.size() >= kMaxIssues) return;
+
     // 同对象同码同字段去重
     auto key = object_id + "|" + code + "|" + field_path;
     if (!issued_codes_.insert(std::move(key)).second) return;
+
     if (issues.size() == kMaxIssues - 1) {
         issues.push_back(
             {validation_code::kInvalidValue, "", "", "校验错误数超过上限，报告被截断"});
         return;
     }
+
     issues.push_back({code, object_id, field_path, reason});
 }
 
@@ -137,13 +150,16 @@ ValidationReport ModelCatalog::build_indexes() {
             add_issue(issues, validation_code::kInvalidValue, "", "device_id", "设备 ID 为空");
             continue;
         }
+
         if (!device_index_.emplace(d.device_id.value(), i).second) {
             add_issue(issues, validation_code::kDuplicateIdentity, d.device_id.value(), "device_id",
                       "设备 ID 重复");
             continue;
         }
+
         device_bindings_index_.emplace(d.device_id.value(), std::vector<std::size_t>{});
     }
+
     for (std::size_t i = 0; i < device_types.size(); ++i) {
         auto& t = device_types[i];
         if (t.type_version_id.empty()) {
@@ -151,11 +167,13 @@ ValidationReport ModelCatalog::build_indexes() {
                       "设备类型版本 ID 为空");
             continue;
         }
+
         if (!device_type_index_.emplace(t.type_version_id, i).second) {
             add_issue(issues, validation_code::kDuplicateIdentity, t.type_version_id,
                       "type_version_id", "设备类型版本重复");
         }
     }
+
     {
         // 四遥点分散在四个集合，索引项记录（类型, 下标），统一去重与反查
         auto index_points = [&](PointType type, const auto& collection) {
@@ -165,46 +183,55 @@ ValidationReport ModelCatalog::build_indexes() {
                     add_issue(issues, validation_code::kInvalidValue, "", "point_id", "点 ID 为空");
                     continue;
                 }
+
                 if (!point_index_.emplace(p.point_id.value(), PointSlot{type, i}).second) {
                     add_issue(issues, validation_code::kDuplicateIdentity, p.point_id.value(),
                               "point_id", "点 ID 重复");
                     continue;
                 }
+
                 device_points_index_[p.owner_device_id.value()].push_back(PointSlot{type, i});
             }
         };
+
         index_points(PointType::YC, points_yc);
         index_points(PointType::YX, points_yx);
         index_points(PointType::YK, points_yk);
         index_points(PointType::YT, points_yt);
     }
+
     for (std::size_t i = 0; i < channels.size(); ++i) {
         const auto& c = channels[i];
         if (c.channel_id.empty()) {
             add_issue(issues, validation_code::kInvalidValue, "", "channel_id", "通道 ID 为空");
             continue;
         }
+
         if (!channel_index_.emplace(c.channel_id.value(), i).second) {
             add_issue(issues, validation_code::kDuplicateIdentity, c.channel_id.value(),
                       "channel_id", "通道 ID 重复");
         }
     }
+
     for (std::size_t i = 0; i < bindings.size(); ++i) {
         const auto& b = bindings[i];
         if (b.binding_id.empty()) {
             add_issue(issues, validation_code::kInvalidValue, "", "binding_id", "绑定 ID 为空");
             continue;
         }
+
         if (!binding_index_.emplace(b.binding_id, i).second) {
             add_issue(issues, validation_code::kDuplicateIdentity, b.binding_id, "binding_id",
                       "绑定 ID 重复");
             continue;
         }
+
         auto it = device_bindings_index_.find(b.device_id.value());
         if (it != device_bindings_index_.end()) {
             it->second.push_back(i);
         }
     }
+
     for (std::size_t i = 0; i < capabilities.size(); ++i) {
         auto& c = capabilities[i];
         if (c.capability_code.empty()) {
@@ -212,6 +239,7 @@ ValidationReport ModelCatalog::build_indexes() {
                       "能力编码为空");
             continue;
         }
+
         if (!capability_index_.emplace(c.capability_code, i).second) {
             add_issue(issues, validation_code::kDuplicateIdentity, c.capability_code,
                       "capability_code", "能力编码重复");
@@ -221,24 +249,29 @@ ValidationReport ModelCatalog::build_indexes() {
     // ---- 设备树：父节点存在、层级规则、无环、深度 ----
     for (const auto& d : devices) {
         if (d.device_id.empty() || !device_index_.count(d.device_id.value())) continue;
+
         if (d.parent_device_id.empty()) {
             if (d.node_kind != DeviceNodeKind::Station) {
                 add_issue(issues, validation_code::kInvalidValue, d.device_id.value(),
                           "parent_device_id", "只有站根节点可以没有父节点");
             }
+
             continue;
         }
+
         if (d.node_kind == DeviceNodeKind::Station) {
             add_issue(issues, validation_code::kInvalidValue, d.device_id.value(),
                       "parent_device_id", "站根节点不能挂到其他节点下");
             continue;
         }
+
         auto it = device_index_.find(d.parent_device_id.value());
         if (it == device_index_.end()) {
             add_issue(issues, validation_code::kMissingReference, d.device_id.value(),
                       "parent_device_id", "父节点不存在: " + d.parent_device_id.value());
             continue;
         }
+
         const auto& parent = devices[it->second];
         if (!parent_kind_allows(d.node_kind, parent.node_kind)) {
             add_issue(issues, validation_code::kInvalidValue, d.device_id.value(),
@@ -247,6 +280,7 @@ ValidationReport ModelCatalog::build_indexes() {
                           to_string(d.node_kind));
         }
     }
+
     detect_device_cycle(*this, issues);
 
     // ---- 深度：站根为 0，整树不超过 cfg_device.depth 上限 ----
@@ -258,6 +292,7 @@ ValidationReport ModelCatalog::build_indexes() {
                 cur = find_device(cur->parent_device_id);
                 ++depth;
             }
+
             if (depth > kMaxTreeDepth) {
                 add_issue(issues, validation_code::kInvalidValue, d.device_id.value(),
                           "parent_device_id", "设备树深度超过 8 级");
@@ -275,16 +310,20 @@ ValidationReport ModelCatalog::build_indexes() {
             }
         }
     }
+
     for_each_point([&](const PointBase& p) {
         if (p.point_id.empty() || !point_index_.count(p.point_id.value())) return;
+
         if (!device_index_.count(p.owner_device_id.value())) {
             add_issue(issues, validation_code::kMissingReference, p.point_id.value(),
                       "owner_device_id", "点归属节点不存在: " + p.owner_device_id.value());
         }
+
         if (p.code.empty()) {
             add_issue(issues, validation_code::kInvalidValue, p.point_id.value(), "code",
                       "点业务编码为空");
         }
+
         // 命令反馈依赖：feedback_of 必须指向存在的命令点（遥控或遥调）
         if (p.feedback_of.has_value()) {
             auto it = point_index_.find(p.feedback_of->value());
@@ -297,6 +336,7 @@ ValidationReport ModelCatalog::build_indexes() {
                           "feedback_of", "反馈点必须引用命令点");
             }
         }
+
         // 遥控固定值模式必须给出写入值，否则控制侧无法下发
         if (p.point_type == PointType::YK) {
             const auto& yk = static_cast<const YkPoint&>(p);
@@ -312,18 +352,22 @@ ValidationReport ModelCatalog::build_indexes() {
         std::unordered_map<std::string, std::string> pair_seen;  // "dev|chan" -> binding_id
         for (const auto& b : bindings) {
             if (b.binding_id.empty() || !binding_index_.count(b.binding_id)) continue;
+
             if (!device_index_.count(b.device_id.value())) {
                 add_issue(issues, validation_code::kMissingReference, b.binding_id, "device_id",
                           "绑定的设备不存在: " + b.device_id.value());
             }
+
             if (!channel_index_.count(b.channel_id.value())) {
                 add_issue(issues, validation_code::kMissingReference, b.binding_id, "channel_id",
                           "绑定的通道不存在: " + b.channel_id.value());
             }
+
             if (b.operations.empty()) {
                 add_issue(issues, validation_code::kInvalidValue, b.binding_id, "operations",
                           "绑定操作集合为空");
             }
+
             std::string pair_key = b.device_id.value() + "|" + b.channel_id.value();
             auto it = pair_seen.find(pair_key);
             if (it != pair_seen.end()) {
@@ -340,18 +384,22 @@ ValidationReport ModelCatalog::build_indexes() {
         std::unordered_map<std::string, std::string> route_seen;
         for (const auto& r : vendor_routes) {
             if (r.route_id.empty()) continue;
+
             if (!point_index_.count(r.point_id.value())) {
                 add_issue(issues, validation_code::kMissingReference, r.route_id, "point_id",
                           "路由引用的标准点不存在: " + r.point_id.value());
             }
+
             if (!binding_index_.count(r.binding_id)) {
                 add_issue(issues, validation_code::kMissingReference, r.route_id, "binding_id",
                           "路由引用的绑定不存在: " + r.binding_id);
             }
+
             if (r.vendor_address.empty()) {
                 add_issue(issues, validation_code::kInvalidValue, r.route_id, "vendor_address",
                           "厂家点地址为空");
             }
+
             std::string key = r.point_id.value() + "|" + r.binding_id + "|" + r.vendor_address;
             auto it = route_seen.find(key);
             if (it != route_seen.end()) {
@@ -367,10 +415,12 @@ ValidationReport ModelCatalog::build_indexes() {
     // ---- 北向转发映射：点引用存在 ----
     for (const auto& m : forwarding_maps) {
         if (m.map_id.empty()) continue;
+
         if (!point_index_.count(m.point_id.value())) {
             add_issue(issues, validation_code::kMissingReference, m.map_id, "point_id",
                       "转发映射引用的标准点不存在: " + m.point_id.value());
         }
+
         if (m.north_address.empty()) {
             add_issue(issues, validation_code::kInvalidValue, m.map_id, "north_address",
                       "北向协议地址为空");
@@ -380,12 +430,14 @@ ValidationReport ModelCatalog::build_indexes() {
     // ---- 能力：所需点/反馈点引用存在 ----
     for (const auto& c : capabilities) {
         if (c.capability_code.empty() || !capability_index_.count(c.capability_code)) continue;
+
         for (const auto& pid : c.required_points) {
             if (!point_index_.count(pid.value())) {
                 add_issue(issues, validation_code::kMissingReference, c.capability_code,
                           "required_points", "能力所需点不存在: " + pid.value());
             }
         }
+
         for (const auto& pid : c.required_feedbacks) {
             // 反馈点是独立点（design 6.1：命令和反馈分点），存在即可；
             // 其通过 feedback_of 指回命令点，不要求自身是 Command 类型
@@ -409,13 +461,16 @@ const Device* ModelCatalog::find_device(const core::DeviceId& id) const {
 const Device* ModelCatalog::find_station_root(const core::DeviceId& id) const {
     const Device* cur = find_device(id);
     if (cur == nullptr) return nullptr;
+
     // 父链由 build_indexes 校验过无环；这里仍限制步数防御未索引/坏输入
     for (int step = 0; step <= kMaxTreeDepth + 1 && cur != nullptr; ++step) {
         if (cur->parent_device_id.empty()) {
             return cur->node_kind == DeviceNodeKind::Station ? cur : nullptr;
         }
+
         cur = find_device(cur->parent_device_id);
     }
+
     return nullptr;
 }
 
@@ -430,6 +485,7 @@ const PointBase* ModelCatalog::point_at(const PointSlot& slot) const {
         case PointType::YT:
             return slot.index < points_yt.size() ? &points_yt[slot.index] : nullptr;
     }
+
     return nullptr;
 }
 
@@ -465,14 +521,17 @@ std::vector<const DeviceChannelBinding*> ModelCatalog::bindings_of_device(
     std::vector<const DeviceChannelBinding*> result;
     auto it = device_bindings_index_.find(device_id.value());
     if (it == device_bindings_index_.end()) return result;  // 空列表 = 无此操作绑定
+
     for (std::size_t idx : it->second) {
         const auto& b = bindings[idx];
         if (op.has_value() &&
             std::find(b.operations.begin(), b.operations.end(), *op) == b.operations.end()) {
             continue;
         }
+
         result.push_back(&b);
     }
+
     return result;
 }
 
@@ -481,10 +540,13 @@ std::vector<const PointBase*> ModelCatalog::points_of_device(
     std::vector<const PointBase*> result;
     auto it = device_points_index_.find(owner_device_id.value());
     if (it == device_points_index_.end()) return result;
+
     result.reserve(it->second.size());
+
     for (const auto& slot : it->second) {
         if (const auto* p = point_at(slot)) result.push_back(p);
     }
+
     return result;
 }
 

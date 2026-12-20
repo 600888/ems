@@ -144,16 +144,20 @@ TEST(CfgLoader, RejectsInvalidForwardingMapsAndPreservesPreviousDirectory) {
     for (const auto& field : {"source", "missing_quality", "duplicate", "freshness", "unknown"}) {
         options = valid;
         if (field == std::string("source")) options["forwarding"][0]["source_point_id"] = "absent";
+
         if (field == std::string("missing_quality"))
             options["iec61850"]["points"][0].erase("quality_ref");
+
         if (field == std::string("duplicate"))
             options["forwarding"].push_back(options["forwarding"][0]);
+
         if (field == std::string("freshness")) options["forwarding"][0]["stale_after_ms"] = -1;
         if (field == std::string("unknown")) options["forwarding"][0]["scale"] = 10;
         records.channels[1].serial_json = options.dump();
         EXPECT_FALSE(loader.configure(records)) << field;
         EXPECT_EQ(loader.forwarding_channels().size(), 1u);
     }
+
     records.channels[1].serial_json = valid.dump();
     records.bindings[1].can_control = 1;
     EXPECT_FALSE(loader.configure(records));
@@ -315,6 +319,7 @@ TEST(CfgLoader, KeepsImportedModbusWordOrderAndExplicitWriteFunction) {
         EXPECT_EQ(loader.devices(7)[0].ycPoints_[0].protocol_code,
                   "42:3:12:4:" + std::to_string(i));
     }
+
     CfgPointYtRow point;
     point.point_id = "setpoint";
     point.owner_device_id = "rack";

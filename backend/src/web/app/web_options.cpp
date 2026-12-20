@@ -7,9 +7,11 @@ namespace ems::web {
 WebOptions load_web_options(const std::string& path) {
     if (std::filesystem::file_size(std::filesystem::u8path(path)) > 1024 * 1024)
         throw std::invalid_argument("web config too large");
+
     std::ifstream input(std::filesystem::u8path(path));
     Json j;
     input >> j;
+
     fields(j, {"host",
                "port",
                "allowed_origin",
@@ -31,13 +33,17 @@ WebOptions load_web_options(const std::string& path) {
                "realtime_scope_code",
                "timeseries_config",
                "command_endpoint"});
+
     WebOptions o;
+
     auto number = [&](const char* key, std::size_t fallback, std::size_t maximum) {
         if (j.count(key) && !j.at(key).is_number_integer())
             throw std::invalid_argument("integer configuration required");
+
         auto value = j.value(key, static_cast<std::int64_t>(fallback));
         if (value <= 0 || static_cast<std::uint64_t>(value) > maximum)
             throw std::invalid_argument("web configuration bounds");
+
         return static_cast<std::size_t>(value);
     };
 
@@ -63,6 +69,7 @@ WebOptions load_web_options(const std::string& path) {
     o.timeseries_config = j.value("timeseries_config", std::string{});
     o.realtime_scope_code = j.value("realtime_scope_code", o.realtime_scope_code);
     o.command_endpoint = j.value("command_endpoint", std::string{});
+
     for (const auto& origin : o.allowed_origins) {
         if (origin.empty() || (o.secure_cookie && origin.rfind("https://", 0) != 0))
             throw std::invalid_argument("invalid allowed origin");
@@ -73,6 +80,7 @@ WebOptions load_web_options(const std::string& path) {
         (o.secure_cookie && o.allowed_origin.rfind("https://", 0) != 0) ||
         ((o.host != "127.0.0.1" && o.host != "::1") && !o.secure_cookie))
         throw std::invalid_argument("remote listener requires TLS proxy and secure cookie");
+
     return o;
 }
 }  // namespace ems::web

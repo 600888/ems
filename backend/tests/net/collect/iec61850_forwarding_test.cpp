@@ -83,6 +83,7 @@ void eventually(Predicate condition) {
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (!condition() && std::chrono::steady_clock::now() < end)
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
     CHECK(condition());
 }
 
@@ -149,6 +150,7 @@ struct Source {
                                        CDC_CTL_MODEL_SBO_ENHANCED | CDC_CTL_MODEL_HAS_CANCEL);
         server = IedServer_create(model);
         IedServer_setWriteAccessPolicy(server, IEC61850_FC_SP, ACCESS_POLICY_ALLOW);
+
         IedServer_handleWriteAccess(
             server, setpoint,
             [](DataAttribute*, MmsValue*, ClientConnection, void* data) {
@@ -157,6 +159,7 @@ struct Source {
                            : DATA_ACCESS_ERROR_SUCCESS;
             },
             this);
+
         IedServer_setControlHandler(
             server, command,
             [](ControlAction, void* data, MmsValue* value, bool) {
@@ -166,6 +169,7 @@ struct Source {
                 return CONTROL_RESULT_OK;
             },
             this);
+
         update(21);
         IedServer_setLocalIpAddress(server, "127.0.0.1");
         IedServer_start(server, port);
@@ -225,6 +229,7 @@ database::DeviceConfigRecords configuration(int source_port, int output_port) {
                   std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     output.conn_mode = "tcp_server";
     output.endpoint = "127.0.0.1:" + std::to_string(output_port);
+
     output.serial_json =
         Json{{"iec61850",
               {{"points", Json::array({{{"code", "power"},
@@ -243,6 +248,7 @@ database::DeviceConfigRecords configuration(int source_port, int output_port) {
                                           {"source_point_id", "point-power"},
                                           {"stale_after_ms", 2000}}})}}
             .dump();
+
     rows.channels.push_back(output);
     database::CfgBindingRow binding;
     binding.id = 1;
@@ -305,12 +311,14 @@ database::DeviceConfigRecords configuration(int source_port, int output_port) {
         R"({"object_ref":"SOURCELD0/CSWI1.Pos","fc":"CO","write_mode":"control","control":{"timeout_ms":3000,"origin_category":2,"origin_identifier":"EMS","test":false,"interlock_check":true,"synchro_check":true}})";
     rows.points_yk.push_back(co);
     auto settings = Json::parse(rows.channels[1].serial_json);
+
     settings["iec61850"]["points"].push_back({{"code", "status"},
                                               {"object_ref", "EMSLD0/MMXU1.State.stVal"},
                                               {"fc", "ST"},
                                               {"mms_type", "boolean"},
                                               {"quality_ref", "EMSLD0/MMXU1.State.q"},
                                               {"timestamp_ref", "EMSLD0/MMXU1.State.t"}});
+
     settings["forwarding"].push_back(
         {{"code", "status"}, {"source_point_id", "point-status"}, {"stale_after_ms", 2000}});
     rows.channels[1].serial_json = settings.dump();
@@ -334,9 +342,11 @@ void run() {
     CHECK(engine.channel_count() == 2);
     eventually([&] { return engine.command_channel("sp-command") != nullptr; });
     CommandHost commands(engine, utf8(storage.path), "teststation");
+
     auto execute = [&](const std::string& id, double value, int lifetime = 3000) {
         return commands.execute(id, value, lifetime);
     };
+
     auto command = execute("sp-command", 85);
     CHECK(command.status == "Acked" && command.reason == "protocol_acknowledged");
     IedServer_lockDataModel(source.server);
@@ -362,23 +372,29 @@ void run() {
     IedConnection_setRequestTimeout(connection.get(), 500);
     IedConnection_connect(connection.get(), &error, "127.0.0.1", port);
     CHECK(error == IED_ERROR_OK);
+
     auto value = [&] {
         return IedConnection_readFloatValue(connection.get(), &error, "EMSLD0/MMXU1.TotW.mag.f",
                                             IEC61850_FC_MX);
     };
+
     auto quality = [&] {
         return IedConnection_readQualityValue(connection.get(), &error, "EMSLD0/MMXU1.TotW.q",
                                               IEC61850_FC_MX);
     };
+
     eventually([&] { return value() == 43.0f && quality() == 0; });
+
     auto status = [&] {
         return IedConnection_readBooleanValue(connection.get(), &error, "EMSLD0/MMXU1.State.stVal",
                                               IEC61850_FC_ST);
     };
+
     auto status_quality = [&] {
         return IedConnection_readQualityValue(connection.get(), &error, "EMSLD0/MMXU1.State.q",
                                               IEC61850_FC_ST);
     };
+
     eventually([&] { return status() && status_quality() == 0; });
     Timestamp time{};
     CHECK(IedConnection_readTimestampValue(connection.get(), &error, "EMSLD0/MMXU1.TotW.t",
@@ -395,12 +411,14 @@ void run() {
                       {"settings", {{"iec61850", client_options}}}};
     CHECK(api.init_fn(subscriber, client.dump().c_str()) == 0);
     CHECK(api.connect_fn(subscriber) == 0);
+
     auto reported = [&] {
         char output[8192]{};
         const char* codes[] = {"power"};
         CHECK(api.read_batch_fn(subscriber, codes, 1, output, sizeof(output)) >= 0);
         return Json::parse(output)[0];
     };
+
     source.update(35);
     eventually([&] { return reported()["value"] == 71.0; });
     CHECK(reported()["timestamp"] == source.timestamp);

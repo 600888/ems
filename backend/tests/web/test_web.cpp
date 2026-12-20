@@ -88,6 +88,7 @@ class WebDevice : public ::testing::Test {
         std::string schema((std::istreambuf_iterator<char>(input)), {});
         sql(schema);
         const auto file = (directory / "config.db").u8string();
+
         runtime = std::make_shared<detail::TransactionDatabase>(
             detail::TransactionOptions{},
             [file](const core::CallContext&) -> core::Result<detail::ConnectionLease> {
@@ -95,22 +96,28 @@ class WebDevice : public ::testing::Test {
                 if (!connection->orm.connect("", "", "", file, {}, {}))
                     return core::make_error(core::ErrorCode::Unavailable,
                                             core::WriteEffect::NotApplied);
+
                 connection->orm.set_enable_transaction(false);
                 return detail::ConnectionLease{connection,
                                                [](std::shared_ptr<detail::Connection>, bool) {}};
             });
+
         auto acquire = [runtime = runtime](
                            ITransaction& tx,
                            const core::CallContext& ctx) -> core::Result<TestConnection*> {
             auto result = runtime->connection(tx, ctx);
             if (!core::is_ok(result)) return core::error_of(result);
+
             return static_cast<TestConnection*>(core::value_of(result));
         };
+
         auto invalidate = [runtime = runtime](ITransaction& tx) { runtime->invalidate(tx); };
+
         auto failure = [](TestConnection&) {
             return core::make_error(core::ErrorCode::Conflict, core::WriteEffect::NotApplied,
                                     "SQL fixture failure");
         };
+
         db.database = runtime;
         db.device_management = std::make_shared<detail::OrmDeviceManagementStore<TestConnection>>(
             acquire, invalidate, failure, false);
@@ -185,6 +192,7 @@ class WebDevice : public ::testing::Test {
                     "data" / "point_csv" / ("point_sample_" + protocol + ".xlsx");
         std::ifstream input(path, std::ios::binary);
         ASSERT_TRUE(input.good()) << path;
+
         if (protocol == "modbus") {
             // 仓库示例混有从机 1/2。整站包每设备一文件，按真实绑定拆分，不能改从机号。
             util::Excel original;
@@ -192,6 +200,7 @@ class WebDevice : public ::testing::Test {
             util::Excel selected;
             path = directory / "modbus_selected.xlsx";
             selected.create(path);
+
             for (const auto& sheet : original.sheetNames()) {
                 selected.addSheet(sheet);
                 const auto [rows, columns] = original.usedSize(sheet);
@@ -204,12 +213,14 @@ class WebDevice : public ::testing::Test {
                                         original.readRange(sheet, row, 1, 1, columns));
                 }
             }
+
             selected.removeSheet("Sheet1");
             selected.save();
             selected.close();
             input.close();
             input.open(path, std::ios::binary);
         }
+
         Upload upload;
         upload.filename = path.filename().u8string();
         upload.bytes.assign(std::istreambuf_iterator<char>(input), {});
@@ -231,6 +242,7 @@ class WebDevice : public ::testing::Test {
         const auto& point = yc.data.at("items").front();
         for (const auto& item : yc.data.at("items"))
             EXPECT_EQ(item.at("code"), item.at("vendor_key"));
+
         if (protocol == "iec104") {
             EXPECT_EQ(point.at("address").at("protocol_address").at("casdu"), 1);
             EXPECT_EQ(point.at("address").at("protocol_address").at("iec104_type"), "M_ME_NB_1");
@@ -241,20 +253,26 @@ class WebDevice : public ::testing::Test {
         } else {
             EXPECT_TRUE(point.at("address").at("protocol_address").contains("data_id"));
         }
+
         if (protocol != "dlt645") {
             auto yx = execute("/api/points/list", {{"device_id", "hvac01"}, {"point_type", "yx"}});
             auto yk = execute("/api/points/list", {{"device_id", "hvac01"}, {"point_type", "yk"}});
             auto yt = execute("/api/points/list", {{"device_id", "hvac01"}, {"point_type", "yt"}});
             EXPECT_GT(yk.data.at("total").get<int>(), 0);
             EXPECT_GT(yt.data.at("total").get<int>(), 0);
+
             for (const auto& item : yx.data.at("items"))
                 EXPECT_EQ(item.at("code"), item.at("vendor_key"));
+
             for (const auto& item : yk.data.at("items"))
                 EXPECT_EQ(item.at("code"), item.at("vendor_key"));
+
             for (const auto& item : yt.data.at("items"))
                 EXPECT_EQ(item.at("code"), item.at("vendor_key"));
+
             EXPECT_EQ(yk.data.at("items").front().at("enabled"), true);
             EXPECT_EQ(yt.data.at("items").front().at("enabled"), true);
+
             EXPECT_TRUE(yk.data.at("items")
                             .front()
                             .at("address")
@@ -280,11 +298,13 @@ TEST_F(WebDevice, TelemetryIec104Keeps24BitIoaAndRejectsFormulaAndWrongAsdu) {
     util::Excel excel;
     excel.create(file);
     excel.renameSheet("Sheet1", "遥测");
+
     excel.writeRange("遥测", 1, 1,
                      {{std::string("测点编码"), std::string("测点名称"), std::string("从机地址"),
                        std::string("寄存器地址"), std::string("104ASDU类型")},
                       {std::string("power"), std::string("有功功率"), std::int64_t{1},
                        std::int64_t{0xffffff}, std::string("M_ME_NC_1")}});
+
     auto preview = [&] {
         excel.save();
         std::ifstream input(file, std::ios::binary);
@@ -297,6 +317,7 @@ TEST_F(WebDevice, TelemetryIec104Keeps24BitIoaAndRejectsFormulaAndWrongAsdu) {
                                  {"source_kind", "telemetry_xlsx"}},
                                 actor, context(), upload);
     };
+
     auto result = preview();
     ASSERT_EQ(result.data.at("status"), "confirmed");
     auto applied = execute("/api/point-imports/apply",
@@ -324,6 +345,7 @@ TEST_F(WebDevice, TelemetryIec104Keeps24BitIoaAndRejectsFormulaAndWrongAsdu) {
 std::string station_zip(const Json& manifest, const std::string& file, const std::string& bytes) {
     mz_zip_archive archive{};
     if (!mz_zip_writer_init_heap(&archive, 0, 0)) throw std::runtime_error("zip init");
+
     const auto text = manifest.dump();
     const bool ok = mz_zip_writer_add_mem(&archive, "manifest.json", text.data(), text.size(), 0) &&
                     mz_zip_writer_add_mem(&archive, file.c_str(), bytes.data(), bytes.size(), 0);
@@ -333,6 +355,7 @@ std::string station_zip(const Json& manifest, const std::string& file, const std
         mz_zip_writer_end(&archive);
         throw std::runtime_error("zip write");
     }
+
     std::string result(static_cast<char*>(memory), size);
     mz_free(memory);
     mz_zip_writer_end(&archive);
@@ -344,17 +367,21 @@ TEST_F(WebDevice, StationTelemetrySharesRackTemplateWithIndependentSlaveBindings
     util::Excel excel;
     excel.create(file);
     excel.renameSheet("Sheet1", "遥测");
+
     excel.writeRange("遥测", 1, 1,
                      {{std::string("测点编码"), std::string("测点名称"), std::string("从机地址"),
                        std::string("寄存器地址"), std::string("功能码"), std::string("解析码")},
                       {std::string("voltage"), std::string("簇电压"), std::string(""),
                        std::int64_t{0x200b}, std::int64_t{3}, std::string("UINT16_AB")}});
+
     excel.addSheet("遥调");
+
     excel.writeRange("遥调", 1, 1,
                      {{std::string("测点编码"), std::string("测点名称"), std::string("从机地址"),
                        std::string("寄存器地址"), std::string("功能码"), std::string("解析码")},
                       {std::string("voltage_set"), std::string("电压设定"), std::string(""),
                        std::int64_t{0x200b}, std::int64_t{6}, std::string("UINT16_AB")}});
+
     excel.save();
     excel.close();
     std::ifstream input(file, std::ios::binary);
@@ -362,15 +389,18 @@ TEST_F(WebDevice, StationTelemetrySharesRackTemplateWithIndependentSlaveBindings
     Json manifest = {{"schema", "ems-station-package/1"}, {"station", {{"code", "station"}}},
                      {"devices", Json::array()},          {"channels", Json::array()},
                      {"bindings", Json::array()},         {"point_files", Json::array()}};
+
     manifest["devices"].push_back({{"code", "hvac01"},
                                    {"name", "BMS"},
                                    {"node_kind", "device"},
                                    {"device_type_code", "hvac"},
                                    {"type_version", "hvac-v1"},
                                    {"enabled", 0}});
+
     for (int rack = 1; rack <= 2; ++rack) {
         const auto code = "rack0" + std::to_string(rack);
         const auto channel = "ch0" + std::to_string(rack);
+
         manifest["devices"].push_back({{"code", code},
                                        {"name", code},
                                        {"node_kind", "component"},
@@ -379,23 +409,27 @@ TEST_F(WebDevice, StationTelemetrySharesRackTemplateWithIndependentSlaveBindings
                                        {"device_type_code", "hvac"},
                                        {"type_version", "hvac-v1"},
                                        {"enabled", false}});
+
         manifest["channels"].push_back({{"code", channel},
                                         {"name", channel},
                                         {"protocol", "modbus"},
                                         {"conn_mode", "tcp_client"},
                                         {"endpoint", "192.0.2.1:502"},
                                         {"enabled", 0}});
+
         manifest["bindings"].push_back({{"device_code", "hvac01"},
                                         {"channel_code", channel},
                                         {"device_address", std::to_string(rack + 1)},
                                         {"can_collect", true},
                                         {"can_control", true},
                                         {"enabled", false}});
+
         manifest["point_files"].push_back({{"device_code", "hvac01"},
                                            {"binding_code", channel},
                                            {"target_device_code", code},
                                            {"file", "rack.xlsx"}});
     }
+
     Upload upload;
     upload.filename = "station.zip";
     upload.bytes = station_zip(manifest, "rack.xlsx", bytes);
@@ -452,6 +486,7 @@ TEST_F(WebDevice, StationTelemetrySharesRackTemplateWithIndependentSlaveBindings
         EXPECT_EQ(row.at("confirm_state"), "accepted");
         EXPECT_EQ(row.at("parse_status"), "warning");
     }
+
     EXPECT_EQ(result.data.at("points_created"), 4);
     EXPECT_EQ(revision, "1");
     auto replay =
@@ -497,13 +532,16 @@ TEST_F(WebDevice, FieldStationPackageCreatesFourPcsFourBmsAndFortyEightRacks) {
     const auto* location = std::getenv("EMS_STATION_IMPORT_TEST_PACKAGE");
     if (!location)
         GTEST_SKIP() << "Set EMS_STATION_IMPORT_TEST_PACKAGE to verify a prepared field package";
+
     sql("UPDATE cfg_device SET code='station001' WHERE device_id='station'");
+
     for (const auto& type : {"pcs", "bms", "meter", "relay", "rack"}) {
         sql(std::string("INSERT INTO "
                         "cfg_device_type(type_code,type_version,name,category,status,description,"
                         "created_at,updated_at) VALUES('") +
             type + "','" + type + "-v1','" + type + "','" + type + "','active','','','')");
     }
+
     std::ifstream input(location, std::ios::binary);
     ASSERT_TRUE(input.good());
     Upload upload;
@@ -513,17 +551,20 @@ TEST_F(WebDevice, FieldStationPackageCreatesFourPcsFourBmsAndFortyEightRacks) {
     const auto started = std::chrono::steady_clock::now();
     const auto result = service->execute("/api/station-imports/create", Json::object(), actor,
                                          core::make_call_context(std::chrono::seconds(30)), upload);
+
     std::cout << "Station create: " << TestConnection::operation_count.load()
               << " database operations, "
               << std::chrono::duration_cast<std::chrono::milliseconds>(
                      std::chrono::steady_clock::now() - started)
                      .count()
               << " ms\n";
+
     EXPECT_LT(TestConnection::operation_count.load(), 15000U);
     EXPECT_EQ(result.data.at("devices_created"), 64);
     EXPECT_EQ(result.data.at("import_jobs").size(), 59);
     EXPECT_EQ(result.data.at("points_created"), 15617);
     EXPECT_EQ(result.meta.at("config_revision"), "1");
+
     {
         auto tx = take(db.database->begin(context()));
         DeviceQuery query;
@@ -535,9 +576,11 @@ TEST_F(WebDevice, FieldStationPackageCreatesFourPcsFourBmsAndFortyEightRacks) {
             query.table = kind;
             points += take(db.device_management->query(*tx, query, context())).total;
         }
+
         EXPECT_EQ(points, 15617);
         take(tx->commit(context()));
     }
+
     int total = 0;
     for (const auto& job : result.data.at("import_jobs")) {
         EXPECT_EQ(job.at("status"), "applied")
@@ -547,12 +590,14 @@ TEST_F(WebDevice, FieldStationPackageCreatesFourPcsFourBmsAndFortyEightRacks) {
         EXPECT_EQ(job.at("row_error"), 0) << job;
         total += job.at("row_total").get<int>();
     }
+
     EXPECT_EQ(total, 15617);
 }
 
 #ifdef EMS_TEST_SHM
 TEST_F(WebDevice, CommandsUseThreeSecondDeadlineAndKeepClientDeadline) {
     bind_protocol("modbus");
+
     execute(
         "/api/points/create",
         {{"device_id", "hvac01"},
@@ -567,11 +612,13 @@ TEST_F(WebDevice, CommandsUseThreeSecondDeadlineAndKeepClientDeadline) {
            {"value_type", "double"},
            {"enabled", true},
            {"address", {{"space", "holding_register"}, {"offset", 50}, {"register_count", 2}}}}}});
+
     sql("UPDATE cfg_device SET enabled=1 WHERE device_id='hvac01'");
     sql("UPDATE cfg_channel SET enabled=1");
     sql("UPDATE cfg_binding SET enabled=1");
     const auto realtime_config = (directory / "realtime.json").u8string();
     const auto segment = "web_command_" + random_token().substr(0, 32);
+
     std::ofstream(std::filesystem::u8path(realtime_config))
         << Json{{"realtime",
                  {{"backend",
@@ -658,6 +705,7 @@ TEST_F(WebDevice, DashboardReadsOnlyAuthorizedUniqueTelemetryAndReloadsBindings)
     sql("UPDATE cfg_device SET enabled=1; UPDATE cfg_channel SET enabled=1;"
         "UPDATE cfg_binding SET enabled=1;");
     auto tx = take(db.database->begin(context()));
+
     auto add = [&](std::string code, std::string name, std::string unit) {
         CfgPointYcRow p;
         p.point_id = p.code = code;
@@ -668,6 +716,7 @@ TEST_F(WebDevice, DashboardReadsOnlyAuthorizedUniqueTelemetryAndReloadsBindings)
         p.unit = unit;
         take(db.device_management->put(*tx, p, context()));
     };
+
     add("PV_POWER", "光伏功率", "kW");
     add("meter", "并网有功", "kW");
     add("storage_power", "储能功率", "W");
@@ -704,7 +753,9 @@ TEST_F(WebDevice, DashboardReadsOnlyAuthorizedUniqueTelemetryAndReloadsBindings)
     EXPECT_THROW(runtime.execute(path, body, actor, context()), ApiError);
     EXPECT_EQ(reads, 0);
     body["bindings"] = Json::object();
+
     auto query = [&] { return runtime.execute(path, body, actor, context()).data.at("metrics"); };
+
     auto m = query();
     EXPECT_EQ(m["pv"]["value"], 8.6);
     EXPECT_EQ(m["grid"]["value"], -1.6);
@@ -743,6 +794,7 @@ TEST_F(WebDevice, DashboardReadsOnlyAuthorizedUniqueTelemetryAndReloadsBindings)
 
 TEST_F(WebDevice, RuntimeSamplesAreAuthorizedFreshAndNeverFabricated) {
     execute("/api/devices/create", create());
+
     execute("/api/bindings/create", {{"device_id", "hvac01"},
                                      {"binding_id", "binding01"},
                                      {"expected_config_revision", "1"},
@@ -758,6 +810,7 @@ TEST_F(WebDevice, RuntimeSamplesAreAuthorizedFreshAndNeverFabricated) {
                                        {"device_address", "1"},
                                        {"can_collect", true},
                                        {"enabled", true}}}});
+
     execute(
         "/api/points/create",
         {{"device_id", "hvac01"},
@@ -772,6 +825,7 @@ TEST_F(WebDevice, RuntimeSamplesAreAuthorizedFreshAndNeverFabricated) {
            {"value_type", "double"},
            {"enabled", true},
            {"address", {{"space", "holding_register"}, {"offset", 0}, {"register_count", 1}}}}}});
+
     const Json body = {{"device_id", "hvac01"}, {"point_type", "yc"}};
     execute("/api/devices/update", {{"device_id", "hvac01"},
                                     {"expected_config_revision", "3"},
@@ -813,16 +867,19 @@ TEST_F(WebDevice, RuntimeSamplesAreAuthorizedFreshAndNeverFabricated) {
 
 TEST_F(WebDevice, StationImportRoutesAreExplicitlyRegistered) {
     const auto routes = device_routes();
+
     EXPECT_NE(std::find_if(routes.begin(), routes.end(),
                            [](const auto& route) {
                                return route.path == "/api/device-management/clear" && route.post;
                            }),
               routes.end());
+
     EXPECT_NE(std::find_if(routes.begin(), routes.end(),
                            [](const auto& route) {
                                return route.path == "/api/station-imports/create" && route.post;
                            }),
               routes.end());
+
     EXPECT_EQ(execute("/api/station-imports/template", Json::object()).data.at("schema"),
               "ems-station-package/1");
 }
@@ -836,9 +893,11 @@ TEST_F(WebDevice, HistoryReadsUnitScopeInBoundedPagesAndChecksOwnership) {
                                       {"code", "unit"},
                                       {"name", "Unit"},
                                       {"enabled", false}}}});
+
     auto device = create("hvac01", "1");
     device["fields"]["parent_device_id"] = "unit";
     execute("/api/devices/create", device);
+
     execute("/api/bindings/create", {{"device_id", "hvac01"},
                                      {"binding_id", "binding"},
                                      {"expected_config_revision", "2"},
@@ -854,6 +913,7 @@ TEST_F(WebDevice, HistoryReadsUnitScopeInBoundedPagesAndChecksOwnership) {
                                        {"device_address", "1"},
                                        {"can_collect", true},
                                        {"enabled", false}}}});
+
     execute(
         "/api/points/create",
         {{"device_id", "hvac01"},
@@ -910,6 +970,7 @@ TEST_F(WebDevice, HistoryReadsUnitScopeInBoundedPagesAndChecksOwnership) {
                     samples.push_back(sample);
                 }
             }
+
             return core::Result<std::vector<Sample>>{samples};
         });
     Json body = {{"device_id", "hvac01"},
@@ -1042,9 +1103,11 @@ class WebHistory : public WebDevice {
                     std::tie(sample.source_time_us, sample.point_id, sample.event_id) <=
                         std::tie(q.cursor->source_time_us, q.cursor->point_id, q.cursor->event_id))
                     continue;
+
                 result.push_back(sample);
                 if (result.size() == limit) break;
             }
+
             return result;
         };
     }
@@ -1097,12 +1160,14 @@ TEST_F(WebHistory, SkipsEmptyBucketsAndKeepsStoredSampleTimes) {
 TEST_F(WebHistory, BooleanHistoryUsesYxTableAndSupportsThirtyDays) {
     add(1000, 1);
     add(29LL * 86400000, 0);
+
     for (auto& sample : samples) {
         sample.point_id = "state";
         sample.series_key = "state";
         sample.value_type = ValueType::Boolean;
         sample.value = sample.source_time_us == 1000000;
     }
+
     RuntimeService history(db, {}, {}, reader());
     auto query = body("yx");
     for (const auto interval : {0, 5000, 30000, 60000, 300000, 900000, 1800000, 3600000}) {
@@ -1113,6 +1178,7 @@ TEST_F(WebHistory, BooleanHistoryUsesYxTableAndSupportsThirtyDays) {
         EXPECT_EQ(result.at("items")[1].at("value"), false);
         EXPECT_FALSE(result.at("truncated"));
     }
+
     query["point_type"] = "yc";
     const auto before = reads;
     EXPECT_THROW(history.execute("/api/history/query", query, actor, context()), ApiError);
@@ -1137,6 +1203,7 @@ TEST_F(WebHistory, RejectsMalformedBoundsAndUnauthorizedPointsBeforeScanning) {
     for (const auto& patch : patches) {
         auto query = body();
         query.update(patch);
+
         try {
             history.execute("/api/history/query", query, actor, context());
             FAIL() << query.dump();
@@ -1144,6 +1211,7 @@ TEST_F(WebHistory, RejectsMalformedBoundsAndUnauthorizedPointsBeforeScanning) {
             EXPECT_EQ(error.status, 400) << query.dump();
         }
     }
+
     auto query = body();
     query["device_id"] = "station";
     EXPECT_THROW(history.execute("/api/history/query", query, actor, context()), ApiError);
@@ -1212,12 +1280,14 @@ TEST_F(WebHistory, ArchiveDirectoryRejectsLegacyMappingsAndChangedCodePaths) {
 TEST_F(WebHistory, ConfigurationValidationRejectsInvalidOrCollidingHistoryPaths) {
     auto tx = take(db.database->begin(context()));
     const auto config = take(db.device_config->load_configuration(*tx, context()));
+
     const auto has_reason = [](const auto& records, const std::string& reason) {
         const auto issues = validate_device_management(records);
         return std::any_of(issues.begin(), issues.end(), [&](const auto& issue) {
             return issue.reason == reason && issue.severity == "error";
         });
     };
+
     EXPECT_FALSE(has_reason(config, "invalid_history_series_path"));
     EXPECT_FALSE(has_reason(config, "history_series_path_conflict"));
     auto candidate = config;
@@ -1255,6 +1325,7 @@ TEST_F(WebHistory, RechecksPointOwnershipAfterTimeSeriesRead) {
                 sql("UPDATE cfg_point_yc SET owner_device_id='station' WHERE point_id='power'");
                 moved = true;
             }
+
             return read(q, mappings, limit, ctx);
         });
     EXPECT_THROW(history.execute("/api/history/query", body(), actor, context()), ApiError);
@@ -1301,6 +1372,7 @@ TEST_F(WebDevice, CreateQueryRevisionAndNoOpSave) {
 
 TEST_F(WebDevice, StaleWriteAndInvalidCandidateLeaveRevisionUnchanged) {
     execute("/api/devices/create", create());
+
     try {
         execute("/api/devices/update", {{"device_id", "hvac01"},
                                         {"expected_config_revision", "0"},
@@ -1309,6 +1381,7 @@ TEST_F(WebDevice, StaleWriteAndInvalidCandidateLeaveRevisionUnchanged) {
     } catch (const ApiError& error) {
         EXPECT_EQ(error.status, 409);
     }
+
     auto invalid = create("hvac02", "1");
     invalid["fields"]["device_type_code"] = "missing";
     EXPECT_THROW(execute("/api/devices/create", invalid), ApiError);
@@ -1404,6 +1477,7 @@ TEST_F(WebDevice, StationClearDeletesDependenciesAndRejectsUnconfirmedStaleOrSco
                    {"enabled", false},
                    {"disabled_reason", "not commissioned"}}}});
     }
+
     sql("INSERT INTO cfg_import_job(import_job_id,device_id,binding_id,idempotency_key) "
         "VALUES('job','hvac01','binding01','key'); "
         "INSERT INTO cfg_import_row(import_job_id,line_no) VALUES('job',1); "
@@ -1412,11 +1486,13 @@ TEST_F(WebDevice, StationClearDeletesDependenciesAndRejectsUnconfirmedStaleOrSco
         "INSERT INTO cfg_template(template_id,template_version) VALUES('template','1'); "
         "INSERT INTO cfg_type_point(type_code,type_version,semantic_code) "
         "VALUES('hvac','hvac-v1','temperature')");
+
     clear["expected_config_revision"] = "6";
     // 模拟删除中途失败，先删的点位、导入记录和统计也必须恢复。
     sql("CREATE TRIGGER reject_clear BEFORE DELETE ON cfg_binding BEGIN SELECT "
         "RAISE(ABORT,'test'); END");
     EXPECT_THROW(execute("/api/device-management/clear", clear), ApiError);
+
     auto count = [&](DeviceTable table) {
         auto tx = take(db.database->begin(context()));
         DeviceQuery q;
@@ -1424,20 +1500,24 @@ TEST_F(WebDevice, StationClearDeletesDependenciesAndRejectsUnconfirmedStaleOrSco
         q.limit = 1;
         return take(db.device_management->query(*tx, q, context())).total;
     };
+
     for (auto table : {DeviceTable::Yc, DeviceTable::Yx, DeviceTable::Yk, DeviceTable::Yt,
                        DeviceTable::ImportRow, DeviceTable::ImportJob, DeviceTable::CommStat,
                        DeviceTable::StateLog, DeviceTable::Binding, DeviceTable::Channel})
         EXPECT_EQ(count(table), 1);
+
     EXPECT_EQ(
         execute("/api/device-management/configuration", Json::object()).meta.at("config_revision"),
         "6");
     sql("DROP TRIGGER reject_clear");
     const auto result = execute("/api/device-management/clear", clear);
     EXPECT_EQ(result.meta.at("config_revision"), "7");
+
     for (auto table : {DeviceTable::Yc, DeviceTable::Yx, DeviceTable::Yk, DeviceTable::Yt,
                        DeviceTable::ImportRow, DeviceTable::ImportJob, DeviceTable::CommStat,
                        DeviceTable::StateLog, DeviceTable::Binding, DeviceTable::Channel})
         EXPECT_EQ(count(table), 0);
+
     EXPECT_EQ(count(DeviceTable::Device), 1);
     EXPECT_EQ(count(DeviceTable::Type), 1);
     EXPECT_EQ(count(DeviceTable::TypePoint), 1);
@@ -1603,6 +1683,7 @@ TEST_F(WebDevice, Iec61850ChannelsAndControlPointAddressesAreEditableFromWeb) {
     EXPECT_TRUE(execute("/api/channels/detail", {{"channel_id", "mms"}})
                     .data["serial"]["iec61850"]["allow_writes"]
                     .get<bool>());
+
     execute("/api/bindings/create", {{"device_id", "hvac01"},
                                      {"binding_id", "mms-binding"},
                                      {"expected_config_revision", "2"},
@@ -1611,6 +1692,7 @@ TEST_F(WebDevice, Iec61850ChannelsAndControlPointAddressesAreEditableFromWeb) {
                                        {"device_address", "IED"},
                                        {"can_collect", true},
                                        {"can_control", true}}}});
+
     for (const auto& kind : {std::string("yt"), std::string("yk")}) {
         const bool control = kind == "yk";
         Json address = {
@@ -1623,6 +1705,7 @@ TEST_F(WebDevice, Iec61850ChannelsAndControlPointAddressesAreEditableFromWeb) {
                                   {"test", false},
                                   {"interlock_check", true},
                                   {"synchro_check", true}};
+
         auto saved =
             execute("/api/points/create", {{"device_id", "hvac01"},
                                            {"point_type", kind},
@@ -1657,27 +1740,34 @@ TEST_F(WebDevice, BatchedImportRowsRollBackEarlierBatchesOnDuplicate) {
         rows[i].line_no = static_cast<int>(i + 1);
         rows[i].vendor_key = "point-" + std::to_string(i);
     }
+
     rows.back().line_no = 1;
+
     {
         auto tx = take(db.database->begin(context()));
         auto status = db.device_management->append_import_rows(*tx, rows, context());
         ASSERT_FALSE(core::is_ok(status));
         EXPECT_FALSE(core::is_ok(tx->commit(context())));
     }
+
     DeviceQuery query;
     query.table = DeviceTable::ImportRow;
     query.filters = {{"import_job_id", "batch-job"}};
+
     {
         auto tx = take(db.database->begin(context()));
         EXPECT_EQ(take(db.device_management->query(*tx, query, context())).total, 0);
         take(tx->commit(context()));
     }
+
     rows.back().line_no = 130;
+
     {
         auto tx = take(db.database->begin(context()));
         take(db.device_management->append_import_rows(*tx, rows, context()));
         take(tx->commit(context()));
     }
+
     auto tx = take(db.database->begin(context()));
     const auto saved = take(db.device_management->query(*tx, query, context()));
     EXPECT_EQ(saved.total, 130);
@@ -1687,6 +1777,7 @@ TEST_F(WebDevice, BatchedImportRowsRollBackEarlierBatchesOnDuplicate) {
 
 TEST_F(WebDevice, CsvPreviewApplyStableIdentityAndReplay) {
     execute("/api/devices/create", create());
+
     execute("/api/bindings/create", {{"device_id", "hvac01"},
                                      {"binding_id", "binding01"},
                                      {"expected_config_revision", "1"},
@@ -1702,14 +1793,17 @@ TEST_F(WebDevice, CsvPreviewApplyStableIdentityAndReplay) {
                                        {"device_address", "1"},
                                        {"can_collect", true},
                                        {"enabled", true}}}});
+
     Upload upload;
     upload.filename = "points.csv";
+
     upload.bytes =
         "template_key,standard_code,vendor_name,address_space,address_offset,access,wire_type,byte_"
         "order,scale,offset,unit\nreg0,,Temperature,holding_register,0,read,i16,,0.1,0,C\n"
         "reg1,,Voltage,holding_register,1,read,i16,,1,0,V\n"
         "reg40001,,Power,holding_register,40001,read,i16,,1,0,W\n"
         "reg65535,,Current,holding_register,65535,read,i16,,1,0,A\n";
+
     Json metadata = {
         {"device_id", "hvac01"}, {"binding_id", "binding01"}, {"source_kind", "vendor_csv"}};
     auto preview =
@@ -1724,6 +1818,7 @@ TEST_F(WebDevice, CsvPreviewApplyStableIdentityAndReplay) {
     const std::vector<int> addresses = {0, 1, 40001, 65535};
     for (std::size_t i = 0; i < addresses.size(); ++i)
         EXPECT_EQ(parsed_rows.data.at("items").at(i).at("address").at("offset"), addresses[i]);
+
     auto replay = service->execute("/api/point-imports/create", metadata, actor, context(), upload);
     EXPECT_EQ(replay.data.at("import_job_id"), id);
     EXPECT_TRUE(replay.meta.at("replayed").get<bool>());
@@ -1747,12 +1842,14 @@ TEST_F(WebDevice, CsvPreviewApplyStableIdentityAndReplay) {
         saved_addresses.insert(point.at("address").at("offset").get<int>());
         saved_codes.insert(point.at("code").get<std::string>());
     }
+
     EXPECT_EQ(saved_addresses, (std::set<int>{0, 1, 40001, 65535}));
     EXPECT_EQ(saved_codes, (std::set<std::string>{"reg0", "reg1", "reg40001", "reg65535"}));
 }
 
 TEST_F(WebDevice, ImportRejectsInvalidPointCodesWithoutHashFallback) {
     bind_protocol("modbus");
+
     for (const auto& code :
          {std::string("BOX:YX:003A"), std::string("bad code"), std::string(65, 'x')}) {
         Upload upload;
@@ -1775,6 +1872,7 @@ TEST_F(WebDevice, ImportRejectsInvalidPointCodesWithoutHashFallback) {
 
 TEST_F(WebDevice, XlsxPreviewParsesRealWorkbookWithoutChangingRevision) {
     execute("/api/devices/create", create());
+
     execute("/api/bindings/create", {{"device_id", "hvac01"},
                                      {"binding_id", "binding01"},
                                      {"expected_config_revision", "1"},
@@ -1788,10 +1886,12 @@ TEST_F(WebDevice, XlsxPreviewParsesRealWorkbookWithoutChangingRevision) {
                                          {"endpoint", "127.0.0.1:502"}}},
                                        {"device_address", "1"},
                                        {"can_collect", true}}}});
+
     const auto path = directory / std::filesystem::u8path("厂家点表.xlsx");
     util::Excel excel;
     excel.create(path);
     excel.renameSheet("Sheet1", "点表");
+
     excel.writeRange(
         "点表", 1, 1,
         {{std::string("template_key"), std::string("standard_code"), std::string("vendor_name"),
@@ -1801,6 +1901,7 @@ TEST_F(WebDevice, XlsxPreviewParsesRealWorkbookWithoutChangingRevision) {
          {std::string("reg0"), std::string{}, std::string("温度"), std::string("holding_register"),
           std::int64_t{1}, std::string("read"), std::string("i16"), std::string{}, 0.1, 0.0,
           std::string("C")}});
+
     excel.save();
     excel.close();
 
@@ -1847,6 +1948,7 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
         expected_station_devices = 64;
         expected_station_jobs = 59;
         sql("UPDATE cfg_device SET code='current-station' WHERE device_id='station'");
+
         for (const auto& type : {"pcs", "bms", "meter", "relay", "rack"})
             sql(std::string("INSERT INTO "
                             "cfg_device_type(type_code,type_version,name,category,status,"
@@ -1857,12 +1959,14 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
         util::Excel excel;
         excel.create(path);
         excel.renameSheet("Sheet1", "遥测");
+
         excel.writeRange(
             "遥测", 1, 1,
             {{std::string("测点编码"), std::string("测点名称"), std::string("从机地址"),
               std::string("寄存器地址"), std::string("功能码"), std::string("解析码")},
              {std::string("voltage"), std::string("电压"), std::int64_t{1}, std::int64_t{0},
               std::int64_t{4}, std::string("UINT16_AB")}});
+
         excel.save();
         excel.close();
         std::ifstream input(path, std::ios::binary);
@@ -1891,6 +1995,7 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
              Json::array({{{"device_code", "station_http_device"}, {"file", "points.xlsx"}}})}};
         station_bytes = station_zip(manifest, "points.xlsx", bytes);
     }
+
     WebOptions options;
     options.port = 19763;
     options.allowed_origin = "http://127.0.0.1:19763";
@@ -1912,24 +2017,29 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
         try {
             for (int i = 0; i < 200 && !drogon::app().isRunning(); ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
             ASSERT_TRUE(drogon::app().isRunning());
             auto client = drogon::HttpClient::newHttpClient(options.allowed_origin);
             std::string cookie, csrf;
+
             auto call = [&](const std::string& path, drogon::HttpMethod method, const Json& body,
                             bool credentials = true) {
                 auto request = drogon::HttpRequest::newHttpRequest();
                 request->setPath(path);
                 request->setMethod(method);
                 request->addHeader("Origin", options.allowed_origin);
+
                 if (method == drogon::Post) {
                     request->setContentTypeCode(drogon::CT_APPLICATION_JSON);
                     request->setBody(body.dump());
                 }
+
                 if (credentials && !cookie.empty()) request->addHeader("Cookie", cookie);
                 if (credentials && !csrf.empty()) request->addHeader("X-CSRF-Token", csrf);
                 const auto result = client->sendRequest(request, 5);
                 if (result.first != drogon::ReqResult::Ok)
                     throw std::runtime_error("HTTP transport failed");
+
                 return result.second;
             };
 
@@ -1943,10 +2053,12 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
             // Cookie 与 CSRF 由真实 HTTP 入口建立，测试不绕过身份模块。
             auto header = login->getHeader("set-cookie");
             cookie = header.substr(0, header.find(';'));
+
             if (cookie.empty() && !login->cookies().empty()) {
                 const auto& saved = login->cookies().begin()->second;
                 cookie = saved.key() + "=" + saved.value();
             }
+
             csrf =
                 Json::parse(login->body().begin(), login->body().end()).at("data").at("csrf_token");
             ASSERT_FALSE(cookie.empty());
@@ -1964,12 +2076,14 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
             EXPECT_EQ(
                 Json::parse(wrong->body().begin(), wrong->body().end()).at("error").at("reason"),
                 "method_not_allowed");
+
             EXPECT_EQ(call("/api/devices/update", drogon::Post,
                            {{"device_id", "hvac01"},
                             {"expected_config_revision", "0"},
                             {"fields", {{"name", "stale"}}}})
                           ->statusCode(),
                       409);
+
             auto protected_request = drogon::HttpRequest::newHttpRequest();
             protected_request->setPath("/api/devices/list");
             protected_request->setMethod(drogon::Post);
@@ -2014,6 +2128,7 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
             upload->addHeader("Origin", options.allowed_origin);
             upload->addHeader("Cookie", cookie);
             upload->addHeader("X-CSRF-Token", csrf);
+
             upload->setBody("--" + boundary +
                             "\r\nContent-Disposition: form-data; "
                             "name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n" +
@@ -2021,6 +2136,7 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
                             "\r\nContent-Disposition: form-data; name=\"file\"; "
                             "filename=\"points.csv\"\r\nContent-Type: text/csv\r\n\r\n" +
                             csv + "\r\n--" + boundary + "--\r\n");
+
             auto preview = client->sendRequest(upload, 5);
             ASSERT_EQ(preview.first, drogon::ReqResult::Ok);
             ASSERT_EQ(preview.second->statusCode(), 201) << preview.second->body();
@@ -2045,12 +2161,14 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
             station_upload->addHeader("Origin", options.allowed_origin);
             station_upload->addHeader("Cookie", cookie);
             station_upload->addHeader("X-CSRF-Token", csrf);
+
             station_upload->setBody(
                 "--" + boundary +
                 "\r\nContent-Disposition: form-data; name=\"metadata\"\r\n\r\n{}\r\n--" + boundary +
                 "\r\nContent-Disposition: form-data; name=\"file\"; "
                 "filename=\"station.zip\"\r\nContent-Type: application/zip\r\n\r\n" +
                 station_bytes + "\r\n--" + boundary + "--\r\n");
+
             auto station_inspection = client->sendRequest(station_upload, 60);
             ASSERT_EQ(station_inspection.first, drogon::ReqResult::Ok);
             ASSERT_EQ(station_inspection.second->statusCode(), 200)
@@ -2062,11 +2180,13 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
                       expected_station_devices == 1);
             auto station_children =
                 call("/api/devices/tree", drogon::Post, {{"parent_device_id", "station"}});
+
             EXPECT_EQ(Json::parse(station_children->body().begin(), station_children->body().end())
                           .at("data")
                           .at("items")
                           .size(),
                       1);
+
             auto confirmed_upload = drogon::HttpRequest::newHttpRequest();
             confirmed_upload->setPath("/api/station-imports/create");
             confirmed_upload->setMethod(drogon::Post);
@@ -2084,10 +2204,12 @@ TEST_F(WebDevice, HttpLoginCookieCsrfAndFixedJsonRoutes) {
             EXPECT_EQ(station_data.at("station_code_match"), expected_station_devices == 1);
             EXPECT_EQ(station_data.at("devices_created"), expected_station_devices);
             EXPECT_EQ(station_data.at("import_jobs").size(), expected_station_jobs);
+
             for (const auto& job : station_data.at("import_jobs")) {
                 EXPECT_EQ(job.at("status"), "applied") << job;
                 EXPECT_EQ(job.at("row_error"), 0) << job;
             }
+
             call("/api/auth/logout", drogon::Post, Json::object());
             EXPECT_EQ(call("/api/auth/session", drogon::Get, {})->statusCode(), 401);
         } catch (const std::exception& error) {
@@ -2113,23 +2235,29 @@ TEST_F(WebDevice, HttpStartsWithoutAccounts) {
         try {
             for (int i = 0; i < 200 && !drogon::app().isRunning(); ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
             ASSERT_TRUE(drogon::app().isRunning());
             auto client = drogon::HttpClient::newHttpClient(options.allowed_origin);
+
             auto call = [&](const std::string& path, drogon::HttpMethod method,
                             const Json& body = Json::object()) {
                 auto request = drogon::HttpRequest::newHttpRequest();
                 request->setPath(path);
                 request->setMethod(method);
                 request->addHeader("Origin", options.allowed_origin);
+
                 if (method == drogon::Post) {
                     request->setContentTypeCode(drogon::CT_APPLICATION_JSON);
                     request->setBody(body.dump());
                 }
+
                 const auto result = client->sendRequest(request, 5);
                 if (result.first != drogon::ReqResult::Ok)
                     throw std::runtime_error("HTTP transport failed");
+
                 return result.second;
             };
+
             EXPECT_EQ(call("/health/live", drogon::Get)->statusCode(), 200);
             EXPECT_EQ(call("/health/ready", drogon::Get)->statusCode(), 200);
             auto login = call("/api/auth/login", drogon::Post,
@@ -2149,12 +2277,14 @@ TEST_F(WebDevice, HttpStartsWithoutAccounts) {
 
 TEST_F(WebDevice, RuntimeConfigurationDoesNotContainAccounts) {
     const auto file = directory / "web.json";
+
     auto load = [&](const Json& configuration) {
         std::ofstream output(file);
         output << configuration.dump();
         output.close();
         return load_web_options(file.u8string());
     };
+
     const auto options = load(Json::object());
     EXPECT_EQ(options.host, "127.0.0.1");
     EXPECT_EQ(options.port, 8080);
@@ -2171,6 +2301,7 @@ TEST(WebIdentity, UnconfiguredAccountsDoNotBlockConstructionOrGrantAccess) {
         EXPECT_EQ(error.status, 503);
         EXPECT_EQ(error.reason, "identity_not_configured");
     }
+
     try {
         sessions.get("arbitrary-token");
         FAIL();
@@ -2184,11 +2315,13 @@ TEST(WebExecutor, BoundedAdmissionAndDrain) {
     std::promise<void> entered, release;
     auto released = release.get_future().share();
     std::atomic<int> completed{0};
+
     ASSERT_TRUE(executor.submit([&] {
         entered.set_value();
         released.wait();
         ++completed;
     }));
+
     entered.get_future().wait();
     EXPECT_TRUE(executor.submit([&] { ++completed; }));
     EXPECT_FALSE(executor.submit([] {}));

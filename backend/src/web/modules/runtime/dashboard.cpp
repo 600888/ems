@@ -38,16 +38,19 @@ const std::map<std::string, Metric> metrics{
 double factor(const std::string& unit, const std::string& target) {
     if (unit == target) return 1;
     if (target == "kV" && unit == "V") return 0.001;
+
     if (target == "MW" || target == "MWh") {
         if (unit == "k" + target.substr(1)) return 0.001;
         if (unit == target.substr(1)) return 0.000001;
     }
+
     return 0;
 }
 
 std::string normalized(std::string name) {
     for (auto& c : name)
         if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+
     return name;
 }
 }  // namespace
@@ -59,15 +62,20 @@ MonitorCatalog::MonitorCatalog(const database::DeviceConfigRecords& records)
         names.emplace(metric.code, key);
         names.emplace(normalized(metric.name), key);
     }
+
     names.emplace("并网有功", "grid");
+
     for (const auto& point : records.points_yc) {
         for (const auto& name : {point.semantic_code, point.code, point.name}) {
             if (name.empty()) continue;
+
             auto match = names.find(normalized(name));
             if (match == names.end()) continue;
+
             auto& candidate = automatic[match->second];
             if (!candidate.point_id.empty() && candidate.point_id != point.point_id)
                 candidate.ambiguous = true;
+
             candidate.point_id = point.point_id;
             // 主接线图约定送出为正，首页和策略约定购电为正。
             if (name == "并网有功") candidate.reverse = true;
@@ -78,8 +86,10 @@ MonitorCatalog::MonitorCatalog(const database::DeviceConfigRecords& records)
 Json dashboard_metrics(const MonitorCatalog& catalog, const Json& bindings,
                        const std::function<Json(const rtdb::RuntimePoint&)>& sample) {
     if (!bindings.is_object()) throw ApiError(400, "InvalidArgument", "object_required");
+
     for (const auto& [key, binding] : bindings.items()) {
         if (!metrics.count(key)) throw ApiError(400, "InvalidArgument", "unknown_field");
+
         fields(binding, {"device", "point", "reverse"});
         text(binding, "device");
         text(binding, "point");
@@ -104,28 +114,34 @@ Json dashboard_metrics(const MonitorCatalog& catalog, const Json& bindings,
         } else {
             auto it = catalog.automatic.find(key);
             if (it == catalog.automatic.end()) continue;
+
             if (it->second.ambiguous) {
                 item["quality"] = "ambiguous";
                 continue;
             }
+
             id = it->second.point_id;
             reverse = it->second.reverse;
         }
+
         const auto* point = catalog.runtime->findPoint(core::PointId{id});
         if (!point || point->point_type != model::PointType::YC ||
             (!owner.empty() && owner != point->device_id.value())) {
             item["quality"] = "unresolved";
             continue;
         }
+
         const double scale = factor(point->unit, metric.unit) * (reverse ? -1 : 1);
         if (scale == 0) {
             item["quality"] = "unit_mismatch";
             continue;
         }
+
         if (!point->enabled) {
             item["quality"] = "disabled";
             continue;
         }
+
         item["source"] = {{"device", point->device_id.value()}, {"point", id}, {"scale", scale}};
         auto [it, inserted] = samples.try_emplace(id);
         if (inserted) it->second = sample(*point);
@@ -133,20 +149,25 @@ Json dashboard_metrics(const MonitorCatalog& catalog, const Json& bindings,
         item["quality"] = row.at("quality");
         const auto& data = row.at("sample");
         if (data.is_null()) continue;
+
         item["timestamp"] = data.at("timestamp");
         if (row.at("quality") != "good") continue;
+
         const auto& raw = data.at("value");
         if (!raw.is_number()) {
             item["quality"] = "invalid";
             continue;
         }
+
         const auto value = raw.get<double>() * scale;
         if (!std::isfinite(value) || (metric.unit == "%" && (value < 0 || value > 100))) {
             item["quality"] = "invalid";
             continue;
         }
+
         item["value"] = value;
     }
+
     return result;
 }
 }  // namespace ems::web

@@ -1,6 +1,7 @@
 import { request } from './http'
 
 export type HistoryPointType = 'yc' | 'yx'
+
 export interface HistorySample {
   point_id: string
   /** 原始查询的采样时间，或按间隔查询的时间桶起点。 */
@@ -10,6 +11,7 @@ export interface HistorySample {
   value: number | string | boolean | null
   quality_code: number
 }
+
 export interface HistoryQuery {
   device_id: string
   point_type: HistoryPointType
@@ -19,6 +21,7 @@ export interface HistoryQuery {
   interval_ms: number
   max_rows?: number
 }
+
 export interface HistoryResult {
   items: HistorySample[]
   truncated: boolean

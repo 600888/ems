@@ -9,6 +9,7 @@ import type {
 import { clock } from '../src/domain/strategy'
 
 const time = Date.parse('2026-10-27T09:42:00+08:00')
+
 const samples = (
   values: number[],
   seconds: number,
@@ -21,6 +22,7 @@ const samples = (
     request: requests[i],
     target,
   }))
+
 const commands = (type: string, unit: string, values: number[], blocked = false): RecordList => ({
   headers: ['接收时间', '指令类型', '请求值', '执行目标', '处理结果', '原因'],
   rows: values.map((v, i) => {
@@ -35,7 +37,9 @@ const commands = (type: string, unit: string, values: number[], blocked = false)
     ]
   }),
 })
+
 const grid = { enabled: true, channel: 'master', heartbeat: 15 }
+
 const settings: Settings = {
   plan: {
     enabled: true,
@@ -97,11 +101,13 @@ const settings: Settings = {
     heartbeat: 30,
   },
 }
+
 const master = [{ value: 'master', label: '地调主站 01 / IEC 104' }]
 const domains = ['01', '02'].map((value, i) => ({
   value,
   label: i + 1 + ' 号并网点 · PCC ' + value,
 }))
+
 function example(domain: string): Workspace {
   return {
     domain,
@@ -223,23 +229,29 @@ function example(domain: string): Workspace {
     },
   }
 }
+
 // 仅开发预览，固定示例时钟，状态随页面销毁，不访问控制接口。
 export function createPreview(): StrategyService {
   const data = domains.map((d) => example(d.value))
+
   const result = (workspace: Workspace) => ({
     workspace: structuredClone(workspace),
     revision: 'preview',
   })
+
   return {
     async load(domain) {
       return result(data.find((d) => d.domain === domain) ?? data[0])
     },
+
     async submit({ workspace }, change) {
       const w = data.find((d) => d.domain === workspace.domain)!
+
       if (change.kind === 'configure') Object.assign(w.settings, { [change.section]: change.value })
       else {
         w.control = change.source
         w.task = null
+
         if (change.manual) {
           w.settings.manual = change.manual
           w.task = {
@@ -252,6 +264,7 @@ export function createPreview(): StrategyService {
           }
         }
       }
+
       return result(w)
     },
   }

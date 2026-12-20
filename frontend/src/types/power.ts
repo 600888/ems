@@ -3,6 +3,7 @@ import type { Option, Protection, Sample } from './strategy'
 export type PowerTab = Protection | 'limits' | 'overload' | 'backup' | 'soc' | 'di' | 'fault'
 export type SocMode = 'socGrid' | 'socIsland'
 export type Peer = 'dispatchLoss' | 'lcLoss' | 'loggerLoss'
+
 export interface Limits {
   meter: string
   purchase: 'limited' | 'unlimited'
@@ -14,17 +15,20 @@ export interface Limits {
   external: boolean
   externalKw: number
 }
+
 export interface Transformer {
   meter: string
   capacity: number
   factor: number
 }
+
 export interface Overload extends Transformer {
   enabled: boolean
   parallel: boolean
   others: Transformer[]
   dynamic: boolean
 }
+
 export interface Backup {
   enabled: boolean
   reserve: number
@@ -32,6 +36,7 @@ export interface Backup {
   power: number
   priority: number
 }
+
 export interface Soc {
   balance: boolean
   sync: boolean
@@ -47,6 +52,7 @@ export interface Soc {
   highResume: number
   recharge: number
 }
+
 export interface Emergency {
   enabled: boolean
   device: string
@@ -55,6 +61,7 @@ export interface Emergency {
   mode: 'stop' | 'trip'
   restart: 'manual' | 'auto'
 }
+
 export interface Loss {
   enabled: boolean
   timeout: number
@@ -63,6 +70,7 @@ export interface Loss {
   action: 'zero' | 'hold' | 'stop'
   ramp: number
 }
+
 export interface PowerSettings {
   limits: Limits
   overload: Overload
@@ -74,6 +82,7 @@ export interface PowerSettings {
   lcLoss: Loss
   loggerLoss: Loss
 }
+
 export interface PowerEvent {
   time: number
   object: string
@@ -81,6 +90,7 @@ export interface PowerEvent {
   action: string
   result: string
 }
+
 export interface PowerReadings {
   gridConnected: boolean | null
   meters: Option[]

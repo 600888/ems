@@ -123,14 +123,17 @@ struct Server {
             slot.owner = this;
             slot.analog = i == 4;
             const auto name = "Command" + std::to_string(i + 1);
+
             slot.object =
                 slot.analog
                     ? CDC_APC_create(name.c_str(), reinterpret_cast<ModelNode*>(commands), 0,
                                      CDC_CTL_MODEL_SBO_ENHANCED | CDC_CTL_MODEL_HAS_CANCEL, false)
                     : CDC_SPC_create(name.c_str(), reinterpret_cast<ModelNode*>(commands), 0,
                                      (i + 1) | CDC_CTL_MODEL_HAS_CANCEL);
+
             CHECK(slot.object);
         }
+
         auto* watts = DataObject_create("TotW", reinterpret_cast<ModelNode*>(ln), 0);
         auto* mag = DataAttribute_create(
             "mag", reinterpret_cast<ModelNode*>(watts), IEC61850_CONSTRUCTED, IEC61850_FC_MX,
@@ -180,6 +183,7 @@ struct Server {
         server = IedServer_create(model);
         CHECK(server);
         IedServer_setWriteAccessPolicy(server, IEC61850_FC_SP, ACCESS_POLICY_ALLOW);
+
         IedServer_handleWriteAccess(
             server, setpoint,
             [](DataAttribute*, MmsValue*, ClientConnection, void* state) {
@@ -189,6 +193,7 @@ struct Server {
                                              : DATA_ACCESS_ERROR_SUCCESS;
             },
             this);
+
         for (auto& slot : controls) {
             IedServer_setPerformCheckHandler(
                 server, slot.object,
@@ -200,6 +205,7 @@ struct Server {
                             std::chrono::milliseconds(pending.select_delay));
                         if (pending.reject_select) return CONTROL_OBJECT_ACCESS_DENIED;
                     }
+
                     return CONTROL_ACCEPTED;
                 },
                 &slot);
@@ -211,6 +217,7 @@ struct Server {
                         ControlAction_setAddCause(action, ADD_CAUSE_BLOCKED_BY_INTERLOCKING);
                         return CONTROL_RESULT_FAILED;
                     }
+
                     const int number = ControlAction_getCtlNum(action);
                     const bool first = pending.last_number.exchange(number) != number;
                     pending.value = pending.analog
@@ -227,6 +234,7 @@ struct Server {
                 },
                 &slot);
         }
+
         IedServer_setConnectionIndicationHandler(
             server,
             [](IedServer, ClientConnection connection, bool connected, void* state) {
@@ -236,6 +244,7 @@ struct Server {
                               : nullptr);
             },
             this);
+
         IedServer_lockDataModel(server);
         IedServer_updateFloatAttributeValue(server, power, 125.5f);
         IedServer_updateQuality(server, quality, QUALITY_VALIDITY_GOOD);
@@ -262,10 +271,12 @@ struct Server {
         CHECK(connection);
         auto list = LinkedList_create();
         CHECK(list);
+
         auto add = [&](MmsValue* value) {
             CHECK(value);
             LinkedList_add(list, value);
         };
+
         add(MmsValue_newVisibleString("fixture-report"));
         auto* options = MmsValue_newBitString(10);
         for (const auto bit : {1, 3, 4, 8}) MmsValue_setBitStringBit(options, bit, true);
@@ -276,19 +287,23 @@ struct Server {
         add(MmsValue_newVisibleString("SIMLD0/LLN0$measurements"));
         if (overflow) add(MmsValue_newBoolean(true));
         add(MmsValue_newUnsignedFromUint32(static_cast<std::uint32_t>(revision)));
+
         if (sub >= 0) {
             add(MmsValue_newUnsignedFromUint32(static_cast<std::uint32_t>(sub)));
             add(MmsValue_newBoolean(more));
         }
+
         auto* inclusion = MmsValue_newBitString(3);
         MmsValue_setBitStringBit(inclusion, 0, included);
         add(inclusion);
+
         if (included) {
             add(MmsValue_newBoolean(state));
             auto* reason = MmsValue_newBitString(6);
             MmsValue_setBitStringBit(reason, 1, true);
             add(reason);
         }
+
         char name[] = "RPT";
         MmsServerConnection_sendInformationReportVMDSpecific(connection, name, list, handler_mode);
         LinkedList_destroyDeep(list,
@@ -351,6 +366,7 @@ struct Plugin {
         manager_config(manager);
         instance = manager.load("IEC61850");
         if (!instance) throw std::runtime_error(manager.last_error());
+
         api = manager.get_instance_functions(instance);
         traffic.attach(api.set_traffic_handler_fn, instance);
     }
@@ -375,10 +391,12 @@ struct Plugin {
             api.read_batch_fn(instance, pointers.data(), static_cast<int>(codes.size()),
                               output.data(), static_cast<int>(output.size()));
         if (count < 0) throw std::runtime_error(error());
+
         auto result = Json::parse(output.data());
         int valid = 0;
         for (const auto& item : result)
             if (item["quality"] == 0) ++valid;
+
         CHECK(count == valid);
         return result;
     }
@@ -391,6 +409,7 @@ void eventually(Predicate predicate) {
         if (predicate()) return;
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     } while (std::chrono::steady_clock::now() < deadline);
+
     CHECK(predicate());
 }
 
@@ -401,6 +420,7 @@ Json report_config(int port, bool buffered = false, std::string mode = "report")
     for (const auto& point : options["points"])
         if (point["code"] == "power" || point["code"] == "status" || point["code"] == "array")
             points.push_back(point);
+
     options["points"] = points;
     options["read_mode"] = mode;
     options["reports"] =
@@ -414,6 +434,7 @@ Json command_config(int port, bool reports = false) {
     auto value = reports ? report_config(port) : config(port);
     auto& options = value["iec61850"];
     options["allow_writes"] = true;
+
     for (const auto& setting :
          {std::make_pair("sp", "setVal"), std::make_pair("signed", "signedVal"),
           std::make_pair("unsigned_sp", "unsignedVal")})
@@ -422,6 +443,7 @@ Json command_config(int port, bool reports = false) {
              {"object_ref", "SIMLD0/MMXU1.Setting." + std::string(setting.second)},
              {"fc", "SP"},
              {"write_mode", "attribute"}});
+
     for (int i = 1; i <= 5; ++i)
         options["points"].push_back({{"code", "co" + std::to_string(i)},
                                      {"object_ref", "SIMLD0/CSWI1.Command" + std::to_string(i)},
@@ -435,6 +457,7 @@ Json command_config(int port, bool reports = false) {
                                        {"test", false},
                                        {"interlock_check", true},
                                        {"synchro_check", true}}}});
+
     return value;
 }
 
@@ -453,6 +476,7 @@ void run_commands(const std::string& scenario) {
             if (i == 4) point["control"].erase("interlock_check");
             CHECK(p.api.init_fn(p.instance, invalid.dump().c_str()) == -1);
         }
+
         auto invalid = settings;
         invalid["iec61850"]["points"].back()["mms_type"] = "integer";
         p.init(invalid);
@@ -467,12 +491,15 @@ void run_commands(const std::string& scenario) {
         for (const auto& control : server.controls) CHECK(control.executions == 0);
         return;
     }
+
     p.init(settings);
     p.connect();
     CHECK(p.api.write_until_fn);
+
     auto write = [&](const char* code, double value) {
         return p.api.write_fn(p.instance, code, value);
     };
+
     auto until = [&](const char* code, double value, int milliseconds) {
         const auto end = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::system_clock::now().time_since_epoch())
@@ -480,6 +507,7 @@ void run_commands(const std::string& scenario) {
                          milliseconds;
         return p.api.write_until_fn(p.instance, code, value, end);
     };
+
     if (scenario == "command_attribute") {
         CHECK(write("sp", 42.5) == 0);
         IedServer_lockDataModel(server.server);
@@ -491,6 +519,7 @@ void run_commands(const std::string& scenario) {
         CHECK(write("signed", 32768) == -1);
         CHECK(write("signed", 0.5) == -1);
         if (write("unsigned_sp", 4294967295.0) != 0) throw std::runtime_error(p.error());
+
         IedServer_lockDataModel(server.server);
         const auto signed_observed =
             MmsValue_toInt32(IedServer_getAttributeValue(server.server, server.signed_setting));
@@ -518,11 +547,13 @@ void run_commands(const std::string& scenario) {
             if (server.controls[i - 1].value != (i == 5 ? 42.5 : 1))
                 throw std::runtime_error(
                     code + " observed=" + std::to_string(server.controls[i - 1].value.load()));
+
             CHECK(p.api.is_connected_fn(p.instance) == 1);
             CHECK(p.api.write_fn(p.instance, code.c_str(), 0) == 0);
             eventually([&] { return server.controls[i - 1].executions == 2; });
             CHECK(server.controls[i - 1].value == 0);
         }
+
         CHECK(server.controls[1].selections >= 2 && server.controls[3].selections >= 2);
         if (scenario == "command_reports") CHECK(p.read({"power"})[0]["quality"] == 0);
     } else if (scenario == "command_rejections") {
@@ -543,6 +574,7 @@ void run_commands(const std::string& scenario) {
         const bool short_budget = scenario == "command_budget";
         server.controls[3].withhold = true;
         server.controls[3].select_delay = short_budget ? 150 : 0;
+
         // A larger channel timeout must not extend the command's 3 second budget.
         if (!short_budget) {
             CHECK(p.api.disconnect_fn(p.instance) == 0);
@@ -550,6 +582,7 @@ void run_commands(const std::string& scenario) {
             p.init(settings);
             p.connect();
         }
+
         const auto start = std::chrono::steady_clock::now();
         CHECK(until("co4", 1, short_budget ? 300 : 10000) == -1);
         const auto elapsed = std::chrono::steady_clock::now() - start;
@@ -584,6 +617,7 @@ void run_commands(const std::string& scenario) {
         CHECK(until("sp", 1, -10) == -1);
         CHECK(server.attribute_writes == 0);
     }
+
     CHECK(p.api.disconnect_fn(p.instance) == 0);
 }
 
@@ -615,6 +649,7 @@ Json server_config(int port) {
         reports.push_back({{"rcb_ref", std::string("SIMLD0/LLN0.") + name},
                            {"dataset_ref", "SIMLD0/LLN0$measurements"},
                            {"integrity_period_ms", 1000}});
+
     return {{"protocol", "IEC61850"},
             {"local_role", "server"},
             {"connection", "127.0.0.1:" + std::to_string(port)},
@@ -638,6 +673,7 @@ void run_server(const std::string& scenario) {
     if (scenario == "server_connections") settings["iec61850"]["max_connections"] = 6;
     server.init(settings);
     server.connect();
+
     if (scenario == "server_readonly") {
         auto* connection = IedConnection_create();
         IedClientError error;
@@ -673,9 +709,11 @@ void run_server(const std::string& scenario) {
         server.traffic.expect_duplex();
     } else if (scenario == "server_image") {
         CHECK(server.api.update_image_fn);
+
         auto update = [&](const Json& value) {
             return server.api.update_image_fn(server.instance, value.dump().c_str());
         };
+
         Json image = Json::array(
             {{{"code", "power"}, {"value", 86.25}, {"iec_quality", 0}, {"timestamp", kTimestamp}}});
         CHECK(update(image) == 0);
@@ -754,10 +792,12 @@ void run(const std::string& scenario) {
         run_commands(scenario);
         return;
     }
+
     if (scenario.rfind("server_", 0) == 0) {
         run_server(scenario);
         return;
     }
+
     if (scenario == "lazy_load") {
         PluginManager manager;
         manager_config(manager);
@@ -772,6 +812,7 @@ void run(const std::string& scenario) {
         CHECK(manager.loaded_library_count() == 0);
         return;
     }
+
     if (scenario == "invalid_config") {
         Plugin p;
         const auto base = config(10102);
@@ -790,6 +831,7 @@ void run(const std::string& scenario) {
             CHECK(p.api.init_fn(p.instance, value.dump().c_str()) == -1);
             CHECK(!p.error().empty());
         }
+
         p.init(base);
         CHECK(p.api.write_fn(p.instance, "power", 1) == -1);
         const std::string oversized(257, 'x');
@@ -798,6 +840,7 @@ void run(const std::string& scenario) {
         CHECK(p.api.read_batch_fn(p.instance, codes, 1, output, sizeof(output)) == -1);
         return;
     }
+
     Server server;
     if (scenario.rfind("report_", 0) == 0) {
         Plugin subscriber;
@@ -823,6 +866,7 @@ void run(const std::string& scenario) {
             CHECK(other.read({"power"})[0]["value"] == 333.0);
             return;
         }
+
         if (scenario == "report_ownership") {
             subscriber.init(settings);
             subscriber.connect();
@@ -845,12 +889,14 @@ void run(const std::string& scenario) {
             subscriber.connect();
             return;
         }
+
         if (scenario == "report_integrity") {
             settings["iec61850"]["stale_ms"] = 1500;
             subscriber.init(settings);
             subscriber.connect();
             eventually([&] { return subscriber.read({"power"})[0]["source"] == "report"; });
             std::atomic<int> reads{0};
+
             IedServer_setReadAccessHandler(
                 server.server,
                 [](LogicalDevice*, LogicalNode*, DataObject*, FunctionalConstraint,
@@ -859,6 +905,7 @@ void run(const std::string& scenario) {
                     return DATA_ACCESS_ERROR_SUCCESS;
                 },
                 &reads);
+
             const auto initial = subscriber.read({"power"})[0]["report"]["sequence"];
             std::this_thread::sleep_for(std::chrono::milliseconds(1600));
             const auto sample = subscriber.read({"power"})[0];
@@ -869,12 +916,14 @@ void run(const std::string& scenario) {
             IedServer_setReadAccessHandler(server.server, nullptr, nullptr);
             return;
         }
+
         if (scenario == "report_faults" || scenario == "report_queue") {
             if (scenario == "report_faults") settings["timeout_ms"] = 250;
             auto& options = settings["iec61850"];
             options["points"] = Json::array({options["points"][1]});
             options["reports"][0]["gi_on_connect"] = false;
             options["reports"][0]["trigger_options"] = Json::array({"gi"});
+
             if (scenario == "report_queue") {
                 options["report_queue_size"] = 16;
 
@@ -890,18 +939,23 @@ void run(const std::string& scenario) {
                         auto* burst = static_cast<Burst*>(context);
                         if (!burst->sent) {
                             burst->sent = true;
+
                             // 此处已持有会话锁；在初读响应前投递完整突发，工作线程尚未启动。
                             for (int i = 0; i < 200; ++i)
                                 burst->server->send_report(i, false, -1, false, false, 1, true,
                                                            true);
+
                             std::this_thread::sleep_for(std::chrono::milliseconds(100));
                         }
+
                         return DATA_ACCESS_ERROR_SUCCESS;
                     },
                     &burst);
+
                 subscriber.init(settings);
                 const int connected = subscriber.api.connect_fn(subscriber.instance);
                 CHECK(connected == 0);
+
                 eventually([&] {
                     auto result = subscriber.read({"status"})[0];
                     return result.contains("report") &&
@@ -910,43 +964,53 @@ void run(const std::string& scenario) {
                                "report_queue_overflow_or_copy_failure" &&
                            result["report"].value("recovered", false);
                 });
+
                 CHECK(subscriber.api.disconnect_fn(subscriber.instance) == 0);
                 IedServer_setReadAccessHandler(server.server, nullptr, nullptr);
                 return;
             }
+
             subscriber.init(settings);
             subscriber.connect();
             server.send_report(40, false);
             eventually([&] { return subscriber.read({"status"})[0]["value"] == 0; });
             server.send_report(42, false);
+
             eventually([&] {
                 auto result = subscriber.read({"status"})[0];
                 return result["value"] == 1 && result.contains("report") &&
                        result["report"].value("last_resync_reason", "") == "report_sequence_gap";
             });
+
             server.send_report(43, false, 0, true);
             std::this_thread::sleep_for(std::chrono::milliseconds(40));
             CHECK(subscriber.read({"status"})[0]["value"] == 1);
             server.send_report(43, false, 1, false, false, 1, false);
             eventually([&] { return subscriber.read({"status"})[0]["value"] == 0; });
             server.send_report(44, false, 1);
+
             eventually([&] {
                 auto result = subscriber.read({"status"})[0];
                 return result["value"] == 1 && result["report"].value("last_resync_reason", "") ==
                                                    "report_segment_missing_or_expired";
             });
+
             server.send_report(45, false, -1, false, true);
+
             eventually([&] {
                 auto result = subscriber.read({"status"})[0];
                 return result["value"] == 1 &&
                        result["report"].value("last_resync_reason", "") == "report_buffer_overflow";
             });
+
             server.send_report(46, false, 0, true);
+
             eventually([&] {
                 auto result = subscriber.read({"status"})[0];
                 return result["value"] == 1 &&
                        result["report"].value("last_resync_reason", "") == "report_segment_timeout";
             });
+
             server.send_report(47, false, -1, false, false, 2);
             eventually([&] { return subscriber.api.is_connected_fn(subscriber.instance) == 0; });
             CHECK(subscriber.read({"status"})[0]["quality"] == 1);
@@ -954,6 +1018,7 @@ void run(const std::string& scenario) {
                   "report_conf_rev_changed");
             return;
         }
+
         if (scenario == "report_fallback") {
             settings["iec61850"]["reports"][0]["rcb_ref"] = "SIMLD0/LLN0.RP.missing";
             subscriber.init(settings);
@@ -962,6 +1027,7 @@ void run(const std::string& scenario) {
             settings["iec61850"]["reports"][0]["required"] = false;
             settings["poll_interval_ms"] = 50;
         }
+
         subscriber.init(settings);
         subscriber.connect();
         CHECK(subscriber.read({"power"})[0]["value"] == 125.5);
@@ -969,6 +1035,7 @@ void run(const std::string& scenario) {
         IedServer_updateFloatAttributeValue(server.server, server.power, 222.0f);
         IedServer_unlockDataModel(server.server);
         eventually([&] { return subscriber.read({"power"})[0]["value"] == 222.0; });
+
         if (scenario == "report_reconnect") {
             IedServer_stop(server.server);
             eventually([&] { return subscriber.api.is_connected_fn(subscriber.instance) == 0; });
@@ -993,8 +1060,10 @@ void run(const std::string& scenario) {
             CHECK(subscriber.read({"power"})[0]["value"] == 222.0);
             CHECK(subscriber.read({"power"})[0].contains("report_warning"));
         }
+
         return;
     }
+
     if (scenario == "concurrent_instances") {
         auto task = [&]() {
             for (int i = 0; i < 5; ++i) {
@@ -1005,6 +1074,7 @@ void run(const std::string& scenario) {
                 CHECK(instance.api.disconnect_fn(instance.instance) == 0);
             }
         };
+
         std::exception_ptr first, second;
         std::thread a([&] {
             try {
@@ -1026,6 +1096,7 @@ void run(const std::string& scenario) {
         if (second) std::rethrow_exception(second);
         return;
     }
+
     Plugin p;
     const bool use_dataset =
         scenario == "dataset" || scenario == "quality" || scenario == "partial_access";
@@ -1065,6 +1136,7 @@ void run(const std::string& scenario) {
         p.connect();
         return;
     }
+
     if (scenario == "limits") {
         value["iec61850"]["max_model_nodes"] = 1;
         p.init(value);
@@ -1079,8 +1151,10 @@ void run(const std::string& scenario) {
               p.error().find("limit exceeded") != std::string::npos);
         return;
     }
+
     p.init(value);
     p.connect();
+
     if (scenario == "scalar" || scenario == "dataset") {
         const auto result = p.read({"status", "power", "unknown", "power", "large", "array"});
         p.traffic.expect_duplex();
@@ -1153,6 +1227,7 @@ void run(const std::string& scenario) {
                                                            : DATA_ACCESS_ERROR_SUCCESS;
             },
             nullptr);
+
         const auto result = p.read({"power", "status", "array"});
         CHECK(result[0]["value"].is_null());
         CHECK(result[0]["quality"] == 1);
@@ -1160,6 +1235,7 @@ void run(const std::string& scenario) {
         CHECK(result[2]["value"] == 11);
     } else if (scenario == "budget") {
         std::atomic<int> calls{0};
+
         IedServer_setReadAccessHandler(
             server.server,
             [](LogicalDevice*, LogicalNode*, DataObject*, FunctionalConstraint, ClientConnection,
@@ -1169,6 +1245,7 @@ void run(const std::string& scenario) {
                 return DATA_ACCESS_ERROR_SUCCESS;
             },
             &calls);
+
         const auto start = std::chrono::steady_clock::now();
         const auto result = p.read({"power", "status", "large"});
         CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(500));

@@ -25,11 +25,13 @@ const alarm = useAlarmStore(),
   route = useRoute(),
   router = useRouter()
 const view = computed<AlarmView>(() => (route.query.view === 'history' ? 'history' : 'active'))
+
 const scopeId = ref(''),
   keyword = ref(''),
   scopeOpen = ref(false),
   batchOpen = ref(false),
   batchRemark = ref('')
+
 const draft = reactive<Pick<AlarmFilters, 'severity' | 'acknowledgement' | 'recovery' | 'keyword'>>(
   { severity: '', acknowledgement: '', recovery: '', keyword: '' },
 )
@@ -52,6 +54,7 @@ const batchBlock = computed(() => {
   return alarm.confirmationBlock(alarm.pendingSelection.map((row) => row.alarm_id))
 })
 const summary = computed(() => alarm.result?.summary)
+
 const metrics = computed<MetricCard[]>(() => {
   const data = summary.value
   return [
@@ -86,18 +89,23 @@ const metrics = computed<MetricCard[]>(() => {
     },
   ]
 })
+
 function findNode(nodes: DeviceNode[], id: string): DeviceNode | undefined {
   for (const node of nodes) {
     if (node.id === id) return node
+
     const found = findNode(node.children ?? [], id)
     if (found) return found
   }
 }
+
 const scopeName = computed(() => findNode(tree.value, scopeId.value)?.name ?? '全部授权设备')
+
 function pickRange(days: 1 | 7 | 30) {
   quick.value = days
   range.value = alarmRange(days).map((value) => alarmTime(value)) as [string, string]
 }
+
 function queryFilters(): AlarmFilters {
   if (view.value === 'history' && quick.value) pickRange(quick.value)
   return {
@@ -115,29 +123,36 @@ function queryFilters(): AlarmFilters {
       : {}),
   }
 }
+
 async function search() {
   await alarm.applyFilters(queryFilters())
 }
+
 function reset() {
   Object.assign(draft, { severity: '', acknowledgement: '', recovery: '', keyword: '' })
   pickRange(1)
   void search()
 }
+
 function selectScope(node?: DeviceNode) {
   if (alarm.ackBusy) return
+
   scopeId.value = node?.id ?? ''
   scopeOpen.value = false
   void search()
 }
+
 function changeView(value: string) {
   if (alarm.ackBusy) return
   void router.push({ query: value === 'history' ? { view: 'history' } : {} })
 }
+
 watch(view, () => {
   batchOpen.value = false
   alarm.selectedIds = []
   reset()
 })
+
 watch(
   () =>
     JSON.stringify([
@@ -151,17 +166,20 @@ watch(
     batchOpen.value = false
     scopeOpen.value = false
     batchRemark.value = ''
+
     if (auth.can('alarm.read')) {
       void alarm.loadTree()
       reset()
     }
   },
 )
+
 function openBatch() {
   batchRemark.value = ''
   alarm.actionError = ''
   batchOpen.value = true
 }
+
 async function confirmBatch(remark: string) {
   if (
     await alarm.acknowledge(
@@ -171,13 +189,16 @@ async function confirmBatch(remark: string) {
   )
     batchOpen.value = false
 }
+
 async function refresh() {
   await alarm.query()
   if (alarm.detailId) await alarm.openDetail(alarm.detailId)
 }
+
 async function download() {
   const records = await alarm.exportRows()
   if (!records) return
+
   const url = URL.createObjectURL(
     new Blob([alarmsCsv(records)], { type: 'text/csv;charset=utf-8' }),
   )
@@ -187,8 +208,10 @@ async function download() {
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
+
 let timer = 0,
   lastAttempt = 0
+
 function tick() {
   now.value = Date.now()
   if (
@@ -201,9 +224,11 @@ function tick() {
   )
     return
   if (now.value - lastAttempt < ALARM_POLL_MS) return
+
   lastAttempt = now.value
   void alarm.query()
 }
+
 onMounted(() => {
   pickRange(1)
   lastAttempt = Date.now()
@@ -211,6 +236,7 @@ onMounted(() => {
   void search()
   timer = window.setInterval(tick, 1000)
 })
+
 onBeforeUnmount(() => {
   window.clearInterval(timer)
   alarm.deactivate()
@@ -230,27 +256,28 @@ onBeforeUnmount(() => {
       class="hidden! lg:flex!"
       @select="selectScope"
     >
-      <template #toolbar
-        ><button
+      <template #toolbar>
+        <button
           type="button"
           class="self-start rounded bg-sel px-2 py-1 text-small text-accent"
           :disabled="alarm.ackBusy"
           @click="selectScope()"
         >
           全部授权设备
-        </button></template
-      >
-      <template #footer
-        ><p class="text-small text-ink">{{ scopeName }}</p>
+        </button>
+      </template>
+      <template #footer>
+        <p class="text-small text-ink">{{ scopeName }}</p>
         <p class="text-caption text-subtle">仅展示授权设备范围内的告警</p>
         <ActionBtn
           v-if="alarm.treeError"
           size="sm"
           :loading="alarm.treeLoading"
           @click="alarm.loadTree"
-          >重新加载设备目录</ActionBtn
-        ></template
-      >
+        >
+          重新加载设备目录
+        </ActionBtn>
+      </template>
     </DeviceScopeTree>
     <section
       class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-4 pb-5 sm:px-5"
@@ -266,8 +293,9 @@ onBeforeUnmount(() => {
           :icon="sound.enabled.value ? 'volume-2' : 'volume-x'"
           :aria-pressed="sound.enabled.value"
           @click="sound.toggle"
-          >{{ sound.enabled.value ? '声音开启' : '声音关闭' }}</ActionBtn
         >
+          {{ sound.enabled.value ? '声音开启' : '声音关闭' }}
+        </ActionBtn>
         <ActionBtn
           v-else
           size="sm"
@@ -275,20 +303,22 @@ onBeforeUnmount(() => {
           :loading="alarm.exporting"
           :disabled="!alarm.result?.total || Boolean(alarm.error) || alarm.loading"
           @click="download"
-          >导出查询结果</ActionBtn
         >
+          导出查询结果
+        </ActionBtn>
         <ActionBtn
           size="sm"
           icon="refresh-cw"
           :loading="alarm.loading"
           :disabled="alarm.ackBusy"
           @click="refresh"
-          >刷新</ActionBtn
         >
+          刷新
+        </ActionBtn>
       </header>
-      <ActionBtn size="sm" icon="list-tree" class="self-start lg:hidden!" @click="scopeOpen = true"
-        >设备范围 · {{ scopeName }}</ActionBtn
-      >
+      <ActionBtn size="sm" icon="list-tree" class="self-start lg:hidden!" @click="scopeOpen = true">
+        设备范围 · {{ scopeName }}
+      </ActionBtn>
       <InfoBar
         v-if="alarm.treeError"
         :text="`设备目录加载失败：${alarm.treeError}。告警查询仍按服务端授权范围进行。`"
@@ -305,11 +335,9 @@ onBeforeUnmount(() => {
         ]"
         @update:model-value="changeView"
       >
-        <template #actions
-          ><span class="hidden text-caption text-subtle sm:block"
-            >时间均为北京时间 UTC+8</span
-          ></template
-        >
+        <template #actions>
+          <span class="hidden text-caption text-subtle sm:block">时间均为北京时间 UTC+8</span>
+        </template>
       </UnderlineTabs>
       <form class="panel flex shrink-0 flex-col gap-3 p-4" @submit.prevent="search">
         <div v-if="!isActive" class="flex flex-wrap items-center gap-2.5">
@@ -350,12 +378,12 @@ onBeforeUnmount(() => {
             aria-label="告警级别"
             class="ctl w-[130px]!"
             :disabled="alarm.ackBusy"
-            ><el-option label="全部级别" value="" /><el-option
-              label="严重"
-              value="critical" /><el-option label="警告" value="warning" /><el-option
-              label="提示"
-              value="info"
-          /></el-select>
+          >
+            <el-option label="全部级别" value="" />
+            <el-option label="严重" value="critical" />
+            <el-option label="警告" value="warning" />
+            <el-option label="提示" value="info" />
+          </el-select>
           <el-select
             v-if="!isActive"
             v-model="draft.recovery"
@@ -363,20 +391,22 @@ onBeforeUnmount(() => {
             aria-label="恢复状态"
             class="ctl w-[150px]!"
             :disabled="alarm.ackBusy"
-            ><el-option label="全部恢复状态" value="" /><el-option
-              label="未恢复"
-              value="active" /><el-option label="已恢复" value="cleared"
-          /></el-select>
+          >
+            <el-option label="全部恢复状态" value="" />
+            <el-option label="未恢复" value="active" />
+            <el-option label="已恢复" value="cleared" />
+          </el-select>
           <el-select
             v-model="draft.acknowledgement"
             placeholder="全部确认状态"
             aria-label="确认状态"
             class="ctl w-[150px]!"
             :disabled="alarm.ackBusy"
-            ><el-option label="全部确认状态" value="" /><el-option
-              label="未确认"
-              value="pending" /><el-option label="已确认" value="acknowledged"
-          /></el-select>
+          >
+            <el-option label="全部确认状态" value="" />
+            <el-option label="未确认" value="pending" />
+            <el-option label="已确认" value="acknowledged" />
+          </el-select>
           <el-input
             v-model="draft.keyword"
             class="ctl w-full! sm:w-[300px]!"
@@ -384,8 +414,9 @@ onBeforeUnmount(() => {
             placeholder="搜索告警名称 / 编码 / 设备"
             clearable
             :disabled="alarm.ackBusy"
-            ><template #prefix><AppIcon name="search" :size="14" class="text-subtle" /></template
-          ></el-input>
+          >
+            <template #prefix><AppIcon name="search" :size="14" class="text-subtle" /></template>
+          </el-input>
           <ActionBtn
             type="submit"
             size="sm"
@@ -393,10 +424,12 @@ onBeforeUnmount(() => {
             icon="search"
             :loading="alarm.loading"
             :disabled="alarm.ackBusy"
-            >查询</ActionBtn
-          ><ActionBtn size="sm" variant="ghost" :disabled="alarm.ackBusy" @click="reset"
-            >重置</ActionBtn
           >
+            查询
+          </ActionBtn>
+          <ActionBtn size="sm" variant="ghost" :disabled="alarm.ackBusy" @click="reset">
+            重置
+          </ActionBtn>
           <span class="ml-auto text-caption text-subtle">发生时间 · 最新优先</span>
         </div>
       </form>
@@ -412,9 +445,9 @@ onBeforeUnmount(() => {
           tone="warn"
           text="上次告警确认结果尚未核实，请先刷新确认结果。已填写的备注会保留。"
         />
-        <ActionBtn size="sm" :loading="alarm.resolving" @click="alarm.resolveAcknowledgements"
-          >刷新确认结果</ActionBtn
-        >
+        <ActionBtn size="sm" :loading="alarm.resolving" @click="alarm.resolveAcknowledgements">
+          刷新确认结果
+        </ActionBtn>
       </div>
       <InfoBar v-if="!canAck" text="当前账号仅可查看告警，无确认权限。" icon="lock-keyhole" />
       <div
@@ -425,28 +458,30 @@ onBeforeUnmount(() => {
       >
         <AppIcon :name="stale ? 'wifi-off' : frozen ? 'pause' : 'radio'" :size="15" />
         <span>{{ stale ? '告警状态可能已变化' : frozen ? '列表重排已暂停' : '实时更新中' }}</span>
-        <span class="text-caption text-muted"
-          >最近更新 {{ alarmTime(alarm.receivedAt, true)
-          }}<template v-if="stale">
-            · {{ Math.floor((now - alarm.receivedAt) / 1000) }} 秒未更新</template
-          ></span
-        >
-        <span class="ml-auto hidden text-caption text-muted xl:block"
-          >选中记录或打开详情时暂停列表重排</span
-        >
+        <span class="text-caption text-muted">
+          最近更新 {{ alarmTime(alarm.receivedAt, true) }}
+          <template v-if="stale">
+            · {{ Math.floor((now - alarm.receivedAt) / 1000) }} 秒未更新
+          </template>
+        </span>
+        <span class="ml-auto hidden text-caption text-muted xl:block">
+          选中记录或打开详情时暂停列表重排
+        </span>
         <ActionBtn
           size="sm"
           :icon="alarm.paused ? 'radio' : 'pause'"
           @click="alarm.paused = !alarm.paused"
-          >{{ alarm.paused ? '继续更新' : '暂停更新' }}</ActionBtn
         >
+          {{ alarm.paused ? '继续更新' : '暂停更新' }}
+        </ActionBtn>
       </div>
       <div v-if="alarm.error && alarm.result" class="flex shrink-0 flex-wrap items-center gap-2">
         <InfoBar
           class="flex-1"
           tone="warn"
           :text="`${alarm.error} 当前保留上次查询结果，请刷新后再确认。`"
-        /><ActionBtn size="sm" :loading="alarm.loading" @click="refresh">重试</ActionBtn>
+        />
+        <ActionBtn size="sm" :loading="alarm.loading" @click="refresh">重试</ActionBtn>
       </div>
       <div
         v-if="!isActive && summary"
@@ -461,14 +496,13 @@ onBeforeUnmount(() => {
           ]"
           :key="item.label"
           class="flex items-center gap-3 text-small text-muted"
-          >{{ item.label
-          }}<strong class="text-section tabular-nums" :class="item.tone">{{
-            item.value
-          }}</strong></span
         >
-        <span class="ml-auto text-caption text-subtle"
-          >待确认包含已恢复告警 · 统计当前查询结果</span
-        >
+          {{ item.label }}
+          <strong class="text-section tabular-nums" :class="item.tone">{{ item.value }}</strong>
+        </span>
+        <span class="ml-auto text-caption text-subtle">
+          待确认包含已恢复告警 · 统计当前查询结果
+        </span>
       </div>
       <AsyncContent
         :loading="alarm.loading && !alarm.result"
@@ -482,24 +516,27 @@ onBeforeUnmount(() => {
           class="shrink-0"
         >
           <template #actions>
-            <template v-if="isActive && canAck"
-              ><span class="hidden text-caption text-subtle xl:block">{{
-                alarm.selectedIds.length
-                  ? `已选 ${alarm.selectedIds.length} 条`
-                  : '选中后可批量确认'
-              }}</span
-              ><ActionBtn
+            <template v-if="isActive && canAck">
+              <span class="hidden text-caption text-subtle xl:block">
+                {{
+                  alarm.selectedIds.length
+                    ? `已选 ${alarm.selectedIds.length} 条`
+                    : '选中后可批量确认'
+                }}
+              </span>
+              <ActionBtn
                 size="sm"
                 icon="list-checks"
                 :disabled="!alarm.pendingSelection.length || alarm.ackBusy"
                 disabled-reason="请选择尚未确认的告警"
                 @click="openBatch"
-                >批量确认</ActionBtn
-              ></template
-            >
-            <span v-else class="hidden text-caption text-subtle lg:block"
-              >查询于 {{ alarmTime(alarm.receivedAt, true) }}</span
-            >
+              >
+                批量确认
+              </ActionBtn>
+            </template>
+            <span v-else class="hidden text-caption text-subtle lg:block">
+              查询于 {{ alarmTime(alarm.receivedAt, true) }}
+            </span>
           </template>
           <AlarmTable
             v-if="rows.length"
@@ -526,16 +563,19 @@ onBeforeUnmount(() => {
             "
             icon="shield-check"
             class="m-4"
-            ><ActionBtn size="sm" @click="reset">清空筛选条件</ActionBtn></EmptyState
           >
+            <ActionBtn size="sm" @click="reset">清空筛选条件</ActionBtn>
+          </EmptyState>
           <div
             class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3"
           >
-            <span class="text-caption text-subtle">{{
-              alarm.result?.total
-                ? `显示 ${(alarm.page - 1) * alarm.pageSize + 1}–${Math.min(alarm.page * alarm.pageSize, alarm.result.total)} 条`
-                : '无记录'
-            }}</span>
+            <span class="text-caption text-subtle">
+              {{
+                alarm.result?.total
+                  ? `显示 ${(alarm.page - 1) * alarm.pageSize + 1}–${Math.min(alarm.page * alarm.pageSize, alarm.result.total)} 条`
+                  : '无记录'
+              }}
+            </span>
             <el-pagination
               :current-page="alarm.page"
               :page-size="alarm.pageSize"
@@ -559,7 +599,8 @@ onBeforeUnmount(() => {
       size="min(320px, 100vw)"
       class="ems-drawer"
       append-to-body
-      ><DeviceScopeTree
+    >
+      <DeviceScopeTree
         v-model:keyword="keyword"
         :tree="tree"
         :model-value="scopeId"
@@ -567,11 +608,12 @@ onBeforeUnmount(() => {
         :counts="alarm.result?.device_counts"
         class="h-full w-full!"
         @select="selectScope"
-        ><template #toolbar
-          ><ActionBtn size="sm" @click="selectScope()">全部授权设备</ActionBtn></template
-        ></DeviceScopeTree
-      ></el-drawer
-    >
+      >
+        <template #toolbar>
+          <ActionBtn size="sm" @click="selectScope()">全部授权设备</ActionBtn>
+        </template>
+      </DeviceScopeTree>
+    </el-drawer>
     <el-dialog
       v-model="batchOpen"
       title="批量确认告警"
@@ -592,10 +634,10 @@ onBeforeUnmount(() => {
             :key="item.alarm_id"
             class="flex gap-4 border-b border-line py-2 text-small"
           >
-            <span class="min-w-0 flex-1">{{ item.name }}</span
-            ><span :class="item.acknowledgement ? 'text-muted' : 'text-warn'">{{
-              item.acknowledgement ? '已确认 · 跳过' : '待确认'
-            }}</span>
+            <span class="min-w-0 flex-1">{{ item.name }}</span>
+            <span :class="item.acknowledgement ? 'text-muted' : 'text-warn'">
+              {{ item.acknowledgement ? '已确认 · 跳过' : '待确认' }}
+            </span>
           </li>
         </ul>
         <AlarmAckForm
@@ -607,12 +649,13 @@ onBeforeUnmount(() => {
           :needs-resolution="Boolean(alarm.unresolvedIds.length)"
           @submit="confirmBatch"
           @refresh="alarm.unresolvedIds.length ? alarm.resolveAcknowledgements() : refresh()"
-          ><template #actions
-            ><ActionBtn size="sm" :disabled="alarm.ackBusy" @click="batchOpen = false"
-              >取消</ActionBtn
-            ></template
-          ></AlarmAckForm
         >
+          <template #actions>
+            <ActionBtn size="sm" :disabled="alarm.ackBusy" @click="batchOpen = false">
+              取消
+            </ActionBtn>
+          </template>
+        </AlarmAckForm>
       </div>
     </el-dialog>
   </div>

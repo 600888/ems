@@ -25,6 +25,7 @@ core::Result<messaging::EventType> parse_event_type(const std::string& s) {
     if (s == "AlarmEvent") return messaging::EventType::AlarmEvent;
     if (s == "ConfigChanged") return messaging::EventType::ConfigChanged;
     if (s == "ConfigApplied") return messaging::EventType::ConfigApplied;
+
     return schema_error("未知事件类型: " + s);
 }
 
@@ -35,6 +36,7 @@ core::Result<std::string> encode_event(const messaging::EventEnvelope& e) {
         return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplicable,
                                 "event_id 不能为空（持久受理前生成）");
     }
+
     json j;
     j["schema_version"] =
         e.schema_version.empty() ? std::string(kCurrentSchemaVersion) : e.schema_version;
@@ -53,28 +55,35 @@ core::Result<std::string> encode_event(const messaging::EventEnvelope& e) {
     j["event_time"] = std::to_string(e.event_time);
     j["ingest_time"] = std::to_string(e.ingest_time);
     j["payload"] = json::parse(e.payload_json.empty() ? "{}" : e.payload_json, nullptr, false);
+
     if (j["payload"].is_discarded()) {
         return core::make_error(core::ErrorCode::InvalidArgument, core::WriteEffect::NotApplicable,
                                 "payload 不是合法 JSON");
     }
+
     return j.dump();
 }
 
 core::Result<messaging::EventEnvelope> decode_event(const std::string& json_text) {
     json j = json::parse(json_text, nullptr, false);
     if (j.is_discarded()) return schema_error("EventEnvelope JSON 解析失败");
+
     if (!j.contains("schema_version") || !j["schema_version"].is_string()) {
         return schema_error("缺少 schema_version");
     }
+
     const std::string schema_version = j["schema_version"].get<std::string>();
     if (schema_version != kCurrentSchemaVersion) {
         return schema_error("不支持的 schema_version: " + schema_version);
     }
+
     if (!j.contains("event_type") || !j["event_type"].is_string()) {
         return schema_error("缺少 event_type");
     }
+
     auto type = parse_event_type(j["event_type"].get<std::string>());
     if (!core::is_ok(type)) return core::error_of(type);
+
     if (!j.contains("event_id") || !j["event_id"].is_string() ||
         j["event_id"].get<std::string>().empty()) {
         return schema_error("缺少 event_id");
@@ -86,22 +95,28 @@ core::Result<messaging::EventEnvelope> decode_event(const std::string& json_text
     e.event_id = core::EventId(j["event_id"].get<std::string>());
     e.trace_id = j.value("trace_id", std::string{});
     e.producer_id = j.value("producer_id", std::string{});
+
     if (j.contains("station_id") && j["station_id"].is_string()) {
         e.station_id = core::StationId(j["station_id"].get<std::string>());
     }
+
     if (j.contains("unit_id") && j["unit_id"].is_string()) {
         e.unit_id = core::EssUnitId(j["unit_id"].get<std::string>());
     }
+
     if (j.contains("device_id") && j["device_id"].is_string()) {
         e.device_id = core::DeviceId(j["device_id"].get<std::string>());
     }
+
     if (j.contains("device_path") && j["device_path"].is_array()) {
         for (const auto& p : j["device_path"]) {
             if (!p.is_string()) return schema_error("device_path 元素必须是字符串");
             e.device_path.push_back(p.get<std::string>());
         }
     }
+
     e.config_version = j.value("config_version", std::string{});
+
     if (j.contains("event_time")) {
         if (j["event_time"].is_string()) {
             try {
@@ -113,6 +128,7 @@ core::Result<messaging::EventEnvelope> decode_event(const std::string& json_text
             e.event_time = j["event_time"].get<std::int64_t>();
         }
     }
+
     if (j.contains("ingest_time")) {
         if (j["ingest_time"].is_string()) {
             try {
@@ -124,9 +140,11 @@ core::Result<messaging::EventEnvelope> decode_event(const std::string& json_text
             e.ingest_time = j["ingest_time"].get<std::int64_t>();
         }
     }
+
     if (j.contains("payload") && !j["payload"].is_null()) {
         e.payload_json = j["payload"].dump();
     }
+
     return e;
 }
 

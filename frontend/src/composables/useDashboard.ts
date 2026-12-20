@@ -27,14 +27,17 @@ import { preview, type Mode } from '@/mocks/dashboard'
 export async function readDevice(id: string, signal: AbortSignal) {
   const rows: LivePoint[] = []
   let revision: string | undefined
+
   for (let page = 1; !signal.aborted; page++) {
     const { data, meta } = await monitorApi.pointsResponse(id, 'yc', page, signal)
     if (page > 1 && revision !== meta.config_revision) throw new Error('站端配置已变更')
+
     revision = meta.config_revision
     rows.push(...data.items)
     if (rows.length >= data.total) break
     if (!data.items.length) throw new Error('测点不完整')
   }
+
   return { rows: rows.filter((p) => p.definition.owner_device_id === id), revision }
 }
 
@@ -46,10 +49,12 @@ function poll(
 ) {
   const controller = new AbortController()
   let timer: number
+
   async function run() {
     await task(controller.signal)
     if (!controller.signal.aborted) timer = window.setTimeout(run, delay)
   }
+
   cleanup(() => {
     controller.abort()
     window.clearTimeout(timer)
@@ -65,6 +70,7 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
   const bindings = shallowRef<Sources>({})
   const treeStatus = ref('')
   const account = computed(() => auth.user?.user_id)
+
   const key = computed(() =>
     JSON.stringify([
       account.value,
@@ -73,10 +79,12 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
       auth.session?.scopes,
     ]),
   )
+
   const storageKey = computed(
     () => 'ems.dashboard.' + JSON.stringify([account.value, station.value?.id]),
   )
   const retry = ref(0)
+
   watch(
     [key, retry],
     (_, __, cleanup) => {
@@ -89,31 +97,41 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
       bindings.value = {}
       treeStatus.value = '加载电站中'
       if (!auth.can('monitor.read')) return
+
       void deviceApi
         .tree()
         .then((nodes) => {
           if (cancelled) return
+
           const { tree, allowedIds } = scopedDeviceTree(
             nodes,
             auth.session?.scope_mode,
             auth.session?.scopes ?? [],
           )
+
           const root = tree.find((n) => allowedIds.has(n.id))
+
           if (!root) {
             treeStatus.value = '无可用整站数据'
             return
           }
+
           const options: { id: string; name: string }[] = []
+
           function walk(n: DeviceNode, path: string) {
             const name = path ? path + ' / ' + n.name : n.name
+
             if (allowedIds.has(n.id) && (n.kind === 'device' || n.kind === 'component'))
               options.push({ id: n.id, name })
+
             n.children?.forEach((child) => walk(child, name))
           }
+
           walk(root, '')
           station.value = root
           devices.value = options
           treeStatus.value = ''
+
           try {
             const saved = JSON.parse(localStorage.getItem(storageKey.value) ?? '{}')
             bindings.value = Object.fromEntries(
@@ -134,6 +152,7 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
     },
     { immediate: true },
   )
+
   function save(next: Sources) {
     localStorage.setItem(storageKey.value, JSON.stringify(next))
     treeStatus.value = ''
@@ -148,6 +167,7 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
   const active = computed(() =>
     mode.value === 'live' && !treeStatus.value ? station.value?.id : undefined,
   )
+
   watch(
     [active, bindings],
     ([id, map], _, cleanup) => {
@@ -157,11 +177,13 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
       powerKey.value = ''
       status.value = '正在更新'
       if (!id) return
+
       poll(
         async (signal) => {
           try {
             const { data, meta } = await monitorApi.dashboard(id, map, signal)
             if (signal.aborted) return
+
             const result = resolveReadings(id, data)
             live.value = result.readings
             liveMetrics.value = data.metrics
@@ -172,6 +194,7 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
             updated.value = data.queried_at_ms
           } catch (error) {
             if (signal.aborted) return
+
             live.value = {}
             liveMetrics.value = {}
             powerKey.value = ''
@@ -193,21 +216,26 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
   const end = ref(0)
   const historyStatus = ref('')
   const canHistory = computed(() => auth.can('history.read'))
+
   watch(
     [powerKey, hours, canHistory],
     ([encoded, span, can], _, cleanup) => {
       history.value = []
       historyStatus.value = !can ? '无历史查询权限' : !encoded ? '暂无功率测点' : '正在读取功率曲线'
       if (!encoded || !can) return
+
       const [powers] = JSON.parse(encoded) as [PowerSource[]]
+
       poll(
         async (signal) => {
           const now = Date.now()
           const interval = 300000
+
           try {
             const series = await Promise.all(
               [...new Set(powers.map((b) => b.device))].map(async (device) => {
                 const list = powers.filter((b) => b.device === device)
+
                 const result = await historyApi.query(
                   {
                     device_id: device,
@@ -219,6 +247,7 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
                   },
                   signal,
                 )
+
                 return list.map((b) => {
                   const samples = historyChartSamples(
                     result.items
@@ -236,7 +265,9 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
                 })
               }),
             )
+
             if (signal.aborted) return
+
             end.value = now
             history.value = series.flat()
             historyStatus.value = history.value.some((s) => s.values.some((v) => v !== null))
@@ -260,12 +291,14 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
   const alarms = shallowRef<AlarmPage>()
   const alarmStatus = ref('')
   const canAlarm = computed(() => auth.can('alarm.read'))
+
   watch(
     [mode, key, canAlarm],
     ([m, , can], _, cleanup) => {
       alarms.value = undefined
       alarmStatus.value = can ? '正在加载告警' : '无告警查看权限'
       if (!can || m !== 'live') return
+
       poll(
         async (signal) => {
           try {
@@ -282,7 +315,9 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
               8,
               signal,
             )
+
             if (signal.aborted) return
+
             alarms.value = data
             alarmStatus.value = data.items.length ? '' : '暂无活动告警'
           } catch {
@@ -300,11 +335,13 @@ export function useDashboard(mode: Ref<Mode>, hours: Ref<number>) {
   )
 
   const control = ref('')
+
   watch(
     active,
     (id, _, cleanup) => {
       control.value = ''
       if (!id) return
+
       poll(
         async (signal) => {
           try {

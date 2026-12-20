@@ -31,10 +31,12 @@ function hasChildren(data: DeviceNode) {
 
 function open(data: DeviceNode) {
   device.selectNode(data.id)
+
   if (data.isDevice) {
     router.push(`/admin/devices/${data.id}/basic`)
     return
   }
+
   if (data.kind === 'component') {
     router.push(`/admin/hierarchy/${data.id}`)
   }

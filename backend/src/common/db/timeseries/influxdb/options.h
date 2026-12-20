@@ -23,9 +23,11 @@ inline bool valid_options(const InfluxDbConnectionOptions& options) {
         return false;
     if (match[3].matched && (std::stoul(match[3]) == 0 || std::stoul(match[3]) > 65535))
         return false;
+
     for (const auto ch : options.token)
         if (static_cast<unsigned char>(ch) <= 32 || static_cast<unsigned char>(ch) >= 127)
             return false;
+
     return true;
 }
 

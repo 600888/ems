@@ -46,10 +46,12 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
         if (!node.contains(key)) {
             return true;
         }
+
         if (!node[key].is_string()) {
             error = fmt::format("{} 的 {} 必须是字符串", where, key);
             return false;
         }
+
         out = node[key].get<std::string>();
         return true;
     };
@@ -58,10 +60,12 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
         if (!node.contains(key)) {
             return true;
         }
+
         if (!node[key].is_boolean()) {
             error = fmt::format("{} 的 {} 必须是布尔值", where, key);
             return false;
         }
+
         out = node[key].get<bool>();
         return true;
     };
@@ -71,15 +75,18 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
         if (!object.contains(key)) {
             return true;
         }
+
         if (!object[key].is_number_integer()) {
             error = fmt::format("{} 的 start.{} 必须是整数秒", where, key);
             return false;
         }
+
         const int value = object[key].get<int>();
         if (value < 0) {
             error = fmt::format("{} 的 start.{} 不能为负数", where, key);
             return false;
         }
+
         out = std::chrono::seconds(value);
         return true;
     };
@@ -88,12 +95,14 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
         error = fmt::format("{} 缺少 name", where);
         return false;
     }
+
     proc.name = node["name"].get<std::string>();
 
     if (!node.contains("cmd") || !node["cmd"].is_string()) {
         error = fmt::format("{} 缺少 cmd", where);
         return false;
     }
+
     proc.cmd = node["cmd"].get<std::string>();
 
     if (node.contains("args")) {
@@ -101,11 +110,13 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
             error = fmt::format("{} 的 args 必须是数组", where);
             return false;
         }
+
         for (const auto& item : node["args"]) {
             if (!item.is_string()) {
                 error = fmt::format("{} 的 args 元素必须是字符串", where);
                 return false;
             }
+
             proc.args.push_back(item.get<std::string>());
         }
     }
@@ -115,11 +126,13 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
             error = fmt::format("{} 的 cleanupArgs 必须是字符串数组", where);
             return false;
         }
+
         for (const auto& item : node["cleanupArgs"]) {
             if (!item.is_string()) {
                 error = fmt::format("{} 的 cleanupArgs 元素必须是字符串", where);
                 return false;
             }
+
             proc.cleanup_args.push_back(item.get<std::string>());
         }
     }
@@ -127,6 +140,7 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
     if (!read_string("runDir", proc.run_dir)) {
         return false;
     }
+
     if (!read_bool("singleInstance", proc.single_instance)) {
         return false;
     }
@@ -136,11 +150,13 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
             error = fmt::format("{} 的 depends 必须是数组", where);
             return false;
         }
+
         for (const auto& item : node["depends"]) {
             if (!item.is_string()) {
                 error = fmt::format("{} 的 depends 元素必须是字符串", where);
                 return false;
             }
+
             proc.depends.push_back(item.get<std::string>());
         }
     }
@@ -153,6 +169,7 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
                     error = fmt::format("{} 的 env.{} 必须是字符串", where, iter.key());
                     return false;
                 }
+
                 proc.env[iter.key()] = iter.value().get<std::string>();
             }
         } else if (env.is_array()) {
@@ -162,6 +179,7 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
                     error = fmt::format("{} 的 env 数组元素必须包含 name", where);
                     return false;
                 }
+
                 const std::string key = item["name"].get<std::string>();
                 if (!item.contains("value")) {
                     proc.env[key] = "";
@@ -182,11 +200,13 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
             error = fmt::format("{} 的 start 必须是对象", where);
             return false;
         }
+
         if (start.contains("cnt")) {
             if (!start["cnt"].is_number_integer()) {
                 error = fmt::format("{} 的 start.cnt 必须是整数", where);
                 return false;
             }
+
             const int count = start["cnt"].get<int>();
             if (count < 0) {
                 proc.restart_unlimited = true;
@@ -195,9 +215,11 @@ bool parse_process(const Json& node, std::size_t position, Process& proc, std::s
                 proc.max_start_count = count;
             }
         }
+
         if (!read_seconds(start, "interval", proc.start_interval)) {
             return false;
         }
+
         if (!read_seconds(start, "delay", proc.start_delay)) {
             return false;
         }
@@ -244,6 +266,7 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
             error = "databaseConfig 必须是非空路径";
             return false;
         }
+
         database_config_ = path.get<std::string>();
     }
 
@@ -252,11 +275,13 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
             error = "stopTimeout 必须是整数秒";
             return false;
         }
+
         const int seconds = document["stopTimeout"].get<int>();
         if (seconds < 0) {
             error = "stopTimeout 不能为负数";
             return false;
         }
+
         stop_timeout_ = std::chrono::seconds(seconds);
     }
 
@@ -271,6 +296,7 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
         if (!parse_process(node, position, *proc, error)) {
             return false;
         }
+
         if (index_.find(proc->name) != index_.end()) {
             error = fmt::format("进程名重复: {}", proc->name);
             return false;
@@ -280,6 +306,7 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
         if (!proc->run_dir.empty() && std::filesystem::path(proc->run_dir).is_relative()) {
             proc->run_dir = (std::filesystem::path(rootPath()) / proc->run_dir).string();
         }
+
         proc->pid_file = fmt::format("{}{}.pid", run_path_, proc->name);
 
         index_[proc->name] = proc.get();
@@ -290,6 +317,7 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
     if (!validate(error)) {
         return false;
     }
+
     if (!sort_by_dependency(error)) {
         return false;
     }
@@ -309,24 +337,29 @@ bool ProcessManager::validate(std::string& error) {
             error = "进程名不能为空";
             return false;
         }
+
         if (proc->cmd.empty()) {
             error = fmt::format("进程 {} 的 cmd 不能为空", proc->name);
             return false;
         }
+
         for (const auto& depend : proc->depends) {
             if (depend == proc->name) {
                 error = fmt::format("进程 {} 不能依赖自身", proc->name);
                 return false;
             }
+
             if (index_.find(depend) == index_.end()) {
                 error = fmt::format("进程 {} 依赖的 {} 未定义", proc->name, depend);
                 return false;
             }
         }
+
         if (!proc->restart_unlimited && proc->max_start_count == 0) {
             LOG_INFO("进程 {} 的 start.cnt 为 0，将保持禁用状态", proc->name);
         }
     }
+
     return true;
 }
 
@@ -346,10 +379,12 @@ bool ProcessManager::sort_by_dependency(std::string& error) {
         if (current == 2) {
             return true;
         }
+
         if (current == 1) {
             error = fmt::format("进程依赖存在环: {}", name);
             return false;
         }
+
         current = 1;
 
         int level = 0;
@@ -357,6 +392,7 @@ bool ProcessManager::sort_by_dependency(std::string& error) {
             if (!visit(depend)) {
                 return false;
             }
+
             level = std::max(level, depth[depend] + 1);
         }
 
@@ -376,11 +412,13 @@ bool ProcessManager::sort_by_dependency(std::string& error) {
         [&depth](const std::unique_ptr<Process>& left, const std::unique_ptr<Process>& right) {
             return depth[left->name] < depth[right->name];
         });
+
     return true;
 }
 
 void ProcessManager::log_plan() const {
     LOG_INFO("共托管 {} 个进程，停止超时 {} 秒", processes_.size(), stop_timeout_.count());
+
     for (const auto& proc : processes_) {
         LOG_INFO("托管进程 {}: cmd={}, 依赖[{}], 启动上限={}, 延迟={}s, 间隔={}s, 单实例={}",
                  proc->name, proc->cmd,
@@ -395,11 +433,14 @@ bool ProcessManager::run() {
     const auto ready = std::chrono::steady_clock::now();
     for (auto& proc : processes_) proc->next_start = ready + proc->start_delay;
     LOG_INFO("ems-daemon 进入主循环");
+
     while (!stop_requested()) {
         reap_children();
+
         for (auto& proc : processes_) {
             maybe_start(*proc);
         }
+
         // 100ms 轮询周期：兼顾退出响应速度与 CPU 占用
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
@@ -412,6 +453,7 @@ bool ProcessManager::run() {
 
 void ProcessManager::finish_exit(Process& proc, ProcessId pid, int exit_code, int term_signal) {
     proc.record_exit(exit_code, term_signal);
+
     if (proc.stop_requested) {
         LOG_INFO("进程 {} 已按要求退出", proc.name);
     } else if (term_signal != 0) {
@@ -431,6 +473,7 @@ void ProcessManager::maybe_start(Process& proc) {
             proc.exhausted = true;
             LOG_WARN("进程 {} 已达到启动次数上限 {}，不再重启", proc.name, proc.max_start_count);
         }
+
         return;
     }
 
@@ -451,6 +494,7 @@ void ProcessManager::maybe_start(Process& proc) {
         proc.next_start = now + proc.start_interval;
         return;
     }
+
     LOG_INFO("进程 {} 启动成功, pid={}", proc.name, proc.pid);
 }
 
@@ -461,6 +505,7 @@ bool ProcessManager::dependencies_running(const Process& proc) const {
             return false;
         }
     }
+
     return true;
 }
 
@@ -471,6 +516,7 @@ bool ProcessManager::shutdown() {
         if (proc.pid <= 0) {
             continue;
         }
+
         proc.stop_requested = true;
         LOG_INFO("请求停止进程 {}(pid={})", proc.name, proc.pid);
         proc.terminate();
@@ -479,9 +525,11 @@ bool ProcessManager::shutdown() {
     const auto deadline = std::chrono::steady_clock::now() + stop_timeout_;
     while (running_count() > 0 && std::chrono::steady_clock::now() < deadline) {
         reap_children();
+
         if (running_count() == 0) {
             break;
         }
+
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
 
@@ -489,6 +537,7 @@ bool ProcessManager::shutdown() {
         if (proc->pid <= 0) {
             continue;
         }
+
         LOG_WARN("进程 {} 未在 {} 秒内退出，强制终止", proc->name, stop_timeout_.count());
         proc->kill_force();
     }
@@ -496,15 +545,19 @@ bool ProcessManager::shutdown() {
     // 回收被强制终止的进程，避免留下僵尸进程
     for (int attempt = 0; attempt < 40 && running_count() > 0; ++attempt) {
         reap_children();
+
         if (running_count() == 0) {
             break;
         }
+
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
+
     if (running_count() != 0) {
         LOG_ERROR("仍有托管进程未退出，禁止清理共享资源");
         return false;
     }
+
     return cleanup_resources();
 }
 
@@ -522,34 +575,42 @@ bool ProcessManager::cleanup_resources() {
         LOG_INFO("清理进程 {} 的共享资源", proc.name);
         const bool started = proc.spawn(error);
         proc.stop_requested = true;
+
         if (!started) {
             LOG_ERROR("进程 {} 的资源清理启动失败: {}", proc.name, error);
             proc.args.swap(proc.cleanup_args);
             success = false;
             continue;
         }
+
         const auto deadline =
             std::chrono::steady_clock::now() + std::max(stop_timeout_, std::chrono::seconds(1));
         while (proc.pid > 0 && std::chrono::steady_clock::now() < deadline) {
             reap_children();
             if (proc.pid > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
+
         if (proc.pid > 0) {
             LOG_ERROR("进程 {} 的资源清理超时", proc.name);
             proc.kill_force();
+
             for (int attempt = 0; attempt < 200 && proc.pid > 0; ++attempt) {
                 reap_children();
                 if (proc.pid > 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
+
             success = false;
         }
+
         if (proc.pid > 0 || proc.exit_code != 0 || proc.term_signal != 0) {
             LOG_ERROR("进程 {} 的资源清理失败，退出码 {}", proc.name, proc.exit_code);
             success = false;
         }
+
         proc.args.swap(proc.cleanup_args);
         if (proc.pid > 0) return false;
     }
+
     return success;
 }
 
@@ -557,11 +618,13 @@ Process* ProcessManager::find_by_pid(ProcessId pid) {
     if (pid <= 0) {
         return nullptr;
     }
+
     for (auto& proc : processes_) {
         if (proc->pid == pid) {
             return proc.get();
         }
     }
+
     return nullptr;
 }
 
@@ -572,6 +635,7 @@ std::size_t ProcessManager::running_count() const {
             ++count;
         }
     }
+
     return count;
 }
 

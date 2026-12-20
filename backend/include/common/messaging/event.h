@@ -56,6 +56,7 @@ inline const char* to_string(EventType t) noexcept {
         case EventType::ConfigApplied:
             return "ConfigApplied";
     }
+
     return "Unknown";
 }
 

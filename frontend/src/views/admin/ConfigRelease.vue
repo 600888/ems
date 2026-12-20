@@ -6,16 +6,19 @@ import { errorMessage } from '@/api/http'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
 import type { Finding } from '@/types/engineering'
+
 const route = useRoute(),
   id = computed(() => String(route.params.id)),
   busy = ref(false),
   error = ref(''),
   findings = ref<Finding[]>([]),
   checked = ref(false)
+
 async function load() {
   busy.value = true
   error.value = ''
   checked.value = false
+
   try {
     const r = await deviceApi.validate(id.value)
     findings.value = r.issues
@@ -26,6 +29,7 @@ async function load() {
     busy.value = false
   }
 }
+
 watch(id, load, { immediate: true })
 </script>
 <template>
@@ -34,7 +38,8 @@ watch(id, load, { immediate: true })
       <h3 class="text-section font-semibold">检查结果</h3>
       <ActionBtn :loading="busy" @click="load">重新检查</ActionBtn>
     </div>
-    <InfoBar v-if="error" :text="error" tone="danger" /><InfoBar
+    <InfoBar v-if="error" :text="error" tone="danger" />
+    <InfoBar
       v-else-if="checked"
       :text="findings.length ? `发现 ${findings.length} 项配置问题` : '配置检查通过'"
       :tone="findings.length ? 'warn' : 'ok'"

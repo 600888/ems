@@ -34,6 +34,7 @@ class RuntimeService {
      */
     RuntimeService(database::MySqlDatabaseContext database, RuntimeOptions options,
                    ReadPoint reader = {}, ReadHistory history_reader = {});
+
     /**
      * @brief 执行授权测点查询；历史读取不持有工程锁。
      * @param[in] path 固定 Web 路由。

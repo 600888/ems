@@ -37,6 +37,7 @@ TEST(CommandProcess, SubmissionAndResultAreVisibleAcrossProcesses) {
     const auto context = core::make_call_context(std::chrono::seconds(5));
     auto owner = RealtimeClient::initialize(path.u8string(), context);
     ASSERT_TRUE(core::is_ok(owner));
+
     ASSERT_EXIT(
         {
             auto opened =
@@ -55,6 +56,7 @@ TEST(CommandProcess, SubmissionAndResultAreVisibleAcrossProcesses) {
             std::_Exit(core::is_ok(core::value_of(opened)->updateCommand(record, context)) ? 0 : 3);
         },
         ::testing::ExitedWithCode(0), "");
+
     auto peer = CommandClient::open(path.u8string(), {ScopeKind::Station, "station"}, "", context);
     ASSERT_TRUE(core::is_ok(peer));
     auto record = core::value_of(peer)->readCommand("cross-process", context);
@@ -101,6 +103,7 @@ class PointIntegration : public ::testing::Test {
                                    : model::ValueType::Double;
             ASSERT_TRUE(definitions->addPoint(point));
         }
+
         catalog = definitions;
         auto first = PointClient::open(path.u8string(), catalog, context());
         ASSERT_TRUE(core::is_ok(first));

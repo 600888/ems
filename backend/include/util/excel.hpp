@@ -25,24 +25,29 @@ class Excel {
    public:
     /** @brief 构造未打开文件的对象。 */
     Excel() noexcept;
+
     /** @brief 释放工作簿资源，不保存未提交的修改。 */
     ~Excel();
+
     /**
      * @brief 转移工作簿所有权，源对象变为未打开状态。
      * @param[in,out] other 被移动的对象。
      */
     Excel(Excel&& other) noexcept;
+
     /**
      * @brief 转移所有权，丢弃当前对象未保存的修改。
      * @param[in,out] other 被移动的对象；允许自移动。
      * @return 当前对象引用。
      */
     Excel& operator=(Excel&& other) noexcept;
+
     /**
      * @brief 禁止复制独占的工作簿。
      * @param[in] other 待复制对象。
      */
     Excel(const Excel& other) = delete;
+
     /**
      * @brief 禁止复制赋值。
      * @param[in] other 待复制对象。
@@ -57,22 +62,27 @@ class Excel {
      * @throws std::logic_error 对象已经打开文件。
      */
     void create(const std::filesystem::path& path, bool overwrite = false);
+
     /**
      * @brief 打开已有文件；失败时对象保持关闭状态。
      * @param[in] path .xlsx 文件路径。
      * @throws std::logic_error 对象已经打开文件。
      */
     void open(const std::filesystem::path& path);
+
     /** @brief 保存到当前路径；未打开时抛出 std::logic_error。 */
     void save();
+
     /**
      * @brief 另存文件，成功后当前路径切换到目标路径。
      * @param[in] path .xlsx 目标路径，父目录须已存在。
      * @param[in] overwrite 是否允许覆盖已有文件，默认拒绝覆盖。
      */
     void saveAs(const std::filesystem::path& path, bool overwrite = false);
+
     /** @brief 关闭文件并丢弃未保存的修改；可重复调用。 */
     void close() noexcept;
+
     /**
      * @brief 查询是否持有已打开的工作簿。
      * @return 已打开返回 true，否则返回 false。
@@ -84,28 +94,33 @@ class Excel {
      * @return 工作表名称列表。
      */
     [[nodiscard]] std::vector<std::string> sheetNames() const;
+
     /**
      * @brief 查询工作表是否存在。
      * @param[in] sheet UTF-8 工作表名称。
      * @return 存在返回 true，否则返回 false。
      */
     [[nodiscard]] bool hasSheet(const std::string& sheet) const;
+
     /**
      * @brief 添加工作表；名称无效或重复时抛出异常。
      * @param[in] sheet UTF-8 工作表名称。
      */
     void addSheet(const std::string& sheet);
+
     /**
      * @brief 删除工作表；不存在或仅剩一个工作表时抛出异常。
      * @param[in] sheet UTF-8 工作表名称。
      */
     void removeSheet(const std::string& sheet);
+
     /**
      * @brief 重命名工作表；无效或重复名称抛出异常。
      * @param[in] sheet 原工作表名称。
      * @param[in] newName 新工作表名称。
      */
     void renameSheet(const std::string& sheet, const std::string& newName);
+
     /**
      * @brief 查询已分配单元格的最大行列号（可能包含空值或格式）。
      * @param[in] sheet 工作表名称。
@@ -123,6 +138,7 @@ class Excel {
      */
     [[nodiscard]] ExcelValue readCell(const std::string& sheet, std::uint32_t row,
                                       std::uint16_t column) const;
+
     /**
      * @brief 通过 A1 地址读取单元格，空值与错误语义同坐标版本。
      * @param[in] sheet 工作表名称。
@@ -130,6 +146,7 @@ class Excel {
      * @return 保留原始类型的单元格值。
      */
     [[nodiscard]] ExcelValue readCell(const std::string& sheet, const std::string& address) const;
+
     /**
      * @brief 写入单元格，清除原公式；monostate 清除值并保留格式。
      * @param[in] sheet 工作表名称。
@@ -139,6 +156,7 @@ class Excel {
      */
     void writeCell(const std::string& sheet, std::uint32_t row, std::uint16_t column,
                    const ExcelValue& value);
+
     /**
      * @brief 通过 A1 地址写入单元格，语义同坐标版本。
      * @param[in] sheet 工作表名称。
@@ -146,6 +164,7 @@ class Excel {
      * @param[in] value 单元格值。
      */
     void writeCell(const std::string& sheet, const std::string& address, const ExcelValue& value);
+
     /**
      * @brief 读取矩形区域，包括空单元格；零行或零列返回空表。
      * @param[in] sheet 工作表名称。
@@ -158,6 +177,7 @@ class Excel {
     [[nodiscard]] ExcelTable readRange(const std::string& sheet, std::uint32_t firstRow,
                                        std::uint16_t firstColumn, std::uint32_t rowCount,
                                        std::uint16_t columnCount) const;
+
     /**
      * @brief 写入矩形区域；预先校验形状、坐标与值，底层异常可能留下部分修改。
      * @param[in] sheet 工作表名称。
@@ -167,6 +187,7 @@ class Excel {
      */
     void writeRange(const std::string& sheet, std::uint32_t firstRow, std::uint16_t firstColumn,
                     const ExcelTable& values);
+
     /**
      * @brief 写入公式，清除旧缓存值，不计算结果。
      * @param[in] sheet 工作表名称。
@@ -175,6 +196,7 @@ class Excel {
      */
     void writeFormula(const std::string& sheet, const std::string& address,
                       const std::string& formula);
+
     /**
      * @brief 读取公式表达式。
      * @param[in] sheet 工作表名称。
