@@ -38,9 +38,9 @@ import { library, type Kind } from '@/domain/wiring'
 import SymbolIcon from './SymbolIcon.vue'
 import WiringCanvas from './WiringCanvas.vue'
 import WiringInspector from './WiringInspector.vue'
-import { useDrawing, issueText } from './useDrawing'
-import { useWiringData } from './useWiringData'
-import './wiring.css'
+import { useDrawing, issueText } from '@/composables/useDrawing'
+import { useWiringData } from '@/composables/useWiringData'
+import '@/styles/wiring.css'
 const {
   drawing,
   diagrams,

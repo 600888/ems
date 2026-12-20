@@ -573,7 +573,7 @@ def upgrade() -> None:
         sa.Column('command_id', sa.String(128).with_variant(sa.String(128, collation='utf8mb4_bin'), 'mysql'), nullable=False),
         sa.Column('scope_code', sa.String(128), nullable=False),
         sa.Column('point_id', sa.String(64), nullable=False),
-        sa.Column('value', sa.Float(53), nullable=False),
+        sa.Column('value', sa.Float(53).with_variant(sa.Double(), 'mysql'), nullable=False),
         sa.Column('config_revision', sa.BigInteger(), nullable=False),
         sa.Column('expires_at_ms', sa.BigInteger(), nullable=False),
         sa.Column('payload_json', sa.String(2048), nullable=False),

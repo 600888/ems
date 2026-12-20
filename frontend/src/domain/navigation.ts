@@ -23,7 +23,7 @@ export const monitorNav: NavItem[] = [
   { key: 'wiring', label: '主接线图', icon: 'network', to: '/monitor/wiring' },
   { key: 'monitor', label: '设备监视', icon: 'monitor', to: '/monitor/overview' },
   { key: 'energy', label: '能量管理', icon: 'workflow', to: '/monitor/strategy' },
-  { key: 'power', label: '功率控制', icon: 'sliders-horizontal' },
+  { key: 'power', label: '功率控制', icon: 'sliders-horizontal', to: '/monitor/power' },
   { key: 'alarm', label: '告警中心', icon: 'bell-ring', to: '/alarms' },
   { key: 'history', label: '历史数据', icon: 'chart-no-axes-combined', to: '/history' },
 ]

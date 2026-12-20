@@ -42,7 +42,7 @@ flowchart TD
 | 公共 Repository API | 类型化读写、稳定身份、条件更新、幂等与事务参与 | HTTP/gRPC、协议句柄、任意 SQL 入口 |
 | 公共 MySQL 实现 | ormpp 实体映射、批量查询、约束冲突、连接池与事务 | 设备控制、告警规则、私自提交业务事务 |
 | 公共时序实现 | 类型化批量写/扫描、受控序列映射、客户端和方言 | PCC/需量计算、用户鉴权、跨库提交 |
-| 部署迁移 | SQLAlchemy 声明式 ORM、Alembic 结构迁移及显式种子 | 业务启动时自动建表 |
+| 部署迁移 | SQLAlchemy 声明式 ORM、Alembic 结构迁移及显式种子，导出守护进程补表 SQL | 子进程自行建表 |
 
 Redis/共享内存继续由公共 `RealtimeService/IRealtimeStore` 访问；ZeroMQ 属于消息层。统一持久数据访问不意味着把实时状态、消息队列与业务表合成一个万能 `DatabaseManager`。
 
@@ -110,7 +110,7 @@ ORM 行实体与反射注册留在 `src/common/db/mysql/`，通过显式转换�
 | 条件、排序、分页 | 业务传枚举/字段化筛选对象；公共实现固定模板/白名单，值全部绑定 |
 | 联表、锁、原子条件更新 | 先用可满足语义的 ORM 操作；确需 SQL 时仅限公共 MySQL 实现内部，经 ormpp 参数化接口执行并独立验证并发语义 |
 | TDengine 方言/批量 API | 仅公共时序适配器可使用；值绑定，物理标识符来自受控映射，禁止外部输入拼表名 |
-| 业务表、超级表、索引与升级 | 关系表由 Python 声明式 ORM/Alembic 迁移；TDengine 保留 SQL；应用不在启动时 execute DDL；动态子表仅由时序适配器按授权映射受控创建 |
+| 业务表、超级表、索引与升级 | 关系表由 Python 声明式 ORM/Alembic 管理。[守护进程](../../processes/index.md#守护进程启动)按导出的 SQL 补建缺失的 MySQL 表。TDengine 保留独立 SQL，动态子表仅由时序适配器按授权映射受控创建 |
 
 使用 `ormpp::query_s` 执行固定参数化语句属于底层实现手段，不能把 SQL 字符串、`execute(sql)`、`query(sql)` 或 ORM 连接暴露给业务层。禁止通过 `execute` 拼接用户值；不得以“已经调用 ormpp”为由保留各进程自己的实体和 SQL。当前版本不能安全表达的操作，须在公共实现补齐受控能力并验证后使用。
 

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Sample } from '@/types/strategy'
 import type { ChartSeries } from '@/types/ui'
+import { fmt } from '@/domain/power'
 import { stationClock, signed } from '@/domain/strategy'
 import LineChart from '@/components/charts/LineChart.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -11,7 +12,7 @@ const props = defineProps<{
   unit: string
   zone: string
   samples: Sample[]
-  metrics: { label: string; value?: number | null; color: string }[]
+  metrics: { label: string; value?: number | null; color: string; unit?: string }[]
   lines: {
     key: 'request' | 'target' | 'actual'
     label: string
@@ -19,10 +20,16 @@ const props = defineProps<{
     constant?: number
     step?: boolean
   }[]
+  hours?: number
   bars?: boolean
 }>()
 const range = ref(1)
-const visible = computed(() => props.samples.slice(-Math.ceil(props.samples.length * range.value)))
+const visible = computed(() => {
+  const hours = props.hours
+  if (!hours) return props.samples.slice(-Math.ceil(props.samples.length * range.value))
+  const end = props.samples.at(-1)?.time ?? 0
+  return props.samples.filter((s) => s.time >= end - hours * range.value * 3600000)
+})
 const time = (ts: number) => stationClock(ts, props.zone)
 const series = computed<ChartSeries[]>(() =>
   props.lines.map((l) => {
@@ -70,7 +77,7 @@ const height = (v: number) =>
 <template>
   <StrategyPanel :title="title" :icon="bars ? 'chart-no-axes-combined' : 'activity'" class="flex-1">
     <template #actions>
-      <span v-if="samples.length" class="text-small text-muted"
+      <slot name="status" /><span v-if="samples.length" class="text-small text-muted"
         >更新于 {{ time(samples.at(-1)!.time) }}</span
       >
       <select
@@ -78,11 +85,14 @@ const height = (v: number) =>
         class="rounded border border-line bg-sidebox px-2 py-1.5 text-small"
         aria-label="图表范围"
       >
-        <option :value="1">全部样本</option>
-        <option :value="0.5">最近一半</option>
+        <option :value="1">{{ hours ? '近 ' + hours + ' 小时' : '全部样本' }}</option>
+        <option :value="0.5">{{ hours ? '近 ' + hours / 2 + ' 小时' : '最近一半' }}</option>
       </select>
     </template>
-    <div class="grid grid-cols-3 divide-x divide-line">
+    <div
+      class="grid divide-x divide-line"
+      :class="metrics.length === 4 ? 'grid-cols-2 sm:grid-cols-4 gap-y-3' : 'grid-cols-3'"
+    >
       <div v-for="m in metrics" :key="m.label" class="min-w-0 px-2 first:pl-0 md:px-6">
         <div class="text-small text-muted">{{ m.label }}</div>
         <div class="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -90,14 +100,18 @@ const height = (v: number) =>
             class="text-lead sm:text-metric tabular-nums wrap-anywhere"
             :style="{ color: 'var(--c-' + m.color + ')' }"
             >{{
-              bars && m.value != null && Number.isFinite(m.value) ? m.value : signed(m.value)
+              hours
+                ? fmt(m.value)
+                : bars && m.value != null && Number.isFinite(m.value)
+                  ? m.value
+                  : signed(m.value)
             }}</strong
-          ><span class="text-small text-muted">{{ unit }}</span>
+          ><span class="text-small text-muted">{{ m.unit ?? unit }}</span>
         </div>
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-muted">
-      <span class="mr-auto">功率 ({{ unit }})</span>
+      <span class="mr-auto">{{ unit === '%' ? 'SOC' : '功率' }} ({{ unit }})</span>
       <span v-for="line in series" :key="line.name" class="flex items-center gap-2"
         ><i
           class="w-5 border-t-2"

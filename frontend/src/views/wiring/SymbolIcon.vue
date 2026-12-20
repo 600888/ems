@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Kind } from '@/domain/wiring'
 defineProps<{ kind: Kind }>()
-import { paths } from './paths'
+import { paths } from '@/domain/wiring/paths'
 </script>
 <template>
   <svg

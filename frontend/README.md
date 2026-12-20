@@ -82,9 +82,17 @@ npm test
 
 ## 前台策略配置
 
-从「能量管理」进入 `/monitor/strategy`。本地模式显示计划曲线和手动模式，远程模式显示 AGC / AVC、虚拟电厂和其他调度。AGC 有功和 AVC 无功分别配置、绘图和保存。需量控制与防逆流在两种模式下都可访问。浏览模式切换不会转移控制权。
+从「能量管理」进入 `/monitor/strategy`。本地模式显示计划曲线和手动模式，远程模式显示 AGC / AVC、虚拟电厂和其他调度。AGC 有功和 AVC 无功分别配置、绘图和保存。浏览模式切换不会转移控制权。
 
 默认使用 `ems-web` 读取配置和 `ems-strategy` 运行状态，详见[策略接口约定](docs/strategy-api.md)。仅在 Vite 开发环境中，登录后访问 [AGC 演示](http://127.0.0.1:5173/monitor/strategy?demo=1&mode=remote&grid=agc) 或 [AVC 演示](http://127.0.0.1:5173/monitor/strategy?demo=1&mode=remote&grid=avc) 可显式启用内存示例。可按 `.env.example` 开启身份演示。示例使用固定时钟，离开页面或重新加载浏览器后清空，不向设备下发指令。
+
+## 功率控制
+
+入口为 `/monitor/power`。需量控制和防逆流沿用站端策略查询和分项保存接口，原能量管理链接自动跳转并保留调度域。无并网功率调节数据时默认展示需量控制。
+
+并网功率调节、过载保护、备电功能、SOC 保护、DI 功率调节、异常处置的站端接口尚未实现。访问[功率控制开发演示](http://127.0.0.1:5173/monitor/power?demo=1) 可在 Vite 开发模式下体验全部八个页签。演示修改仅保留在当前页面内存中，不写入站端。正式模式不使用示例数据。
+
+页面入口置于 `src/views`，功能组件置于 `src/components`，业务计算和校验置于 `src/domain`，组合式逻辑置于 `src/composables`，接口请求置于 `src/api`，类型定义置于 `src/types`，独立样式置于 `src/styles`，图片置于 `src/assets`。页面与组件目录只存放 Vue 单文件组件。
 
 ## 配置与数据规则
 

@@ -1184,7 +1184,10 @@ class CollectorCommand(Base):
     )
     scope_code: Mapped[str] = mapped_column(sa.String(128), nullable=False)
     point_id: Mapped[str] = mapped_column(sa.String(64), nullable=False)
-    value: Mapped[float] = mapped_column(sa.Float(53), nullable=False)
+    # MySQL stores FLOAT(53) as DOUBLE and reflects it with that name.
+    value: Mapped[float] = mapped_column(
+        sa.Float(53).with_variant(sa.Double(), "mysql"), nullable=False
+    )
     config_revision: Mapped[int] = mapped_column(sa.BigInteger(), nullable=False)
     expires_at_ms: Mapped[int] = mapped_column(sa.BigInteger(), nullable=False)
     payload_json: Mapped[str] = mapped_column(sa.String(2048), nullable=False)

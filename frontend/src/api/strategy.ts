@@ -2,6 +2,24 @@ import { ApiError, requestResponse } from './http'
 import { sources } from '@/domain/strategy'
 import type { StrategyService, Workspace } from '@/types/strategy'
 
+function validPowerData({ power, settings }: Workspace) {
+  // 现有站端仅返回需量控制和防逆流，两者不依赖扩展数据。
+  if (power == null) return true
+  return (
+    Array.isArray(power.grid) &&
+    Array.isArray(power.soc) &&
+    Array.isArray(power.units) &&
+    Array.isArray(power.meters) &&
+    Array.isArray(power.devices) &&
+    power.devices.every((device) => Array.isArray(device?.ports)) &&
+    !!power.loads &&
+    Object.values(power.loads).every(Array.isArray) &&
+    !!power.peers &&
+    Array.isArray(power.events?.di) &&
+    Array.isArray(power.events?.fault) &&
+    (!settings.overload || Array.isArray(settings.overload.others))
+  )
+}
 function validWorkspace(w: Workspace) {
   if (!w?.domain || !w.zone || !Number.isFinite(w.time)) return false
   try {
@@ -22,6 +40,7 @@ function validWorkspace(w: Workspace) {
       (k) => w.settings?.[k],
     ) &&
     Array.isArray(w.settings.plan.periods) &&
+    validPowerData(w) &&
     (['manual', 'agc', 'avc', 'demand', 'dispatch'] as const).every((k) =>
       Array.isArray(w.channels?.[k]),
     ) &&

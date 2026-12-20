@@ -13,13 +13,14 @@ before(async () => {
 })
 after(async () => server?.close())
 
-test('模式过滤各自的调度来源，保留全局保护，AGC 和 AVC 可单独定位', () => {
+test('模式过滤各自的调度来源，不再包含全局保护，AGC 和 AVC 可单独定位', () => {
   assert.deepEqual(domain.sources.remote, ['grid', 'vpp', 'dispatch'])
   assert.equal(domain.navigation('local', 'grid', 'avc').section, 'plan')
   assert.equal(domain.navigation('remote', 'manual').section, 'agc')
   assert.equal(domain.navigation('remote', 'grid', 'avc').section, 'avc')
   for (const mode of ['local', 'remote'])
-    for (const key of ['demand', 'export']) assert.equal(domain.navigation(mode, key).section, key)
+    for (const key of ['demand', 'export'])
+      assert.equal(domain.navigation(mode, key).section, mode === 'local' ? 'plan' : 'agc')
   assert.equal(domain.regulation.agc.unit, 'kW')
   assert.equal(domain.regulation.avc.unit, 'kvar')
   assert.equal(domain.signed(null), '—')
@@ -124,6 +125,17 @@ test('策略请求仅提交当前分项及并发条件，拒收其他调度域�
     value: workspace.settings.avc,
   })
   await assert.rejects(api.load('02', signal), { reason: 'invalid_strategy' })
+  delete workspace.power.events.di
+  await assert.rejects(api.load('01', signal), { reason: 'invalid_strategy' })
+  delete workspace.power
+  const station = await api.load('01', signal)
+  for (const section of ['demand', 'export']) {
+    await api.submit(station, domain.configChange(station.workspace.settings, section))
+    const payload = JSON.parse(fetch.mock.calls.at(-1).arguments[1].body)
+    assert.equal(payload.section, section)
+    assert.deepEqual(payload.value, workspace.settings[section])
+    assert.equal(payload.kind, 'configure')
+  }
   delete workspace.trends.avc
   await assert.rejects(api.submit(current, domain.configChange(workspace.settings, 'agc')), {
     reason: 'invalid_strategy',

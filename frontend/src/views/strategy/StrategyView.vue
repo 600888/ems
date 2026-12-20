@@ -1,15 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useStrategy } from '@/composables/useStrategy'
-import {
-  controlName,
-  tabInfo,
-  modes,
-  sources,
-  protections,
-  modeOf,
-  scheduleApplies,
-} from '@/domain/strategy'
+import { controlName, tabInfo, modes, sources, modeOf, scheduleApplies } from '@/domain/strategy'
 import type { Change, Source, Mode } from '@/types/strategy'
 import ActionBtn from '@/components/common/ActionBtn.vue'
 import StatusTag from '@/components/common/StatusTag.vue'
@@ -18,11 +10,10 @@ import AppIcon from '@/components/common/AppIcon.vue'
 import ModePicker from '@/components/strategy/ModePicker.vue'
 import RegulationView from '@/components/strategy/RegulationView.vue'
 import RemoteView from '@/components/strategy/RemoteView.vue'
-import ProtectionView from '@/components/strategy/ProtectionView.vue'
 import ManualView from '@/components/strategy/ManualView.vue'
 import ScheduleView from '@/components/strategy/ScheduleView.vue'
 import ControlDialog from '@/components/strategy/ControlDialog.vue'
-import './strategy.css'
+import '@/styles/strategy.css'
 
 const {
   nav,
@@ -45,20 +36,13 @@ const {
 } = useStrategy()
 const dev = import.meta.env.DEV
 const dialog = ref<Source>()
-const selected = computed(() =>
-  nav.value.tab === 'demand' || nav.value.tab === 'export'
-    ? sources[nav.value.mode][0]
-    : nav.value.tab,
-)
 const help = {
-  plan: '计划值受设备能力、SOC、需量控制和防逆流约束。',
+  plan: '计划值受设备能力和 SOC 上下限约束。',
   manual: '提交新目标需确认控制范围、有效时长和功率。',
   agc: '仅保存 AGC 调节参数，不影响 AVC 无功设置。',
   avc: '仅保存 AVC 调节参数，不影响 AGC 有功设置。',
   vpp: '保存平台参数不会转移控制权。',
   dispatch: '远程调度生效后，本地计划不参与控制。',
-  demand: '按站点时区对齐固定窗口，上网电量不抵扣购电量。',
-  export: '并网点购电为正，上网为负。EMS 调节不能替代现场保护。',
 }
 function mode(value: Mode) {
   if (value !== nav.value.mode) navigate({ mode: value, tab: sources[value][0] })
@@ -121,7 +105,7 @@ watch([nav, data], () => {
               !Object.values(data?.ready ?? {}).some(Boolean)
             "
             :disabled-reason="dirty ? '先保存或撤销修改' : '控制权限或服务不可用'"
-            @click="dialog = selected"
+            @click="dialog = nav.tab"
             >切换控制权</ActionBtn
           >
           <template v-if="data">
@@ -150,14 +134,9 @@ watch([nav, data], () => {
         </div>
       </div>
       <nav class="strategy-tabs" aria-label="策略分类">
-        <div
-          v-for="(group, i) in [sources[nav.mode], protections]"
-          :key="i"
-          class="flex flex-wrap items-center gap-x-3 sm:gap-x-7"
-        >
-          <span v-if="i" class="text-muted text-small">全局保护</span>
+        <div class="flex flex-wrap items-center gap-x-3 sm:gap-x-7">
           <button
-            v-for="key in group"
+            v-for="key in sources[nav.mode]"
             :key="key"
             type="button"
             :aria-label="tabInfo[key][0]"
@@ -166,12 +145,6 @@ watch([nav, data], () => {
             @click="navigate({ tab: key })"
           >
             <AppIcon :name="tabInfo[key][1]" :size="17" />{{ tabInfo[key][0] }}
-            <i
-              v-if="data && (key === 'demand' || key === 'export')"
-              class="dot"
-              :class="data.settings[key].enabled ? 'text-ok' : 'text-subtle'"
-              :title="data.settings[key].enabled ? '已启用' : '已停用'"
-            />
           </button>
         </div>
       </nav>
@@ -225,14 +198,7 @@ watch([nav, data], () => {
         :data="data"
         :editable="writable"
       />
-      <ProtectionView
-        v-else
-        :key="nav.tab"
-        v-model="form"
-        :section="nav.tab"
-        :data="data"
-        :editable="writable"
-      />
+
       <footer class="panel flex flex-wrap items-center gap-3 min-h-[60px] px-4 py-2.5">
         <AppIcon :name="error || issue ? 'triangle-alert' : 'info'" class="text-accent" />
         <span class="mr-auto" :class="error || issue ? 'text-warn' : 'text-muted'" role="status">{{
@@ -265,7 +231,7 @@ watch([nav, data], () => {
             icon="save"
             :loading="saving"
             :disabled="!dirty || !!issue"
-            @click="save"
+            @click="save()"
             >保存配置</ActionBtn
           >
         </template>

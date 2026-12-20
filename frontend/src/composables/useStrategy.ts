@@ -12,17 +12,27 @@ import type {
   Settings,
   StrategyResult,
   StrategyService,
-  Tab,
+  Source,
 } from '@/types/strategy'
+import { powerNavigation, powerError } from '@/domain/power'
+import type { PowerTab, Peer, SocMode } from '@/types/power'
 
 export function useStrategy() {
   const route = useRoute(),
     router = useRouter(),
     auth = useAuthStore()
   const nav = computed(() => navigation(route.query.mode, route.query.tab, route.query.grid))
-  const demo = computed(() => import.meta.env.DEV && route.query.demo === '1')
   const state = shallowRef<StrategyResult>()
   const workspace = computed(() => state.value?.workspace)
+  const power = computed(() => {
+    const w = workspace.value
+    // 站端尚未提供并网限值时，默认打开已接入的需量控制，不覆盖显式页签。
+    const fallback = w && (!w.power || !w.settings.limits) ? 'demand' : 'limits'
+    return powerNavigation(route.query.tab ?? fallback, route.query.part)
+  })
+  const isPower = computed(() => route.name === 'power')
+  const section = computed(() => (isPower.value ? power.value.section : nav.value.section))
+  const demo = computed(() => import.meta.env.DEV && route.query.demo === '1')
   const form = ref<Settings>()
   const loading = ref(false),
     saving = ref(false),
@@ -37,9 +47,15 @@ export function useStrategy() {
     () =>
       !blocked.value &&
       !saving.value &&
-      (nav.value.section === 'manual' ? control.value : permission.value),
+      (section.value === 'manual' ? control.value : permission.value),
   )
-  const issue = computed(() => (form.value ? validate(nav.value.section, form.value) : ''))
+  const issue = computed(() => {
+    if (!form.value) return ''
+    if (!isPower.value) return validate(nav.value.section, form.value)
+    const key = power.value.section
+    if (key === 'demand' || key === 'export') return validate(key, form.value)
+    return powerError(key, form.value)
+  })
   function reset() {
     form.value = workspace.value ? structuredClone(workspace.value.settings) : undefined
   }
@@ -93,7 +109,7 @@ export function useStrategy() {
   }
   onBeforeRouteLeave(allowLeave)
   onBeforeRouteUpdate(allowLeave)
-  watch(() => nav.value.section, reset)
+  watch(section, reset)
   function beforeUnload(e: BeforeUnloadEvent) {
     if (dirty.value || saving.value) {
       e.preventDefault()
@@ -136,7 +152,8 @@ export function useStrategy() {
   })
   function navigate(query: {
     mode?: Mode
-    tab?: Tab
+    tab?: Source | PowerTab
+    part?: Peer | SocMode
     grid?: Regulation
     domain?: string
     demo?: string
@@ -147,7 +164,13 @@ export function useStrategy() {
     const current = state.value
     if (!current || saving.value || blocked.value) return false
     if (change.kind === 'configure') {
-      if (!permission.value || issue.value) return false
+      if (
+        !permission.value ||
+        issue.value ||
+        section.value !== change.section ||
+        (change.section === 'di' && !change.reason?.trim())
+      )
+        return false
     } else if (
       !control.value ||
       !canTakeOver(current.workspace, change.source, change.platform) ||
@@ -184,13 +207,15 @@ export function useStrategy() {
       saving.value = false
     }
   }
-  function save() {
-    const { section } = nav.value
-    if (section !== 'manual' && form.value && dirty.value && !issue.value)
-      void submit(configChange(toRaw(form.value), section))
+  function save(reason?: string) {
+    const key = section.value
+    if (key !== 'manual' && form.value && dirty.value && !issue.value)
+      return submit(configChange(toRaw(form.value), key, key === 'di' ? reason : undefined))
+    return false
   }
   return {
     nav,
+    power,
     demo,
     workspace,
     form,

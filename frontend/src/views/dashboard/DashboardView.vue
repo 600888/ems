@@ -27,8 +27,8 @@ import { alarmLevels, alarmTime } from '@/domain/alarm'
 import { branches, legend, flowState, formatValue } from '@/domain/dashboard'
 import EnergyFlow from './EnergyFlow.vue'
 import PointSettings from './PointSettings.vue'
-import { useDashboard } from './useDashboard'
-import type { Mode } from './preview'
+import { useDashboard } from '@/composables/useDashboard'
+import type { Mode } from '@/mocks/dashboard'
 
 const mode = ref<Mode>('live')
 const hours = ref(12)
@@ -258,4 +258,4 @@ async function toggleFull() {
     />
   </div>
 </template>
-<style scoped src="./dashboard.css"></style>
+<style scoped src="@/styles/dashboard.css"></style>

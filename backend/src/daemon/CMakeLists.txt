@@ -11,7 +11,7 @@ else()
     set(EMS_DAEMON_PLATFORM_SRC process_posix.cpp)
 endif()
 
-add_executable(ems-daemon ${EMS_DAEMON_COMMON_SRC} ${EMS_DAEMON_PLATFORM_SRC} main.cpp)
+add_executable(ems-daemon ${EMS_DAEMON_COMMON_SRC} ${EMS_DAEMON_PLATFORM_SRC} main.cpp startup_schema.cpp)
 
 # 头文件来源：公共接口（include/）、进程内公共实现（src/common/log 等）、
 # 以及 spdlog、nlohmann/json 两个纯头文件第三方库。
@@ -24,6 +24,25 @@ target_include_directories(
 find_package(Threads REQUIRED)
 
 target_link_libraries(ems-daemon PRIVATE Threads::Threads)
+
+# SQLAlchemy 离线导出，部署端无需 Python。只执行与守护进程一起构建的两份 SQL。
+foreach(schema IN ITEMS ems ems_web)
+    set(sql "${CMAKE_SOURCE_DIR}/data/mysql/${schema}.sql")
+    configure_file("${sql}" "${CMAKE_BINARY_DIR}/data/mysql/${schema}.sql" COPYONLY)
+    file(SHA256 "${sql}" digest)
+    string(TOUPPER "${schema}" name)
+    target_compile_definitions(ems-daemon PRIVATE ${name}_SQL_SHA256="${digest}")
+    install(FILES "${sql}" DESTINATION data/mysql COMPONENT EMSDaemon)
+endforeach()
+
+get_target_property(has_mysql ems_database_mysql EMS_MYSQL_AVAILABLE)
+if(has_mysql)
+    target_compile_definitions(ems-daemon PRIVATE EMS_DAEMON_MYSQL)
+    target_include_directories(ems-daemon SYSTEM PRIVATE ${EMS_DATABASE_MYSQL_INCLUDE_DIR})
+    target_link_libraries(ems-daemon PRIVATE ems_database_configuration ems_common_codec
+                                             ${EMS_DATABASE_MYSQL_LIBRARY})
+    ems_copy_mysql_runtime(ems-daemon)
+endif()
 
 set_target_properties(
     ems-daemon

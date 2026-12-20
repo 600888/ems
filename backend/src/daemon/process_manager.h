@@ -57,6 +57,12 @@ class ProcessManager {
     bool stop_requested() const { return stop_requested_ != 0; }
 
     /**
+     * @brief 获取守护进程启动补表所用的 MySQL 配置路径。
+     * @return 管理器持有的路径，空字符串表示未启用补表。
+     */
+    const std::string& database_config() const { return database_config_; }
+
+    /**
      * @brief 按依赖顺序返回托管的进程。
      * @return 进程集合的只读引用。
      */
@@ -116,7 +122,7 @@ class ProcessManager {
     std::vector<std::unique_ptr<Process>> processes_;
     std::unordered_map<std::string, Process*> index_;
     std::string run_path_;
-    std::chrono::steady_clock::time_point boot_time_{};
+    std::string database_config_;
     std::chrono::seconds stop_timeout_{10};
     volatile std::sig_atomic_t stop_requested_ = 0;
 };

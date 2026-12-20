@@ -12,6 +12,7 @@
 #include "process_manager.h"
 #include "spdlog/fmt/fmt.h"
 #include "spdlog/spdlog.h"
+#include "startup_schema.h"
 #include "util/conf.hpp"
 #include "util/env.hpp"
 
@@ -104,6 +105,14 @@ int main(int argc, char** argv) {
 
     if (!ems::daemon::platform::install_quit_handler(&handle_stop_signal, error)) {
         LOG_ERROR("注册退出处理失败: {}", error);
+        ems::daemon::platform::release_instance_lock(instance_guard);
+        return 1;
+    }
+
+    if (!g_manager.database_config().empty() &&
+        !ems::daemon::ensure_startup_schema(g_manager.database_config(), error)) {
+        LOG_ERROR("启动补表失败: {}", error);
+        std::cerr << "启动补表失败: " << error << '\n';
         ems::daemon::platform::release_instance_lock(instance_guard);
         return 1;
     }

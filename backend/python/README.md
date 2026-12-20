@@ -1,9 +1,9 @@
 # 数据库 ORM 与迁移
 
 `db/models/` 使用 SQLAlchemy 2 的 `DeclarativeBase`、`Mapped`、`mapped_column` 定义工程库
-23 张业务表（含告警协调三表）；`web_db/models/` 独立定义 Web 库的 6 张表。两套模型不共用 Base 或 metadata。
+25 张业务表（含告警协调三表和策略两表）；`web_db/models/` 独立定义 Web 库的 6 张表。两套模型不共用 Base 或 metadata。
 四遥对应 `YcPoint` / `YxPoint` / `YkPoint` / `YtPoint`，共享抽象 `PointBase`，
-仍是四张物理表。Alembic 管理数据库结构的初始化和迁移，业务进程不在启动时执行 DDL。
+仍是四张物理表。Alembic 管理数据库结构的初始化和迁移，守护进程在启动子进程前补齐缺失的 MySQL 表。
 
 工程库业务表统一具有数据库生成的整数 `id` 主键。设备类型、类型固有点、模板、导入任务、
 通信统计和历史表的原业务主键改为唯一约束；外键继续引用这些稳定业务字段。
@@ -97,6 +97,30 @@ ems-db check                  # 比对 ORM 与当前库；差异返回非零退�
 种子使用 ORM `Session`，由调用方统一提交或回滚，不使用数据库专属的 UPSERT SQL。
 
 安装后可以在任意工作目录调用 `ems-db`。在本目录中也可以使用 `python -m db ...`。
+
+## 导出守护进程使用的 MySQL 建表 SQL
+
+修改模型后，在 `backend/python` 下执行以下命令，随模型一起提交生成的文件并重新构建守护进程。
+
+```powershell
+python -m db export-sql --output-dir ../data/mysql
+```
+
+命令直接编译两套 SQLAlchemy metadata，不连接数据库。可在 `export-sql` 前加
+`--database ems` 或 `--database ems_web` 只导出一个库。两份 SQL 按外键依赖排序，
+每条 `CREATE TABLE IF NOT EXISTS` 包含该表的索引和约束。测试会核对导出内容与仓库文件。
+CMake 将 `ems.sql` 和 `ems_web.sql` 复制到构建目录的 `data/mysql/`，并按相同路径安装。
+部署时保持这两份文件与 `ems-daemon` 配套，目标机无需安装 Python 即可补表。
+
+默认的 `conf/proc_manage.json` 通过 `"databaseConfig": "conf/db.json"` 启用补表。
+路径相对 `EMS_ROOT`，也可以指定独立的部署账号配置。守护进程沿用 `EMS_MYSQL_*` 覆盖规则，
+请确认与业务进程指向相同实例和工程库。自定义清单省略该字段时跳过检查。
+
+首次部署先创建并初始化工程库和 `ems_web`。守护进程要求 MySQL 8.0.16+，
+账号须能查看两库的表，补表时还需建表及相应外键引用权限。守护进程不创建数据库，
+不更新 Alembic 迁移记录，不改已有表，不填充账号、登录策略或站点数据。
+如果丢失的是数据表，补建只能恢复结构，仍需从备份恢复数据或按需运行种子命令。
+缺少登录策略时可执行 `ems-db --database ems_web seed policy`。
 
 ## 独立 Web 业务库
 

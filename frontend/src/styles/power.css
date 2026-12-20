@@ -1,0 +1,106 @@
+.power-page {
+  --c-purple: #b098ff;
+}
+.light .power-page {
+  --c-purple: #7353bb;
+}
+.power-select {
+  background: var(--c-panel);
+  border: 1px solid var(--c-line);
+  padding: 8px 12px;
+  color: var(--c-ink);
+  border-radius: 5px;
+  max-width: min(210px, 54vw);
+}
+.power-range {
+  padding: 40px 3% 6px;
+  margin-block: auto;
+}
+.power-track {
+  position: relative;
+  height: 16px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--c-danger) 55%, var(--c-panel));
+}
+.power-band {
+  position: absolute;
+  inset-block: 0;
+  background: color-mix(in srgb, var(--c-brand) 24%, var(--c-raised));
+  border-radius: 3px;
+}
+.power-track .power-marker {
+  position: absolute;
+  top: calc(100% + 14px);
+  transform: translateX(-50%);
+  color: var(--c-muted);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+.power-feed {
+  background: var(--c-purple);
+}
+.power-purple {
+  color: var(--c-purple);
+}
+.power-track strong {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--c-accent);
+  font-size: var(--font-size-lead);
+}
+.power-zero,
+.power-pointer {
+  position: absolute;
+  inset-block: -5px;
+  width: 1px;
+  background: var(--c-muted);
+}
+.power-pointer {
+  inset-block: -10px;
+  width: 3px;
+  background: var(--c-ink);
+}
+.power-page .strategy-table tr.current {
+  background: var(--c-selrow);
+  color: var(--c-accent);
+}
+.power-page .strategy-fields:disabled {
+  opacity: 0.8;
+}
+.power-page .strategy-fields button:disabled {
+  opacity: 0.55;
+}
+.power-page .strategy-stack > .panel {
+  flex: 1 0 auto;
+  min-height: min-content;
+}
+.power-page .strategy-stack > .panel > div {
+  flex-basis: auto;
+  min-height: min-content;
+}
+.power-page .strategy-stack > .panel:last-child:not(.flex-1) {
+  flex-grow: 0;
+  min-height: 250px;
+}
+.power-page .strategy-tabs button:not([aria-current]):not(:hover) {
+  color: var(--c-muted);
+}
+.power-units {
+  display: grid;
+  grid-template-columns: auto minmax(32px, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+}
+@media (max-width: 640px) {
+  .power-units {
+    gap: 10px;
+  }
+  .power-range {
+    padding-inline: 0;
+  }
+  .power-track strong {
+    font-size: var(--font-size-body);
+  }
+}

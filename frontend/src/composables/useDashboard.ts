@@ -22,7 +22,7 @@ import { useAuthStore } from '@/stores/auth'
 import type { DeviceNode } from '@/types/domain'
 import type { AlarmPage } from '@/types/alarm'
 import type { ChartSeries } from '@/types/ui'
-import { preview, type Mode } from './preview'
+import { preview, type Mode } from '@/mocks/dashboard'
 
 export async function readDevice(id: string, signal: AbortSignal) {
   const rows: LivePoint[] = []

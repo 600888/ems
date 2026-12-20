@@ -5,9 +5,9 @@ import type {
   Regulation,
   Schedule,
   Section,
+  StrategySection,
   Settings,
   Source,
-  Tab,
   Workspace,
 } from '../types/strategy.ts'
 
@@ -17,14 +17,11 @@ export const tabInfo = {
   grid: ['AGC / AVC', 'radio-tower'],
   vpp: ['虚拟电厂', 'cloud'],
   dispatch: ['其他调度', 'satellite-dish'],
-  demand: ['需量控制', 'gauge'],
-  export: ['防逆流', 'shield-check'],
 } as const
 export const sources: Record<Mode, Source[]> = {
   local: ['plan', 'manual'],
   remote: ['grid', 'vpp', 'dispatch'],
 }
-export const protections = ['demand', 'export'] as const
 export const modes = [
   { value: 'local', label: '本地模式', icon: 'monitor' },
   { value: 'remote', label: '远程模式', icon: 'radio-tower' },
@@ -43,7 +40,7 @@ export function controlName(source: Source | null) {
 }
 export function navigation(mode: unknown, tab: unknown, reg: unknown) {
   const current: Mode = mode === 'remote' ? 'remote' : 'local'
-  const visible: Tab[] = [...sources[current], ...protections]
+  const visible = sources[current]
   const active = visible.find((k) => k === tab) ?? visible[0]
   const grid: Regulation = reg === 'avc' ? 'avc' : 'agc'
   return { mode: current, tab: active, grid, section: active === 'grid' ? grid : active }
@@ -135,7 +132,7 @@ export function planSegments(plan: Schedule) {
     }
   })
 }
-export function validate(section: Section, settings: Settings) {
+export function validate(section: StrategySection, settings: Settings) {
   const config = settings[section]
   if (section === 'manual' && !settings.manual.reason.trim()) return '请填写操作原因'
   if (
@@ -215,6 +212,12 @@ export function canTakeOver(w: Workspace, source: Source, platform?: string) {
   if (source === 'plan') return scheduleApplies(w.settings.plan, w.time, w.zone)
   return true
 }
-export function configChange(settings: Settings, section: Exclude<Section, 'manual'>): Change {
-  return { kind: 'configure', section, value: settings[section] }
+export function configChange(
+  settings: Settings,
+  section: Exclude<Section, 'manual'>,
+  reason?: string,
+): Change {
+  const value = settings[section]
+  if (!value) throw new Error('该项配置不可用')
+  return { kind: 'configure', section, value, ...(reason ? { reason } : {}) }
 }

@@ -52,6 +52,8 @@ def parser() -> argparse.ArgumentParser:
         help="select engineering or Web models and target database (default: engineering)",
     )
     actions = result.add_subparsers(dest="action", required=True)
+    export = actions.add_parser("export-sql", help="export offline MySQL startup DDL")
+    export.add_argument("--output-dir", type=Path, required=True)
     actions.add_parser("init", help="apply schema migrations; initialize the default Web admin")
     for name, default in (("upgrade", "head"), ("downgrade", None)):
         action = actions.add_parser(name)
@@ -75,6 +77,11 @@ def main(argv=None) -> int:
     args = parser().parse_args(argv)
     database = args.database or "ems"
     try:
+        if args.action == "export-sql":
+            from .startup_sql import export_sql
+
+            export_sql(args.output_dir, args.database)
+            return 0
         if args.action == "seed" and (
             (database == "ems_web" and args.kind not in ("policy", "admin"))
             or (database == "ems" and args.kind in ("policy", "admin"))

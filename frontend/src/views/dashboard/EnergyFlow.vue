@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { branches, labels, formatValue, flowState, type Readings } from '@/domain/dashboard'
-import equipment from './energy-equipment.png'
+import equipment from '@/assets/energy-equipment.png'
 
 const props = defineProps<{ readings: Readings; paused: boolean }>()
 const nodes = computed(() =>

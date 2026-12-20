@@ -1,4 +1,5 @@
 {
+    "databaseConfig": "conf/db.json",
     "stopTimeout": 10,
     "processes": [
         {

@@ -7,7 +7,7 @@ let server, dashboard, preview
 before(async () => {
   server = await createServer({ server: { middlewareMode: true }, logLevel: 'silent' })
   dashboard = await server.ssrLoadModule('/src/domain/dashboard.ts')
-  ;({ preview } = await server.ssrLoadModule('/src/views/dashboard/preview.ts'))
+  ;({ preview } = await server.ssrLoadModule('/src/mocks/dashboard.ts'))
 })
 after(async () => server?.close())
 

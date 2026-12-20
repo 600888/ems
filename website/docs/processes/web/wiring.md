@@ -269,7 +269,7 @@ sequenceDiagram
 | --- | --- |
 | `frontend/src/api/wiring.ts` | 新增五个请求函数。沿用 `requestResponse` 读取 `data` 和 `meta`，保留工程修订值及冲突详情 |
 | `frontend/src/domain/wiring.ts` | 定义前后端转换函数。提交时仅选取持久化字段；读取时补 `example=false`。保留图元与导线数组顺序、分组、颜色、反转和抽头 |
-| `frontend/src/views/wiring/useDrawing.ts` | 用列表、详情和保存接口替代 `localStorage` 正文读写。编辑时保留打开时的并发条件，只有保存成功后清除未保存标记 |
+| `frontend/src/composables/useDrawing.ts` | 用列表、详情和保存接口替代 `localStorage` 正文读写。编辑时保留打开时的并发条件，只有保存成功后清除未保存标记 |
 | `WiringView.vue`、`WiringInspector.vue` | 根据 `can_edit` 显示操作。校验结果定位到图元和属性，删除前确认图名，预览不写库 |
 | `useWiringData.ts`、`WiringCanvas.vue` | 保留设备树、实时读数和 G6 渲染。对失效绑定停止取值，切图时取消旧订阅并丢弃迟到结果 |
 
@@ -295,7 +295,7 @@ sequenceDiagram
 
 ## 6. 部署与验收
 
-新建 Web 库执行 `ems-db --database ems_web init`。已有 Web 库使用以下命令补齐图纸表并核对结构。命令在 `backend/python` 的项目环境内执行，目标由部署配置确定。
+新建 Web 库执行 `ems-db --database ems_web init`。已有 Web 库缺少图纸表时，默认由[守护进程](../index.md#守护进程启动)在启动 Web 前补建。独立运行 Web 或需要手工部署时，可在 `backend/python` 的项目环境内执行以下命令。
 
 ```bash
 ems-db --database ems_web ensure-wiring
@@ -306,7 +306,7 @@ ems-db --database ems_web check
 
 ### 实现位置
 
-1. **公共仓储。** 在 `backend/python/web_db/models/` 注册图纸模型，同步既有 `backend/python/web_db/migrations/versions/initial_schema.py`、Web 库结构检查、测试建表和[数据库说明](../../common/database/ems-web.md)。已有库部署时显式核对并补表，修改初始化文件不会自动改变已初始化的库。运行进程不自动建表。通过 `MySqlDatabaseContext` 注入图纸仓储，提供摘要分页、详情、锁行、插入、更新和删除。
+1. **公共仓储。** 在 `backend/python/web_db/models/` 注册图纸模型，同步既有 `backend/python/web_db/migrations/versions/initial_schema.py`、导出的 `backend/data/mysql/ems_web.sql`、Web 库结构检查、测试建表和[数据库说明](../../common/database/ems-web.md)。通过 `MySqlDatabaseContext` 注入图纸仓储，提供摘要分页、详情、锁行、插入、更新和删除。
 2. **Web 模块。** 在 `backend/src/web/modules/wiring/` 实现请求编解码、文档校验、绑定核验和服务编排。在 `app/module_registry.cpp` 注册固定路径，`app/web_application.cpp` 显式分派到 wiring，接入现有业务线程池和请求期限。同步 Web 构建清单与就绪检查。
 3. **前端替换与联调。** 先验证跨账号读取和权限，再切换编辑保存入口，最后接入本机导入、整站清空提示和失效绑定修复。保留现有编辑器内部撤销、重做和预览。
 

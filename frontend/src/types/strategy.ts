@@ -1,9 +1,10 @@
+import type { PowerReadings, PowerSettings } from './power'
 export type Mode = 'local' | 'remote'
 export type Source = 'plan' | 'manual' | 'grid' | 'vpp' | 'dispatch'
 export type Regulation = 'agc' | 'avc'
 export type Protection = 'demand' | 'export'
-export type Tab = Source | Protection
-export type Section = Exclude<Tab, 'grid'> | Regulation
+export type StrategySection = Exclude<Source, 'grid'> | Protection | Regulation
+export type Section = StrategySection | keyof PowerSettings
 export type Option = { value: string; label: string }
 export interface Period {
   start: number
@@ -36,7 +37,7 @@ export interface GridControl {
   max: number
   heartbeat: number
 }
-export interface Settings {
+export interface Settings extends Partial<PowerSettings> {
   plan: Schedule
   manual: Manual
   agc: GridControl
@@ -98,6 +99,7 @@ export interface Platform extends Option {
   ready: boolean
 }
 export interface Workspace {
+  power?: PowerReadings
   status?: string
   domain: string
   domains: Option[]
@@ -127,7 +129,8 @@ export type Change =
   | {
       kind: 'configure'
       section: Exclude<Section, 'manual'>
-      value: Settings[Exclude<Section, 'manual'>]
+      value: NonNullable<Settings[Exclude<Section, 'manual'>]>
+      reason?: string
     }
   | { kind: 'control'; source: Source; reason: string; manual?: Manual; platform?: string }
 export interface StrategyResult {

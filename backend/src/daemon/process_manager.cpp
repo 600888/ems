@@ -212,7 +212,7 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
     processes_.clear();
     index_.clear();
     run_path_ = runPath();
-    boot_time_ = std::chrono::steady_clock::now();
+    database_config_.clear();
 
     if (!ensure_pid_directory(run_path_, error)) {
         error = fmt::format("创建运行目录失败: {}", error);
@@ -236,6 +236,15 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
     if (!document.is_object()) {
         error = "配置文件根节点必须是对象";
         return false;
+    }
+
+    if (document.contains("databaseConfig")) {
+        const auto& path = document["databaseConfig"];
+        if (!path.is_string() || path.get_ref<const std::string&>().empty()) {
+            error = "databaseConfig 必须是非空路径";
+            return false;
+        }
+        database_config_ = path.get<std::string>();
     }
 
     if (document.contains("stopTimeout")) {
@@ -272,7 +281,6 @@ bool ProcessManager::load_config(const std::string& file, std::string& error) {
             proc->run_dir = (std::filesystem::path(rootPath()) / proc->run_dir).string();
         }
         proc->pid_file = fmt::format("{}{}.pid", run_path_, proc->name);
-        proc->next_start = boot_time_ + proc->start_delay;
 
         index_[proc->name] = proc.get();
         processes_.push_back(std::move(proc));
@@ -383,6 +391,9 @@ void ProcessManager::log_plan() const {
 }
 
 bool ProcessManager::run() {
+    // 补表可能耗时，子进程的首次延迟从就绪后统一起算。
+    const auto ready = std::chrono::steady_clock::now();
+    for (auto& proc : processes_) proc->next_start = ready + proc->start_delay;
     LOG_INFO("ems-daemon 进入主循环");
     while (!stop_requested()) {
         reap_children();

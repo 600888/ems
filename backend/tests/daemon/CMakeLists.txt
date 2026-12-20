@@ -1,5 +1,15 @@
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
+get_target_property(has_mysql ems_database_mysql EMS_MYSQL_AVAILABLE)
+if(has_mysql)
+    add_test(
+        NAME daemon_startup_schema
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/startup_schema_test.py
+                $<TARGET_FILE:ems-daemon> ${CMAKE_BINARY_DIR}/data/mysql
+    )
+    set_tests_properties(daemon_startup_schema PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
+endif()
+
 set(scenarios normal forced abandoned cleanup_failure)
 if(WIN32)
     list(APPEND scenarios window_close)

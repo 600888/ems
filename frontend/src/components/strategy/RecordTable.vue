@@ -3,9 +3,15 @@ import { ref } from 'vue'
 import type { RecordList } from '@/types/strategy'
 import StrategyPanel from './StrategyPanel.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-defineProps<{ title: string; data: RecordList; icon?: string }>()
+defineProps<{ title: string; data: RecordList; icon?: string; limit?: number }>()
 const expanded = ref(false)
 const tones: Record<string, string> = {
+  已完成: 'text-ok',
+  已解除: 'text-accent',
+  急停触发: 'text-warn',
+  零功率输出: 'text-warn',
+  保持当前值: 'text-warn',
+  未达触发条件: 'text-muted',
   已执行: 'text-ok',
   已接收: 'text-ok',
   在线: 'text-ok',
@@ -22,7 +28,7 @@ const tones: Record<string, string> = {
   <StrategyPanel :title="title" :icon="icon ?? 'file-clock'" flush>
     <template #actions
       ><slot /><button
-        v-if="data.rows.length > 4"
+        v-if="data.rows.length > (limit ?? 4)"
         type="button"
         class="link-action"
         @click="expanded = !expanded"
@@ -38,7 +44,7 @@ const tones: Record<string, string> = {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(row, i) in expanded ? data.rows : data.rows.slice(0, 4)" :key="i">
+          <tr v-for="(row, i) in expanded ? data.rows : data.rows.slice(0, limit ?? 4)" :key="i">
             <td v-for="(cell, j) in row" :key="j" :class="tones[cell]">
               <span v-if="tones[cell]" class="dot inline-block mr-2 align-middle" />{{ cell }}
             </td>

@@ -10,7 +10,7 @@ import {
   type IPointerEvent,
 } from '@antv/g6'
 import { useThemeStore } from '@/stores/theme'
-import { graphData, type Layers } from './electricalGraph'
+import { graphData, type Layers } from '@/domain/wiring/electricalGraph'
 import { library, type Kind, type Drawing, type SymbolNode } from '@/domain/wiring'
 import type { LivePoint } from '@/api/monitor'
 const props = defineProps<{

@@ -210,6 +210,11 @@ const router = createRouter({
           component: () => import('@/views/wiring/WiringView.vue'),
         },
         {
+          path: 'power',
+          name: 'power',
+          component: () => import('@/views/power/PowerView.vue'),
+        },
+        {
           path: 'strategy',
           name: 'strategy',
           component: () => import('@/views/strategy/StrategyView.vue'),
@@ -307,6 +312,12 @@ router.beforeEach(async (to) => {
           name: 'login',
           query: { ...(safeReturnTo(to.fullPath) ? { return_to: to.fullPath } : {}) },
         }
+  if (to.name === 'strategy' && (to.query.tab === 'demand' || to.query.tab === 'export'))
+    return {
+      name: 'power',
+      query: { tab: to.query.tab, domain: to.query.domain, demo: to.query.demo },
+      replace: true,
+    }
   if (to.path.startsWith('/login')) return auth.landing
   if (typeof to.meta.permission === 'string' && !auth.can(to.meta.permission))
     return { name: 'forbidden' }

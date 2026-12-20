@@ -1,3 +1,4 @@
+import { powerReadings, powerSettings } from './power-preview'
 import type {
   Settings,
   Workspace,
@@ -111,7 +112,8 @@ function example(domain: string): Workspace {
     control: 'plan',
     canConfigure: true,
     canControl: true,
-    settings: structuredClone(settings),
+    settings: structuredClone({ ...settings, ...powerSettings }),
+    power: powerReadings(time, domain),
     ready: { plan: true, manual: true, grid: true, vpp: true, dispatch: true },
     channels: {
       agc: master,

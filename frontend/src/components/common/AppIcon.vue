@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import {
+  BatteryMedium,
+  Cable,
+  CornerUpLeft,
   AirVent,
   Activity,
   ArrowLeftRight,
@@ -110,6 +113,9 @@ const registry: Record<string, Component> = {
   'air-vent': AirVent,
   'arrow-right': ArrowRight,
   'arrow-up-right': ArrowUpRight,
+  'battery-medium': BatteryMedium,
+  cable: Cable,
+  'corner-up-left': CornerUpLeft,
   battery: Battery,
   'battery-charging': BatteryCharging,
   bell: Bell,

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Protection, Settings, Workspace } from '@/types/strategy'
-import { tabInfo } from '@/domain/strategy'
-import StrategyPanel from './StrategyPanel.vue'
-import StrategyField from './StrategyField.vue'
-import ModePicker from './ModePicker.vue'
-import TrendPanel from './TrendPanel.vue'
+import { powerTabs } from '@/domain/power'
+import StrategyPanel from '@/components/strategy/StrategyPanel.vue'
+import StrategyField from '@/components/strategy/StrategyField.vue'
+import ModePicker from '@/components/strategy/ModePicker.vue'
+import TrendPanel from '@/components/strategy/TrendPanel.vue'
 import AppIcon from '@/components/common/AppIcon.vue'
 import InfoBar from '@/components/common/InfoBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -50,10 +50,10 @@ const steps = computed(() => [
 </script>
 <template>
   <div class="strategy-columns">
-    <StrategyPanel :title="tabInfo[section][0] + '设置'" :icon="tabInfo[section][1]">
+    <StrategyPanel :title="powerTabs[section][0] + '设置'" :icon="powerTabs[section][1]">
       <template #actions
-        ><span class="text-muted">策略启用</span
-        ><el-switch v-model="form[section].enabled" aria-label="策略启用" :disabled="!editable"
+        ><span class="text-muted">功能投入</span
+        ><el-switch v-model="form[section].enabled" aria-label="功能投入" :disabled="!editable"
       /></template>
       <fieldset class="strategy-fields" :disabled="!editable" :inert="!editable">
         <template v-if="section === 'demand'">

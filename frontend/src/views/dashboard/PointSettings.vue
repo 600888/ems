@@ -13,7 +13,7 @@ import {
   type Metric,
 } from '@/domain/dashboard'
 import type { LivePoint } from '@/api/monitor'
-import { readDevice } from './useDashboard'
+import { readDevice } from '@/composables/useDashboard'
 const props = defineProps<{
   bindings: Sources
   liveMetrics: DashboardResult['metrics']

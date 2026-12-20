@@ -103,11 +103,11 @@ function selectMode(m: Mode) {
         tone="warn"
         :title="controlName(data.control) + ' → ' + controlName(source)"
         :text="
-          (source === 'manual'
+          source === 'manual'
             ? '手动到期后检查并恢复有效计划。'
             : mode === 'remote'
               ? '接管后只接受新来源的有效指令。'
-              : '按当前有效计划恢复控制。') + '已启用的全局保护继续生效。'
+              : '按当前有效计划恢复控制。'
         "
       />
     </div>

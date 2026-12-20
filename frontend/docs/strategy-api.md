@@ -15,6 +15,21 @@
 
 公共写字段为 `domain`、`request_id`、`expected_control` 和读取时的站根 `config_revision`。成功响应的 `data` 是完整的当前调度域 `Workspace`，`meta.config_revision` 是字符串。调度域不匹配或缺少必要数据时拒绝使用响应。配置写入沿用站根修订计数，配置并发冲突或控制权已改变时返回 HTTP 409。冲突、超时或操作结果未知时禁止重复提交，重新读取并核实后再操作。
 
+## 功率控制前端对接
+
+功率控制与能量管理共享调度域、权限、轮询和并发检查。需量控制用 `demand`，防逆流用 `export`，仍通过上面的 query 和 configure 读写，切换功率页签不会发起 control 操作。
+
+以下为待接入的前端字段约定，当前仅开发演示提供。运行数据对应 [PowerReadings](../src/types/power.ts)，位于 Workspace.power。配置对应 [PowerSettings](../src/types/power.ts)，各分项放入 Workspace.settings。前端只提交当前分项，右侧运行数据以已保存配置为准。
+
+| 功能 | 分项 | 说明 |
+| --- | --- | --- |
+| 并网功率调节 | limits | 电表、取电与馈网限制，功率使用 kW |
+| 过载保护 | overload | 单台或并联变压器配置，容量使用 kVA |
+| 备电功能 | backup | 保护值、补电触发值、补电功率与 K 值 |
+| SOC 保护 | socGrid / socIsland | 并网与离网分别保存，百分数范围为 0 至 100 |
+| DI 功率调节 | di | 保存前核对触点及联动，另附变更原因 reason |
+| 异常处置 | dispatchLoss / lcLoss / loggerLoss | 第三方调度、本地控制器和采集器各自独立 |
+
 ## 数据语义
 
 - `control` 表示当前控制来源，无接管时为 `null`。本地为 `plan`、`manual`，远程为 `grid`、`vpp`、`dispatch`。浏览页签独立于控制来源。需量控制和防逆流按调度域共用。

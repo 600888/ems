@@ -58,7 +58,15 @@ Web 的 Drogon/Trantor 框架日志也写入 `ems-web` 文件，沿用相同等�
 
 ## 守护进程启动
 
-`ems-daemon` 读取 `<EMS_ROOT>/conf/proc_manage.json`，可先用 `--check-config` 校验。
+`ems-daemon` 读取 `<EMS_ROOT>/conf/proc_manage.json`，可先用 `--check-config` 校验进程清单，校验模式不连接数据库。
+
+默认清单通过顶层字段 `"databaseConfig": "conf/db.json"` 启用 MySQL 补表，相对路径从 `EMS_ROOT` 解析。
+自定义清单省略此字段时跳过补表。守护进程取得单实例锁后，先校验
+`<EMS_ROOT>/data/mysql/ems.sql` 和 `ems_web.sql` 与构建时的摘要一致，检查配置指定的工程库和固定的
+`ems_web` 库，再按依赖顺序创建缺失的表和表内索引。已有表和数据保持原样。
+文件缺失、库不可访问或建表失败时，守护进程记录原因并退出，所有子进程均未启动。
+MySQL 已成功执行的建表语句会保留，排除故障后重启可继续补齐。首次部署仍需初始化数据库及登录策略。
+
 默认先启动 `ems-rtdb`，随后启动依赖它的 `ems-collector` 和 `ems-web`；
 各进程的工作目录设为 `EMS_ROOT`，配置路径从该目录解析，不依赖启动守护进程时的工作目录。
 Windows 控制台输出使用 UTF-8，可直接运行 EXE 查看中文日志。
