@@ -772,28 +772,85 @@ CATALOG = [
 
 # The demo is opt-in and disabled until endpoints are configured for real hardware.
 DEMO = [
-    ("cfg_device", [{
-        "device_id": "demo-pcs", "parent_device_id": "station", "node_kind": "device",
-        "code": "PCS_001", "name": "PCS-1 储能变流器", "path": "/PCS_001", "depth": 1,
-        "device_type_code": "pcs", "type_version": "pcs-v1", "enabled": 0,
-    }], []),
-    ("cfg_channel", [{
-        "channel_id": "demo-modbus", "code": "CH_MODBUS_001", "name": "Modbus-TCP-1",
-        "protocol": "modbus", "conn_mode": "tcp_client", "endpoint": "127.0.0.1:502",
-        "enabled": 0,
-    }], []),
-    ("cfg_binding", [{
-        "binding_id": "demo-pcs-modbus", "device_id": "demo-pcs", "channel_id": "demo-modbus",
-        "device_address": "1", "can_collect": 1, "can_control": 0,
-    }], []),
-    ("cfg_point_yc", [
-        {"point_id": "demo-pcs-active-power", "owner_device_id": "demo-pcs",
-         "binding_id": "demo-pcs-modbus", "code": "totalActivePower", "name": "总有功功率",
-         "semantic_code": "active_power", "address_space": "holding_register", "address_offset": 0,
-         "wire_type": "f32", "register_count": 2, "byte_order": "ab", "unit": "kW"},
-        {"point_id": "demo-pcs-reactive-power", "owner_device_id": "demo-pcs",
-         "binding_id": "demo-pcs-modbus", "code": "totalReactivePower", "name": "总无功功率",
-         "semantic_code": "reactive_power", "address_space": "holding_register", "address_offset": 2,
-         "wire_type": "f32", "register_count": 2, "byte_order": "ab", "unit": "kVar"},
-    ], []),
+    (
+        "cfg_device",
+        [
+            {
+                "device_id": "demo-pcs",
+                "parent_device_id": "station",
+                "node_kind": "device",
+                "code": "PCS_001",
+                "name": "PCS-1 储能变流器",
+                "path": "/PCS_001",
+                "depth": 1,
+                "device_type_code": "pcs",
+                "type_version": "pcs-v1",
+                "enabled": 0,
+            }
+        ],
+        [],
+    ),
+    (
+        "cfg_channel",
+        [
+            {
+                "channel_id": "demo-modbus",
+                "code": "CH_MODBUS_001",
+                "name": "Modbus-TCP-1",
+                "protocol": "modbus",
+                "conn_mode": "tcp_client",
+                "endpoint": "127.0.0.1:502",
+                "enabled": 0,
+            }
+        ],
+        [],
+    ),
+    (
+        "cfg_binding",
+        [
+            {
+                "binding_id": "demo-pcs-modbus",
+                "device_id": "demo-pcs",
+                "channel_id": "demo-modbus",
+                "device_address": "1",
+                "can_collect": 1,
+                "can_control": 0,
+            }
+        ],
+        [],
+    ),
+    (
+        "cfg_point_yc",
+        [
+            {
+                "point_id": "demo-pcs-active-power",
+                "owner_device_id": "demo-pcs",
+                "binding_id": "demo-pcs-modbus",
+                "code": "totalActivePower",
+                "name": "总有功功率",
+                "semantic_code": "active_power",
+                "address_space": "holding_register",
+                "address_offset": 0,
+                "wire_type": "f32",
+                "register_count": 2,
+                "byte_order": "ab",
+                "unit": "kW",
+            },
+            {
+                "point_id": "demo-pcs-reactive-power",
+                "owner_device_id": "demo-pcs",
+                "binding_id": "demo-pcs-modbus",
+                "code": "totalReactivePower",
+                "name": "总无功功率",
+                "semantic_code": "reactive_power",
+                "address_space": "holding_register",
+                "address_offset": 2,
+                "wire_type": "f32",
+                "register_count": 2,
+                "byte_order": "ab",
+                "unit": "kVar",
+            },
+        ],
+        [],
+    ),
 ]

@@ -109,16 +109,20 @@ def test_strategy_install_on_existing_database_is_idempotent(engine):
         ensure_strategy_tables(connection)
         with connection.begin():
             table = Base.metadata.tables["cfg_strategy"]
-            connection.execute(table.insert().values(
-                station_id="s", domain_id="pcc", settings_json={"plan": {}}, runtime_json={}
-            ))
+            connection.execute(
+                table.insert().values(
+                    station_id="s", domain_id="pcc", settings_json={"plan": {}}, runtime_json={}
+                )
+            )
         ensure_strategy_tables(connection)
         assert connection.execute(table.select()).one().settings_json == {"plan": {}}
 
 
 def test_all_models_are_mapped_and_four_point_tables_share_base():
     assert len(Base.registry.mappers) == len(Base.metadata.tables) == 25
-    assert not {"device", "channel", "point_yc", "point_yx", "point_yk", "point_yt"} & set(Base.metadata.tables)
+    assert not {"device", "channel", "point_yc", "point_yx", "point_yk", "point_yt"} & set(
+        Base.metadata.tables
+    )
     for table in Base.metadata.tables.values():
         assert list(table.c)[0].name == "id", table.name
         assert [column.name for column in table.primary_key] == ["id"], table.name
@@ -182,8 +186,15 @@ def test_catalog_seed_idempotent_and_preserves_existing_station(engine):
 def test_demo_seed_uses_generated_ids_and_preserves_user_rows(engine):
     factory = session_factory(engine)
     with factory.begin() as session:
-        session.add(Device(device_id="existing", node_kind="station", code="existing",
-                           name="User station", path="/"))
+        session.add(
+            Device(
+                device_id="existing",
+                node_kind="station",
+                code="existing",
+                name="User station",
+                path="/",
+            )
+        )
     for _ in range(2):
         with factory.begin() as session:
             apply_seed(session, "demo")
@@ -196,7 +207,9 @@ def test_demo_seed_uses_generated_ids_and_preserves_user_rows(engine):
         assert session.get(Device, 1).name == "User station"
         channel = session.scalar(sa.select(Channel).where(Channel.channel_id == "demo-modbus"))
         assert channel.enabled == 0
-        point = session.scalar(sa.select(YcPoint).where(YcPoint.point_id == "demo-pcs-active-power"))
+        point = session.scalar(
+            sa.select(YcPoint).where(YcPoint.point_id == "demo-pcs-active-power")
+        )
         assert point.owner_device_id == demo.device_id
         assert point.binding_id == "demo-pcs-modbus"
 
@@ -350,8 +363,12 @@ def test_reset_migration_record_preserves_business_schema_and_data(engine):
         assert after == before
 
 
-@pytest.mark.filterwarnings("ignore:Skipped unsupported reflection of expression-based index:sqlalchemy.exc.SAWarning")
-@pytest.mark.filterwarnings("ignore:autogenerate skipping metadata-specified expression-based index:UserWarning")
+@pytest.mark.filterwarnings(
+    "ignore:Skipped unsupported reflection of expression-based index:sqlalchemy.exc.SAWarning"
+)
+@pytest.mark.filterwarnings(
+    "ignore:autogenerate skipping metadata-specified expression-based index:UserWarning"
+)
 def test_removed_legacy_models_generate_table_drops_but_unrelated_tables_are_ignored(engine):
     from alembic.autogenerate import produce_migrations
     from alembic.operations import ops
@@ -364,7 +381,9 @@ def test_removed_legacy_models_generate_table_drops_but_unrelated_tables_are_ign
         retired.create_all(connection)
         context = MigrationContext.configure(connection, opts=comparison_options("sqlite"))
         migration = produce_migrations(context, Base.metadata)
-        dropped = {op.table_name for op in migration.upgrade_ops.ops if isinstance(op, ops.DropTableOp)}
+        dropped = {
+            op.table_name for op in migration.upgrade_ops.ops if isinstance(op, ops.DropTableOp)
+        }
         assert dropped == RETIRED_TABLES
         operations = Operations(context)
         for op in migration.upgrade_ops.ops:

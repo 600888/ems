@@ -1,4 +1,5 @@
 """Exercise the real influxdb-cxx transport against a local v1-compatible HTTP fixture."""
+
 import http.server
 import datetime
 import json
@@ -60,7 +61,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.server.alarm_batches.append(body)
                 if partial_alarm:
                     lines = lines[:1]
-            if db in ("partial", "disconnect") and 'event_id=6661696c' in body:
+            if db in ("partial", "disconnect") and "event_id=6661696c" in body:
                 if db == "partial":
                     self.reply({"error": "partial write test-secret"}, 400)
                 else:
@@ -133,8 +134,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             measurement = re.search(r'FROM "(\w+)"', query)[1]
             tag_filters = re.findall(r'"(\w+)" = \'([^\']*)\'', query)
-            bounds = re.findall(r'time (>=|>|<|=) (-?\d+)u', query)
-            limit = int(re.search(r'LIMIT (\d+)', query)[1])
+            bounds = re.findall(r"time (>=|>|<|=) (-?\d+)u", query)
+            limit = int(re.search(r"LIMIT (\d+)", query)[1])
             if measurement in ("alarm_event", "alarm_state"):
                 self.alarm_query(db, measurement, query, tag_filters, limit)
                 return
@@ -146,28 +147,57 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if any(tags.get(key) != value for key, value in tag_filters):
                     continue
                 stamp = int(timestamp)
-                predicates = {">=": lambda a, b: a >= b, ">": lambda a, b: a > b,
-                              "<": lambda a, b: a < b, "=": lambda a, b: a == b}
+                predicates = {
+                    ">=": lambda a, b: a >= b,
+                    ">": lambda a, b: a > b,
+                    "<": lambda a, b: a < b,
+                    "=": lambda a, b: a == b,
+                }
                 if not all(predicates[op](stamp, int(value)) for op, value in bounds):
                     continue
                 rows.append((stamp, tags, fields))
             # Deliberately put equal-time events in descending ID order.
             rows.sort(key=lambda row: row[1]["event_id"], reverse=True)
             rows.sort(key=lambda row: row[0])
-            columns = ["time", "record", "source_time_us", "event_id", "point_id",
-                       "series_key", "scope_kind", "scope_id"]
-            values = [[(datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc) +
-                        datetime.timedelta(microseconds=stamp)).isoformat().replace("+00:00", "Z"),
-                       fields["record"], stamp,
-                       tags["event_id"], tags["point_id"], tags["series_key"],
-                       tags["scope_kind"], tags["scope_id"]]
-                      for stamp, tags, fields in rows[:limit]]
+            columns = [
+                "time",
+                "record",
+                "source_time_us",
+                "event_id",
+                "point_id",
+                "series_key",
+                "scope_kind",
+                "scope_id",
+            ]
+            values = [
+                [
+                    (
+                        datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+                        + datetime.timedelta(microseconds=stamp)
+                    )
+                    .isoformat()
+                    .replace("+00:00", "Z"),
+                    fields["record"],
+                    stamp,
+                    tags["event_id"],
+                    tags["point_id"],
+                    tags["series_key"],
+                    tags["scope_kind"],
+                    tags["scope_id"],
+                ]
+                for stamp, tags, fields in rows[:limit]
+            ]
             if db == "wrong_identity" and values:
                 values[0][3] = "wrong"
             if db == "wrong_time" and values:
                 values[0][0] = "2020-01-01T00:00:00Z"
-            self.reply({"results": [{"series": [{"name": measurement, "columns": columns,
-                                                    "values": values}]}]})
+            self.reply(
+                {
+                    "results": [
+                        {"series": [{"name": measurement, "columns": columns, "values": values}]}
+                    ]
+                }
+            )
         except Exception as error:
             self.server.errors.append(str(error))
             self.reply({"error": "fixture rejected request"}, 500)
@@ -182,12 +212,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 continue
             if any(tags.get(key) != value for key, value in tag_filters):
                 continue
-            if lower_time and not int(lower_time[1]) <= fields["occurred_at_us"] <= int(upper_time[1]):
+            if lower_time and not int(lower_time[1]) <= fields["occurred_at_us"] <= int(
+                upper_time[1]
+            ):
                 continue
-            values.append([fields["stream_seq"], fields["payload"], tags["alarm_id"], tags["device_id"]])
+            values.append(
+                [fields["stream_seq"], fields["payload"], tags["alarm_id"], tags["device_id"]]
+            )
         columns = ["stream_seq", "payload", "alarm_id", "device_id"]
-        self.reply({"results": [{"series": [{"name": measurement, "columns": columns,
-                                               "values": values[:limit]}]}]})
+        self.reply(
+            {
+                "results": [
+                    {
+                        "series": [
+                            {"name": measurement, "columns": columns, "values": values[:limit]}
+                        ]
+                    }
+                ]
+            }
+        )
 
 
 def main():

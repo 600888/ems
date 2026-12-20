@@ -256,11 +256,28 @@ cmake --build --preset linux-arm-native
 
 ## 代码格式化
 
-在仓库根目录运行以下命令，Windows PowerShell、Linux 和 macOS 使用同一入口。需要 Python 3.9+ 和现有前端所需的 Node.js/npm。
+### 提交前自动格式化
+
+每个新克隆的仓库需要安装一次 Git 钩子。在仓库根目录使用 Python 3.10+ 和前端开发所需的 Node.js/npm 执行下列命令。若已按下节安装格式化工具和前端依赖，可以跳过前两行。
 
 ```bash
-# 安装固定版本工具到工作区，不依赖系统 PATH 中的 clang-format 版本
-python -m pip install --target .cache/format-tools -r scripts/requirements-format.txt
+python -m pip install --upgrade --target .cache/format-tools -r scripts/requirements-format.txt
+npm --prefix frontend ci
+python -m pip install pre-commit==4.6.0
+python -m pre_commit install
+```
+
+`git commit` 时，[提交钩子](.pre-commit-config.yaml) 对暂存的自有 C/C++、前端和 Python 文件分别运行 clang-format、Prettier 和 Ruff。若工具改写文件或执行失败，本次提交会中止。检查 `git diff`，确认后用 `git add` 重新暂存并提交。部分暂存的文件请用 `git add -p` 选择改动。
+
+可运行 `python -m pre_commit run` 提前执行同一套门禁。具体范围见[代码格式化规范](website/docs/reference/code-format.md)。
+
+### 手动格式化
+
+在仓库根目录运行 `python scripts/format.py`，即可就地格式化自有 C/C++、CMake、前端和 Python 文件，包括未暂存的改动。建议先用 `--check` 检查，或用 `--diff` 预览。Windows PowerShell、Linux 和 macOS 使用同一入口，需要 Python 3.9+ 和前端所需的 Node.js/npm。
+
+```bash
+# 首次使用或更新工具时安装，已按上节安装可跳过
+python -m pip install --upgrade --target .cache/format-tools -r scripts/requirements-format.txt
 npm --prefix frontend ci
 
 # 格式化全部自有源码
@@ -276,7 +293,9 @@ python scripts/format.py --diff
 python scripts/format.py --scope cpp
 python scripts/format.py --scope cmake
 python scripts/format.py --scope web
+python scripts/format.py --scope python
 python scripts/format.py backend/src/web
+python scripts/format.py --diff backend/python/db/cli.py
 python scripts/format.py --check frontend/src
 ```
 
@@ -284,7 +303,8 @@ python scripts/format.py --check frontend/src
 | --- | --- | --- |
 | C/C++ | `.clang-format`，clang-format 22.1.8；Google 风格、4 空格、100 列 | `backend/include`、`src`、`tests`、`examples` |
 | CMake | `.cmake-format.yaml`，cmakelang 0.6.13；4 空格、100 列 | 自有 `CMakeLists.txt` 和 `.cmake`，包括接入依赖的 `backend/third_party/CMakeLists.txt` |
-| Vue / TypeScript / JavaScript / CSS / HTML | `.prettierrc.json`，Prettier 3.6.2；2 空格、100 列、单引号、无分号 | `frontend/src`、前端 Vite/HTML 入口、`website/theme` 和 Rspress 配置 |
+| Vue / TypeScript / JavaScript / CSS / HTML | `.prettierrc.json`，Prettier 3.6.2；2 空格、100 列、单引号、无分号 | `frontend/`，包括开发脚本和测试，以及 `website/theme` 和 Rspress 配置 |
+| Python | `backend/python/pyproject.toml`，Ruff 0.15.15，100 列 | 自有 `.py` 和 `.pyi`，包括后端、测试和仓库脚本 |
 
 工具会跳过第三方依赖、构建产物、`node_modules` 和缓存，即使显式指定这些目录也不会格式化其中的源码。SQL、业务 JSON、Markdown 文档及图片不在自动格式化范围内。格式化保留逻辑间的空行与中文注释，不替代关键逻辑注释和头文件 Doxygen 要求。
 

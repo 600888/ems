@@ -1,8 +1,16 @@
 # 周期存储使用配置库、实时库和公共时序接口；ZeroMQ 事件消费为可选能力。
 
 add_library(
-    ems_storage_core STATIC storage.cpp storage.h sampling.cpp sampling.h telemetry_feed.h outbox_publisher.cpp
-                            outbox_publisher.h alarm_archiver.cpp alarm_archiver.h
+    ems_storage_core STATIC
+    storage.cpp
+    storage.h
+    sampling.cpp
+    sampling.h
+    telemetry_feed.h
+    outbox_publisher.cpp
+    outbox_publisher.h
+    alarm_archiver.cpp
+    alarm_archiver.h
 )
 
 target_include_directories(ems_storage_core PUBLIC ${CMAKE_SOURCE_DIR}/include)
@@ -32,7 +40,9 @@ if(EMS_STORAGE_WITH_NATIVE)
     get_target_property(_ems_mysql_available ems_database_mysql EMS_MYSQL_AVAILABLE)
     if(_ems_mysql_available)
 
-        add_library(ems_storage_native STATIC storage_options.cpp storage_options.h native_adapters.h)
+        add_library(
+            ems_storage_native STATIC storage_options.cpp storage_options.h native_adapters.h
+        )
 
         target_include_directories(ems_storage_native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 

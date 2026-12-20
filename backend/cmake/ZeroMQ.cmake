@@ -5,8 +5,9 @@ function(ems_add_zeromq)
     if(TARGET ems::libzmq)
         return()
     endif()
-    get_filename_component(source_dir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../third_party/libzmq"
-                           ABSOLUTE)
+    get_filename_component(
+        source_dir "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../third_party/libzmq" ABSOLUTE
+    )
     if(NOT EXISTS "${source_dir}/CMakeLists.txt" OR NOT EXISTS "${source_dir}/include/zmq.h")
         message(FATAL_ERROR "ZeroMQ source missing: ${source_dir}")
     endif()

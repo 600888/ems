@@ -25,7 +25,11 @@ ems_web_library(ems_web_strategy "${CMAKE_CURRENT_SOURCE_DIR}/modules/strategy")
 ems_web_library(ems_web_runtime "${CMAKE_CURRENT_SOURCE_DIR}/modules/runtime")
 ems_web_library(ems_web_app "${CMAKE_CURRENT_SOURCE_DIR}/app")
 
-target_link_libraries(ems_web_platform PUBLIC ems_web_transport Threads::Threads PRIVATE ems_argon2)
+target_link_libraries(
+    ems_web_platform
+    PUBLIC ems_web_transport Threads::Threads
+    PRIVATE ems_argon2
+)
 if(WIN32)
     target_link_libraries(ems_web_platform PRIVATE bcrypt advapi32)
 else()
@@ -44,7 +48,16 @@ target_link_libraries(ems_web_history PUBLIC ems_web_device ems_timeseries)
 target_link_libraries(ems_web_alarm PUBLIC ems_web_device ems_timeseries ems_rtdb)
 target_link_libraries(ems_web_runtime PUBLIC ems_web_device ems_rtdb ems_web_history)
 target_link_libraries(ems_web_strategy PUBLIC ems_web_device ems_strategy_core)
-target_link_libraries(ems_web_app PUBLIC ems_web_device ems_web_health ems_web_runtime ems_web_alarm ems_web_strategy ems_web_wiring drogon)
+target_link_libraries(
+    ems_web_app
+    PUBLIC ems_web_device
+           ems_web_health
+           ems_web_runtime
+           ems_web_alarm
+           ems_web_strategy
+           ems_web_wiring
+           drogon
+)
 
 file(GLOB entry_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 add_executable(ems-web ${entry_sources})

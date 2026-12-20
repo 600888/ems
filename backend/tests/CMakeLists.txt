@@ -13,7 +13,10 @@ include_directories(
 
 add_subdirectory(common)
 add_subdirectory(rtdb)
-if(TARGET ems-daemon AND TARGET ems-rtdb AND EMS_REALTIME_WITH_SHM)
+if(TARGET ems-daemon
+   AND TARGET ems-rtdb
+   AND EMS_REALTIME_WITH_SHM
+)
     add_subdirectory(daemon)
 endif()
 add_subdirectory(util)

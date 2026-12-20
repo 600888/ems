@@ -63,8 +63,10 @@ find_path(
     NAMES mysql.h
     PATH_SUFFIXES mysql mariadb
 )
-find_library(EMS_DATABASE_MYSQL_LIBRARY NAMES mysqlclient mariadb libmariadb
-             PATH_SUFFIXES mysql mariadb
+find_library(
+    EMS_DATABASE_MYSQL_LIBRARY
+    NAMES mysqlclient mariadb libmariadb
+    PATH_SUFFIXES mysql mariadb
 )
 if(EMS_DATABASE_MYSQL_INCLUDE_DIR AND EMS_DATABASE_MYSQL_LIBRARY)
     if(WIN32)
@@ -79,9 +81,12 @@ if(EMS_DATABASE_MYSQL_INCLUDE_DIR AND EMS_DATABASE_MYSQL_LIBRARY)
         find_path(
             EMS_DATABASE_MYSQL_PLUGIN_DIR
             NAMES caching_sha2_password.dll sha256_password.dll
-            HINTS "${_ems_mysql_lib_dir}/plugin" "${_ems_mysql_lib_dir}/../lib/plugin"
-                  "${_ems_mysql_lib_dir}/mariadb/plugin" "${_ems_mysql_lib_dir}/../lib/mariadb/plugin"
-                  "${_ems_mysql_lib_dir}/../lib64/mysql/plugin" "${_ems_mysql_lib_dir}/../bin"
+            HINTS "${_ems_mysql_lib_dir}/plugin"
+                  "${_ems_mysql_lib_dir}/../lib/plugin"
+                  "${_ems_mysql_lib_dir}/mariadb/plugin"
+                  "${_ems_mysql_lib_dir}/../lib/mariadb/plugin"
+                  "${_ems_mysql_lib_dir}/../lib64/mysql/plugin"
+                  "${_ems_mysql_lib_dir}/../bin"
                   "${_ems_mysql_lib_dir}/.."
         )
     endif()
@@ -89,8 +94,10 @@ if(EMS_DATABASE_MYSQL_INCLUDE_DIR AND EMS_DATABASE_MYSQL_LIBRARY)
     if(MSVC)
         target_compile_options(ems_database_mysql PRIVATE /bigobj)
     endif()
-    target_include_directories(ems_database_mysql PRIVATE
-        ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include)
+    target_include_directories(
+        ems_database_mysql
+        PRIVATE ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include
+    )
     target_include_directories(
         ems_database_mysql SYSTEM PRIVATE ${EMS_DATABASE_MYSQL_INCLUDE_DIR}
                                           ${CMAKE_SOURCE_DIR}/third_party/ormpp
@@ -103,13 +110,14 @@ if(EMS_DATABASE_MYSQL_INCLUDE_DIR AND EMS_DATABASE_MYSQL_LIBRARY)
     endif()
 else()
     if(EMS_BUILD_WEB OR EMS_BUILD_COLLECTOR)
-        message(FATAL_ERROR
-            "MySQL/MariaDB client headers and library are required by ems-web/ems-collector. "
-            "On Windows, run scripts/windows/setup_database_dependencies.ps1 -Toolchain msvc (or mingw) "
-            "from the repository root in the matching compiler terminal, then configure again. "
-            "On Linux, run scripts/linux/setup_dependencies.sh build, then configure again. "
-            "For an external installation, set EMS_DATABASE_DEPENDENCY_PREFIX or CMAKE_PREFIX_PATH, "
-            "or set EMS_DATABASE_MYSQL_INCLUDE_DIR and EMS_DATABASE_MYSQL_LIBRARY explicitly."
+        message(
+            FATAL_ERROR
+                "MySQL/MariaDB client headers and library are required by ems-web/ems-collector. "
+                "On Windows, run scripts/windows/setup_database_dependencies.ps1 -Toolchain msvc (or mingw) "
+                "from the repository root in the matching compiler terminal, then configure again. "
+                "On Linux, run scripts/linux/setup_dependencies.sh build, then configure again. "
+                "For an external installation, set EMS_DATABASE_DEPENDENCY_PREFIX or CMAKE_PREFIX_PATH, "
+                "or set EMS_DATABASE_MYSQL_INCLUDE_DIR and EMS_DATABASE_MYSQL_LIBRARY explicitly."
         )
     endif()
     add_library(ems_database_mysql STATIC mysql/mysql_unavailable.cpp)
@@ -133,7 +141,9 @@ function(ems_copy_mysql_runtime target)
         ems_copy_runtime_files(${target} "${EMS_DATABASE_MYSQL_RUNTIME}")
         foreach(_ems_auth IN ITEMS caching_sha2_password sha256_password)
             if(EXISTS "${EMS_DATABASE_MYSQL_PLUGIN_DIR}/${_ems_auth}.dll")
-                ems_copy_runtime_files(${target} "${EMS_DATABASE_MYSQL_PLUGIN_DIR}/${_ems_auth}.dll")
+                ems_copy_runtime_files(
+                    ${target} "${EMS_DATABASE_MYSQL_PLUGIN_DIR}/${_ems_auth}.dll"
+                )
             endif()
         endforeach()
     endif()
@@ -142,17 +152,28 @@ endfunction()
 add_library(ems_timeseries_api INTERFACE)
 target_link_libraries(ems_timeseries_api INTERFACE ems_database_api)
 add_library(ems_timeseries_influxdb STATIC timeseries/influxdb/influxdb_series.cpp)
-target_link_libraries(ems_timeseries_influxdb PUBLIC ems_timeseries_api
-    PRIVATE InfluxData::InfluxDB date::date)
-target_include_directories(ems_timeseries_influxdb PRIVATE
-    ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include)
-set_target_properties(ems_timeseries_influxdb PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES
-    CXX_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(
+    ems_timeseries_influxdb
+    PUBLIC ems_timeseries_api
+    PRIVATE InfluxData::InfluxDB date::date
+)
+target_include_directories(
+    ems_timeseries_influxdb
+    PRIVATE ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include
+)
+set_target_properties(
+    ems_timeseries_influxdb
+    PROPERTIES CXX_STANDARD 20
+               CXX_STANDARD_REQUIRED YES
+               CXX_EXTENSIONS NO
+               POSITION_INDEPENDENT_CODE ON
+)
 
 add_library(ems_timeseries STATIC timeseries/factory.cpp timeseries/options.cpp)
 target_link_libraries(ems_timeseries PRIVATE ems_timeseries_influxdb)
-target_include_directories(ems_timeseries PRIVATE
-    ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include)
+target_include_directories(
+    ems_timeseries PRIVATE ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include
+)
 target_link_libraries(ems_timeseries PUBLIC ems_timeseries_api)
 set_target_properties(
     ems_timeseries
@@ -167,7 +188,11 @@ set_target_properties(
 if(WIN32)
     set(_ems_taos_sdk "${CMAKE_SOURCE_DIR}/build/tdengine-deps/sdk/app")
     find_path(EMS_DATABASE_TAOS_INCLUDE_DIR taos.h HINTS "${_ems_taos_sdk}/include")
-    find_library(EMS_DATABASE_TAOS_LIBRARY NAMES taos taos.lib HINTS "${_ems_taos_sdk}/driver")
+    find_library(
+        EMS_DATABASE_TAOS_LIBRARY
+        NAMES taos taos.lib
+        HINTS "${_ems_taos_sdk}/driver"
+    )
 else()
     find_path(EMS_DATABASE_TAOS_INCLUDE_DIR taos.h)
     find_library(EMS_DATABASE_TAOS_LIBRARY NAMES taos)
@@ -178,19 +203,25 @@ if(EMS_DATABASE_TAOS_INCLUDE_DIR AND EMS_DATABASE_TAOS_LIBRARY)
         if(NOT EXISTS "${_ems_taos_library_dir}/taos.dll")
             message(FATAL_ERROR "taos.dll must accompany the selected TDengine import library")
         endif()
-        set(EMS_DATABASE_TAOS_RUNTIME "${_ems_taos_library_dir}/taos.dll"
-            CACHE FILEPATH "Runtime matching the selected TDengine client" FORCE)
+        set(EMS_DATABASE_TAOS_RUNTIME
+            "${_ems_taos_library_dir}/taos.dll"
+            CACHE FILEPATH "Runtime matching the selected TDengine client" FORCE
+        )
         add_library(ems_taos_client SHARED IMPORTED GLOBAL)
-        set_target_properties(ems_taos_client PROPERTIES
-            IMPORTED_IMPLIB "${EMS_DATABASE_TAOS_LIBRARY}"
-            IMPORTED_LOCATION "${EMS_DATABASE_TAOS_RUNTIME}")
+        set_target_properties(
+            ems_taos_client PROPERTIES IMPORTED_IMPLIB "${EMS_DATABASE_TAOS_LIBRARY}"
+                                       IMPORTED_LOCATION "${EMS_DATABASE_TAOS_RUNTIME}"
+        )
         set(_ems_taos_link ems_taos_client)
     else()
         set(_ems_taos_link "${EMS_DATABASE_TAOS_LIBRARY}")
     endif()
     add_library(ems_timeseries_taos STATIC timeseries/taos/taos_series.cpp)
-    target_include_directories(ems_timeseries_taos PRIVATE ${EMS_DATABASE_TAOS_INCLUDE_DIR}
-        ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include)
+    target_include_directories(
+        ems_timeseries_taos
+        PRIVATE ${EMS_DATABASE_TAOS_INCLUDE_DIR}
+                ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include
+    )
     target_link_libraries(
         ems_timeseries_taos
         PUBLIC ems_timeseries_api

@@ -38,7 +38,10 @@ async function exportMarkdown() {
       if (!res.ok) continue
       const text = await res.text()
       if (!text.trim()) continue
-      downloadBlob(new Blob([text], { type: 'text/markdown;charset=utf-8' }), `${safeName(docTitle())}.md`)
+      downloadBlob(
+        new Blob([text], { type: 'text/markdown;charset=utf-8' }),
+        `${safeName(docTitle())}.md`,
+      )
       return
     } catch {
       // 尝试下一个候选路径
@@ -56,8 +59,8 @@ function buildWordHtml(content: Element, title: string): string {
   const clone = content.cloneNode(true) as Element
   clone
     .querySelectorAll('script, style, button, input, nav, [data-export-ignore]')
-    .forEach(el => el.remove())
-  clone.querySelectorAll('svg').forEach(svg => {
+    .forEach((el) => el.remove())
+  clone.querySelectorAll('svg').forEach((svg) => {
     const p = document.createElement('p')
     p.textContent = '[图表：请在网页版或导出的 PDF 中查看]'
     p.style.color = '#6A737D'
@@ -89,7 +92,11 @@ function buildWordHtml(content: Element, title: string): string {
 }
 
 function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
 }
 
 async function exportWord() {
@@ -145,9 +152,19 @@ export function ExportMenu() {
         className="export-menu__btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen(v => !v)}
+        onClick={() => setOpen((v) => !v)}
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
@@ -156,7 +173,7 @@ export function ExportMenu() {
       </button>
       {open && (
         <div className="export-menu__dropdown" role="menu">
-          {ITEMS.map(item => (
+          {ITEMS.map((item) => (
             <button
               key={item.label}
               type="button"

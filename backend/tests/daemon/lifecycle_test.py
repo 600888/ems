@@ -36,8 +36,12 @@ def signal_daemon(process, close_window=False):
             # The test driver must leave the target console before closing its window.
             kernel.FreeConsole()
             user = ctypes.WinDLL("user32", use_last_error=True)
-            user.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint,
-                                         ctypes.c_size_t, ctypes.c_ssize_t]
+            user.PostMessageW.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_uint,
+                ctypes.c_size_t,
+                ctypes.c_ssize_t,
+            ]
             if not window or not user.PostMessageW(window, 0x10, 0, 0):
                 raise ctypes.WinError(ctypes.get_last_error())
         elif not kernel.GenerateConsoleCtrlEvent(1, process.pid):
@@ -72,34 +76,58 @@ def run(daemon, rtdb, probe, scenario):
         (root / "conf/log.json").write_text(json.dumps({"modules": {}}))
         segment = "daemon_test_" + uuid.uuid4().hex
         realtime = root / "conf/realtime.json"
-        realtime.write_text(json.dumps({"realtime": {"backend": {
-            "type": "shm", "options": {"segment_name": segment, "segment_bytes": 1048576}
-        }}}))
+        realtime.write_text(
+            json.dumps(
+                {
+                    "realtime": {
+                        "backend": {
+                            "type": "shm",
+                            "options": {"segment_name": segment, "segment_bytes": 1048576},
+                        }
+                    }
+                }
+            )
+        )
         env = {**os.environ, "EMS_ROOT": str(root)}
         env["PATH"] = str(rtdb.parent) + os.pathsep + env.get("PATH", "")
 
         def command(*args, expected=0):
             result = subprocess.run(args, env=env, capture_output=True, timeout=10)
-            assert result.returncode == expected, (args, result.returncode, result.stdout,
-                                                   result.stderr)
+            assert result.returncode == expected, (
+                args,
+                result.returncode,
+                result.stdout,
+                result.stderr,
+            )
             return result
 
         if scenario == "abandoned":
             command(str(rtdb), "--config", str(realtime), "--init-only")
             command(str(probe), "--abandon-managed-lock", segment, expected=42)
 
-        processes = [{
-            "name": "test_rtdb_" + segment, "cmd": str(rtdb),
-            "args": ["--config", str(realtime)],
-            "cleanupArgs": ["--config", str(realtime), "--cleanup"],
-            "runDir": str(root), "start": {"cnt": 1},
-        }, {
-            "name": "test_client_" + segment, "cmd": sys.executable,
-            "args": [str(Path(__file__).resolve()), "--worker", str(root),
-                     "stubborn" if scenario == "forced" else "normal"],
-            "depends": ["test_rtdb_" + segment], "runDir": str(root),
-            "start": {"cnt": 1},
-        }]
+        processes = [
+            {
+                "name": "test_rtdb_" + segment,
+                "cmd": str(rtdb),
+                "args": ["--config", str(realtime)],
+                "cleanupArgs": ["--config", str(realtime), "--cleanup"],
+                "runDir": str(root),
+                "start": {"cnt": 1},
+            },
+            {
+                "name": "test_client_" + segment,
+                "cmd": sys.executable,
+                "args": [
+                    str(Path(__file__).resolve()),
+                    "--worker",
+                    str(root),
+                    "stubborn" if scenario == "forced" else "normal",
+                ],
+                "depends": ["test_rtdb_" + segment],
+                "runDir": str(root),
+                "start": {"cnt": 1},
+            },
+        ]
         if scenario == "cleanup_failure":
             processes[0]["cleanupArgs"] = ["--config", str(root / "missing.json"), "--cleanup"]
         config = root / "conf/proc_manage.json"
@@ -119,19 +147,34 @@ def run(daemon, rtdb, probe, scenario):
                     startup.wShowWindow = 0
                     options["startupinfo"] = startup
                 with output.open("wb") as stream:
-                    process = subprocess.Popen([str(daemon), "--config", str(config)],
-                                               env=env, stdout=stream, stderr=stream, **options)
-                    eventually(lambda: (root / "worker.ready").exists() or
-                               process.poll() is not None)
+                    process = subprocess.Popen(
+                        [str(daemon), "--config", str(config)],
+                        env=env,
+                        stdout=stream,
+                        stderr=stream,
+                        **options,
+                    )
+                    eventually(
+                        lambda: (root / "worker.ready").exists() or process.poll() is not None
+                    )
                     assert process.poll() is None, output.read_text(errors="replace")
                     if scenario == "abandoned":
                         # Wait for initialization to fail before requesting daemon shutdown.
-                        eventually(lambda: b"shared-memory initialization locked" in
-                                   output.read_bytes())
+                        eventually(
+                            lambda: b"shared-memory initialization locked" in output.read_bytes()
+                        )
                     else:
-                        eventually(lambda: subprocess.run(
-                            [str(probe), "--probe-managed-config", str(realtime)], env=env,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0)
+                        eventually(
+                            lambda: (
+                                subprocess.run(
+                                    [str(probe), "--probe-managed-config", str(realtime)],
+                                    env=env,
+                                    stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL,
+                                ).returncode
+                                == 0
+                            )
+                        )
                     signal_daemon(process, scenario == "window_close")
                     expected = 1 if scenario == "cleanup_failure" else 0
                     assert process.wait(timeout=12) == expected, output.read_text(errors="replace")

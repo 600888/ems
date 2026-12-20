@@ -9,7 +9,8 @@ target_link_libraries(
                                 net_para_loader net_collect gtest_main
 )
 target_compile_definitions(
-    test_point_table_db PRIVATE EMS_CONFIG_SCHEMA_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../web/schema.sql"
+    test_point_table_db
+    PRIVATE EMS_CONFIG_SCHEMA_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../web/schema.sql"
 )
 if(EMS_REALTIME_WITH_SHM)
     target_compile_definitions(test_point_table_db PRIVATE EMS_TEST_SHM)

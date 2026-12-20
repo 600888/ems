@@ -1,0 +1,28 @@
+exclude: '(^|/)(third_party|node_modules|build|doc_build|dist|\.rspress|\.cache|\.venv|venv|tmp|outputs|__pycache__)/'
+
+repos:
+  - repo: local
+    hooks:
+      - id: clang-format
+        name: clang-format (backend)
+        language: system
+        entry: python scripts/format.py --scope cpp
+        files: '^backend/(include|src|tests|examples)/.*\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inl|ipp|tpp)$'
+        types: [file]
+        require_serial: true
+
+      - id: prettier
+        name: Prettier (frontend)
+        language: system
+        entry: python scripts/format.py --scope web
+        files: '^(frontend/.*|website/theme/.*|website/rspress\.config)\.(vue|[cm]?[jt]s|[jt]sx|css|scss|html)$'
+        types: [file]
+        require_serial: true
+
+      - id: ruff-format
+        name: Ruff format (Python)
+        language: system
+        entry: python scripts/format.py --scope python --
+        files: '\.pyi?$'
+        types: [file]
+        require_serial: true

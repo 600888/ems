@@ -19,7 +19,14 @@ from web_db.models import WebBase, AuthUser, AuthUserScope, AuthSession, AuthLog
 from web_db.seeds import apply_seed
 
 BASELINE = importlib.import_module("web_db.migrations.versions.initial_schema")
-TABLES = {"auth_user", "auth_user_scope", "auth_session", "auth_login_policy", "audit_log", "wiring_diagram"}
+TABLES = {
+    "auth_user",
+    "auth_user_scope",
+    "auth_session",
+    "auth_login_policy",
+    "audit_log",
+    "wiring_diagram",
+}
 NOW = datetime(2026, 10, 30, 0, 0)
 
 

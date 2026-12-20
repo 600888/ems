@@ -8,13 +8,13 @@
 
 #include "module_registry.h"
 #include "web/modules/alarm/alarm_service.h"
-#include "web/modules/strategy/strategy_service.h"
-#include "web/modules/wiring/document.h"
-#include "web/modules/wiring/wiring_service.h"
 #include "web/modules/device/application/device_service.h"
 #include "web/modules/health/api/health_service.h"
 #include "web/modules/identity/module.h"
 #include "web/modules/runtime/runtime_service.h"
+#include "web/modules/strategy/strategy_service.h"
+#include "web/modules/wiring/document.h"
+#include "web/modules/wiring/wiring_service.h"
 #include "web/platform/crypto.h"
 #include "web/platform/executor/bounded_executor.h"
 #include "web_options.h"
@@ -129,8 +129,8 @@ void dispatch(const std::shared_ptr<State>& state, const drogon::HttpRequestPtr&
                        action == "reset-password" || action == "unlock" || action == "revoke" ||
                        action == "complete" || action == "change-password" || action == "login" ||
                        action == "logout" || action == "logout-all" || action == "reauthenticate" ||
-                       action == "activity" || action == "acknowledge" ||
-                       action == "configure" || action == "control" || action == "intent";
+                       action == "activity" || action == "acknowledge" || action == "configure" ||
+                       action == "control" || action == "intent";
 
     // 完成与期限竞争只回复一次；开始后的写超时不能宣称确定未保存。
     std::weak_ptr<Reply> weak_reply = reply;
@@ -292,9 +292,8 @@ void dispatch(const std::shared_ptr<State>& state, const drogon::HttpRequestPtr&
             if (wiring && !state->identity->authorization())
                 throw ApiError(503, "NotReady", "identity_unavailable");
             auto result =
-                wiring
-                    ? execute_wiring(*state->identity->authorization(), path, body,
-                                     session.principal, context)
+                wiring ? execute_wiring(*state->identity->authorization(), path, body,
+                                        session.principal, context)
                 : path.rfind("/api/strategy/", 0) == 0
                     ? execute_strategy(state->strategy_db, path, body, session.principal, context)
                 : path.rfind("/api/alarms/", 0) == 0

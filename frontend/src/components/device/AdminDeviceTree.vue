@@ -42,7 +42,10 @@ function open(data: DeviceNode) {
 
 // 自定义箭头直接调用的 node.expand/collapse 是内部模型方法，不触发
 // node-expand/node-collapse 事件，必须手动同步 store，否则换路由重建树后展开状态丢失
-function toggle(data: DeviceNode, node: { expanded: boolean; expand: () => void; collapse: () => void }) {
+function toggle(
+  data: DeviceNode,
+  node: { expanded: boolean; expand: () => void; collapse: () => void },
+) {
   if (node.expanded) {
     node.collapse()
     device.collapseNode(data.id)
@@ -52,7 +55,10 @@ function toggle(data: DeviceNode, node: { expanded: boolean; expand: () => void;
   }
 }
 
-function onNodeClick(data: DeviceNode, node: { expanded: boolean; expand: () => void; collapse: () => void }) {
+function onNodeClick(
+  data: DeviceNode,
+  node: { expanded: boolean; expand: () => void; collapse: () => void },
+) {
   // 设备/部件点击选中并跳转详情
   if (data.isDevice || data.kind === 'component') open(data)
   // 有子节点的节点，点击名称等价于点箭头（展开/收起）

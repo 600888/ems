@@ -16,19 +16,19 @@
 #include "common/db/alarm/orm_alarm_repository.h"
 #include "common/db/configuration/orm_device_management_store.h"
 #include "common/db/identity/user_repository.h"
+#include "common/db/runtime/transaction_database.h"
 #include "common/db/strategy.h"
 #include "common/db/wiring.h"
-#include "stgy/runner.h"
-#include "web/modules/strategy/strategy_service.h"
-#include "web/modules/wiring/document.h"
-#include "web/modules/wiring/wiring_service.h"
-#include "common/db/runtime/transaction_database.h"
 #include "scd/alarm_archiver.h"
+#include "stgy/runner.h"
 #include "web/app/web_options.h"
 #include "web/modules/alarm/alarm_service.h"
 #include "web/modules/device/application/device_service.h"
 #include "web/modules/identity/api/identity_codec.h"
 #include "web/modules/identity/module.h"
+#include "web/modules/strategy/strategy_service.h"
+#include "web/modules/wiring/document.h"
+#include "web/modules/wiring/wiring_service.h"
 #include "web/platform/crypto.h"
 #include "web/platform/host_credentials.h"
 
@@ -136,7 +136,8 @@ class PersistentIdentity : public testing::Test {
             acquire, invalidate, failure, false);
         db.database = runtime;
         db.users = repository;
-        db.strategy=std::make_shared<detail::OrmStrategyRepository<IdentityConnection>>(acquire,invalidate,failure,false);
+        db.strategy = std::make_shared<detail::OrmStrategyRepository<IdentityConnection>>(
+            acquire, invalidate, failure, false);
         db.wiring = std::make_shared<detail::OrmWiringRepository<IdentityConnection>>(
             acquire, invalidate, failure, false);
         db.audit = repository;

@@ -11,7 +11,10 @@ function(ems_add_influxdb)
     find_package(cpr CONFIG QUIET)
     if(NOT TARGET cpr::cpr)
         if(NOT EMS_FETCH_CPR)
-            message(FATAL_ERROR "influxdb-cxx requires cpr; set cpr_DIR/CMAKE_PREFIX_PATH or EMS_FETCH_CPR=ON")
+            message(
+                FATAL_ERROR
+                    "influxdb-cxx requires cpr; set cpr_DIR/CMAKE_PREFIX_PATH or EMS_FETCH_CPR=ON"
+            )
         endif()
         include(FetchContent)
         set(CPR_BUILD_TESTS OFF)
@@ -23,16 +26,23 @@ function(ems_add_influxdb)
         set(CURL_USE_LIBIDN2 OFF)
         set(CURL_BROTLI OFF)
         set(CURL_ZSTD OFF)
-        set(CURL_ZLIB OFF CACHE STRING "Optional curl compression dependency")
+        set(CURL_ZLIB
+            OFF
+            CACHE STRING "Optional curl compression dependency"
+        )
         set(BUILD_LIBCURL_DOCS OFF)
         set(BUILD_MISC_DOCS OFF)
         # Override cpr's curl URL with the official archive; retain its pinned checksum.
-        fetchcontent_declare(curl
+        fetchcontent_declare(
+            curl
             URL https://curl.se/download/curl-8.13.0.tar.xz
-            URL_HASH SHA256=4a093979a3c2d02de2fbc00549a32771007f2e78032c6faa5ecd2f7a9e152025)
-        fetchcontent_declare(ems_cpr
+            URL_HASH SHA256=4a093979a3c2d02de2fbc00549a32771007f2e78032c6faa5ecd2f7a9e152025
+        )
+        fetchcontent_declare(
+            ems_cpr
             URL https://codeload.github.com/libcpr/cpr/tar.gz/refs/tags/1.12.0
-            URL_HASH SHA256=f64b501de66e163d6a278fbb6a95f395ee873b7a66c905dd785eae107266a709)
+            URL_HASH SHA256=f64b501de66e163d6a278fbb6a95f395ee873b7a66c905dd785eae107266a709
+        )
         fetchcontent_makeavailable(ems_cpr)
         # The vendored client calls find_package even when cpr::cpr already exists.
         set(cpr_DIR "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/influxdb")
@@ -43,8 +53,10 @@ function(ems_add_influxdb)
     set(INFLUXCXX_TESTING OFF)
     set(INFLUXCXX_SYSTEMTEST OFF)
     set(INFLUXCXX_COVERAGE OFF)
-    add_subdirectory("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../third_party/influxdb-cxx"
-                     "${CMAKE_CURRENT_BINARY_DIR}/influxdb-cxx")
+    add_subdirectory(
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../third_party/influxdb-cxx"
+        "${CMAKE_CURRENT_BINARY_DIR}/influxdb-cxx"
+    )
     foreach(target IN ITEMS InfluxDB InfluxDB-Core InfluxDB-Internal InfluxDB-BoostSupport)
         target_compile_definitions(${target} PUBLIC INFLUXDB_STATIC_DEFINE)
     endforeach()

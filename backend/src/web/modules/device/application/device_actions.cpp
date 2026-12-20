@@ -329,7 +329,9 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
         root["config_revision"] = request.station.at("config_revision");
         request.station = std::move(root);
         request.put(DeviceTable::Device, request.station);
-        return {{{"station_device_id", id}, {"station_code", code}, {"station_name", name},
+        return {{{"station_device_id", id},
+                 {"station_code", code},
+                 {"station_name", name},
                  {"detached_drawings", detached}}};
     }
 

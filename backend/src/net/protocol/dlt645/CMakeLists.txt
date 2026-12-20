@@ -3,7 +3,9 @@ set(EMS_DLT645_ROOT "${EMS_BACKEND_ROOT}/third_party/dlt645")
 
 add_library(ems_dlt645_asio INTERFACE)
 target_include_directories(ems_dlt645_asio SYSTEM INTERFACE "${EMS_DLT645_ROOT}/third/asio/include")
-target_compile_definitions(ems_dlt645_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECATED ASIO_HAS_THREADS)
+target_compile_definitions(
+    ems_dlt645_asio INTERFACE ASIO_STANDALONE ASIO_NO_DEPRECATED ASIO_HAS_THREADS
+)
 if(WIN32)
     target_compile_definitions(ems_dlt645_asio INTERFACE _WIN32_WINNT=0x0A00)
     target_link_libraries(ems_dlt645_asio INTERFACE ws2_32 mswsock)
@@ -24,19 +26,30 @@ set_property(
              "${EMS_DLT645_ROOT}/include;${EMS_DLT645_ROOT}/third;${EMS_DLT645_ROOT}/src"
 )
 
-target_link_libraries(ems_dlt645_stack PUBLIC Threads::Threads PRIVATE ems_dlt645_asio)
+target_link_libraries(
+    ems_dlt645_stack
+    PUBLIC Threads::Threads
+    PRIVATE ems_dlt645_asio
+)
 
 get_directory_property(log_definitions COMPILE_DEFINITIONS)
 if(WIN32 AND "SPDLOG_WCHAR_FILENAMES" IN_LIST log_definitions)
     # 只调整构建副本，让上游日志初始化器适配统一的 spdlog 宽字符文件名。
     set(log_header "${EMS_DLT645_ROOT}/include/log/log_init.hpp")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${log_header}")
+    set_property(
+        DIRECTORY
+        APPEND
+        PROPERTY CMAKE_CONFIGURE_DEPENDS "${log_header}"
+    )
     file(READ "${log_header}" log_source)
-    string(REPLACE "(directory / filename).string()" "(directory / filename).native()"
-                   log_source "${log_source}")
+    string(REPLACE "(directory / filename).string()" "(directory / filename).native()" log_source
+                   "${log_source}"
+    )
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/include/log")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/include/log/log_init.hpp" "${log_source}")
-    target_include_directories(ems_dlt645_stack BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include")
+    target_include_directories(
+        ems_dlt645_stack BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/include"
+    )
 endif()
 
 set_target_properties(

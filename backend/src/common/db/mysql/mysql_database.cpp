@@ -15,12 +15,12 @@
 
 #include "../alarm/orm_alarm_repository.h"
 #include "../collector_commands.h"
-#include "../strategy.h"
-#include "../wiring.h"
 #include "../configuration/orm_device_config_repository.h"
 #include "../configuration/orm_device_management_store.h"
 #include "../identity/user_repository.h"
 #include "../runtime/transaction_database.h"
+#include "../strategy.h"
+#include "../wiring.h"
 
 namespace ems::database::mysql_rows {
 
@@ -747,8 +747,9 @@ core::Result<MySqlDatabaseContext> connect_mysql_database(const MySqlConnectionO
             return mysql_error_result(driver.orm.get_last_error_code(),
                                       core::WriteEffect::NotApplied, "wiring operation");
         });
-    return MySqlDatabaseContext{pool, repositories, repositories, device_config, management,
-                                identity, identity, commands, alarms, strategy, wiring};
+    return MySqlDatabaseContext{pool,       repositories, repositories, device_config,
+                                management, identity,     identity,     commands,
+                                alarms,     strategy,     wiring};
 }
 
 }  // namespace ems::database

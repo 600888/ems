@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Format owned C/C++, CMake and web sources using the repository rules."""
+"""Format owned C/C++, CMake, web and Python sources using the repository rules."""
 
 import argparse
 import difflib
@@ -14,50 +14,113 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL_TOOLS = ROOT / ".cache/format-tools"
 CPP_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".ipp", ".tpp"}
-WEB_SUFFIXES = {".vue", ".ts", ".tsx", ".js", ".jsx", ".css", ".scss", ".html"}
-EXCLUDED = {"third_party", "node_modules", "build", "doc_build", ".git", ".cache", ".rspress"}
+WEB_SUFFIXES = {
+    ".vue",
+    ".ts",
+    ".tsx",
+    ".mts",
+    ".cts",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".css",
+    ".scss",
+    ".html",
+}
+EXCLUDED = {
+    "third_party",
+    "node_modules",
+    "build",
+    "doc_build",
+    "dist",
+    "dist-ssr",
+    "coverage",
+    ".git",
+    ".cache",
+    ".rspress",
+    ".vite",
+    ".pnpm-store",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".ruff_cache",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".tox",
+    ".nox",
+    ".pen",
+    ".workbuddy",
+    "tmp",
+    "outputs",
+}
 
 
-def owned_files(directory):
+def owned_files():
     """Walk owned directories without traversing dependencies, outputs or symlinks."""
-    for parent, directories, files in os.walk(ROOT / directory, followlinks=False):
-        directories[:] = [name for name in directories
-                          if name not in EXCLUDED and not (Path(parent) / name).is_symlink()]
+    for parent, directories, files in os.walk(ROOT, followlinks=False):
+        parent = Path(parent)
+        directories[:] = [
+            name
+            for name in directories
+            if name not in EXCLUDED
+            and not (parent / name).is_symlink()
+            and parent / name != ROOT / "website/docs/public/raw"
+        ]
         for name in files:
-            path = Path(parent) / name
+            path = parent / name
             if not path.is_symlink():
                 yield path.relative_to(ROOT)
 
 
 def collect():
-    groups = {"cpp": [], "cmake": [], "web": []}
-    for directory in ("backend/include", "backend/src", "backend/tests", "backend/examples"):
-        groups["cpp"].extend(path for path in owned_files(directory) if path.suffix in CPP_SUFFIXES)
+    groups = {"cpp": [], "cmake": [], "web": [], "python": []}
+    for path in owned_files():
+        if path.suffix in {".py", ".pyi"}:
+            groups["python"].append(path)
+        elif path.parts[0] == "backend":
+            if path.name == "CMakeLists.txt" or path.suffix == ".cmake":
+                groups["cmake"].append(path)
+            elif path.suffix in CPP_SUFFIXES and path.parts[1] in {
+                "include",
+                "src",
+                "tests",
+                "examples",
+            }:
+                groups["cpp"].append(path)
+        elif path.suffix in WEB_SUFFIXES and (
+            path.parts[0] == "frontend"
+            or path.parts[:2] == ("website", "theme")
+            or path == Path("website/rspress.config.ts")
+        ):
+            groups["web"].append(path)
 
-    groups["cmake"] = [path for path in owned_files("backend")
-                       if path.name == "CMakeLists.txt" or path.suffix == ".cmake"]
     # This one file belongs to EMS and only wires up vendored projects.
-    groups["cmake"].append(Path("backend/third_party/CMakeLists.txt"))
-
-    for directory in ("frontend/src", "website/theme"):
-        groups["web"].extend(path for path in owned_files(directory) if path.suffix in WEB_SUFFIXES)
-    groups["web"].extend(map(Path, ("frontend/vite.config.ts", "frontend/index.html",
-                                    "website/rspress.config.ts")))
-    return {key: sorted(set(paths)) for key, paths in groups.items()}
+    glue = Path("backend/third_party/CMakeLists.txt")
+    if (ROOT / glue).is_file() and (ROOT / glue).resolve() == ROOT / glue:
+        groups["cmake"].append(glue)
+    return {key: sorted(paths) for key, paths in groups.items()}
 
 
 def commands(scope, env):
     if scope == "cpp":
         executable = os.environ.get("CLANG_FORMAT")
         if not executable:
-            local = LOCAL_TOOLS / "clang_format/data/bin" / (
-                "clang-format.exe" if os.name == "nt" else "clang-format")
+            local = (
+                LOCAL_TOOLS
+                / "clang_format/data/bin"
+                / ("clang-format.exe" if os.name == "nt" else "clang-format")
+            )
             executable = str(local) if local.is_file() else shutil.which("clang-format")
         if not executable:
-            raise RuntimeError("Install tools: python -m pip install -r scripts/requirements-format.txt")
+            raise RuntimeError(
+                "Install tools: python -m pip install -r scripts/requirements-format.txt"
+            )
         version = subprocess.check_output([executable, "--version"], env=env, text=True)
         if not re.search(r"\b22\.1\.8\b", version):
-            raise RuntimeError("clang-format 22.1.8 is required; set CLANG_FORMAT to that executable")
+            raise RuntimeError(
+                "clang-format 22.1.8 is required; set CLANG_FORMAT to that executable"
+            )
         return [executable, "--style=file"], ["-i"], ["--dry-run", "--Werror"]
 
     if scope == "cmake":
@@ -65,12 +128,32 @@ def commands(scope, env):
         subprocess.run([sys.executable, "-c", "import cmakelang"], env=env, check=True)
         return base, ["-i", "--"], ["--check", "--"]
 
+    if scope == "python":
+        local = LOCAL_TOOLS / "bin" / ("ruff.exe" if os.name == "nt" else "ruff")
+        ruff = [str(local)] if local.is_file() else [sys.executable, "-m", "ruff"]
+        version = subprocess.run(ruff + ["--version"], env=env, capture_output=True, text=True)
+        if version.returncode or version.stdout.strip() != "ruff 0.15.15":
+            raise RuntimeError(
+                "Ruff 0.15.15 is required. Install with: python -m pip install ruff==0.15.15"
+            )
+        return (
+            ruff + ["format", "--config", str(ROOT / "backend/python/pyproject.toml")],
+            ["--"],
+            ["--check", "--"],
+        )
+
     node = shutil.which("node")
     prettier = ROOT / "frontend/node_modules/prettier/bin/prettier.cjs"
     if not node or not prettier.is_file():
         raise RuntimeError("Install web tools: npm --prefix frontend ci")
-    base = [node, str(prettier), "--config", str(ROOT / ".prettierrc.json"),
-            "--ignore-path", str(ROOT / ".prettierignore")]
+    base = [
+        node,
+        str(prettier),
+        "--config",
+        str(ROOT / ".prettierrc.json"),
+        "--ignore-path",
+        str(ROOT / ".prettierignore"),
+    ]
     return base, ["--write"], ["--check"]
 
 
@@ -79,8 +162,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="check without modifying files")
     mode.add_argument("--diff", action="store_true", help="preview changes without modifying files")
-    parser.add_argument("--scope", choices=("all", "cpp", "cmake", "web"), default="all")
-    parser.add_argument("paths", nargs="*", help="optional owned files/directories, relative to repository")
+    parser.add_argument("--scope", choices=("all", "cpp", "cmake", "web", "python"), default="all")
+    parser.add_argument(
+        "paths", nargs="*", help="optional owned files/directories, relative to repository"
+    )
     args = parser.parse_args()
 
     groups = collect()
@@ -91,9 +176,14 @@ def main():
             if not path.is_relative_to(ROOT) or not path.exists():
                 parser.error(f"path is missing or outside the repository: {name}")
             selected.append(path)
-        groups = {key: [path for path in files
-                        if any((ROOT / path).is_relative_to(item) for item in selected)]
-                  for key, files in groups.items()}
+        groups = {
+            key: [
+                path
+                for path in files
+                if any((ROOT / path).is_relative_to(item) for item in selected)
+            ]
+            for key, files in groups.items()
+        }
 
     env = os.environ.copy()
     if LOCAL_TOOLS.is_dir():
@@ -113,23 +203,43 @@ def main():
         print(f"{scope}: {len(files)} files", flush=True)
         if args.diff:
             for path in files:
-                result = subprocess.run(base + (["--"] if scope == "cmake" else []) + [str(path)],
-                                        cwd=ROOT, env=env,
-                                        capture_output=True, text=True, encoding="utf-8")
+                before = (ROOT / path).read_text(encoding="utf-8")
+                # Ruff formats paths in place by default. Feed stdin to get a read-only preview.
+                if scope == "python":
+                    preview = ["--stdin-filename", str(path), "-"]
+                else:
+                    preview = (["--"] if scope == "cmake" else []) + [str(path)]
+                result = subprocess.run(
+                    base + preview,
+                    cwd=ROOT,
+                    env=env,
+                    input=before if scope == "python" else None,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
                 if result.returncode:
                     print(result.stderr, file=sys.stderr)
                     failed = True
                     continue
-                before = (ROOT / path).read_text(encoding="utf-8")
-                sys.stdout.writelines(difflib.unified_diff(
-                    before.splitlines(keepends=True), result.stdout.splitlines(keepends=True),
-                    fromfile=f"a/{path.as_posix()}", tofile=f"b/{path.as_posix()}"))
+                sys.stdout.writelines(
+                    difflib.unified_diff(
+                        before.splitlines(keepends=True),
+                        result.stdout.splitlines(keepends=True),
+                        fromfile=f"a/{path.as_posix()}",
+                        tofile=f"b/{path.as_posix()}",
+                    )
+                )
         else:
             # Bounded argument batches also work with Windows command line limits.
             for start in range(0, len(files), 20):
-                result = subprocess.run(base + (check if args.check else write) +
-                                        [str(path) for path in files[start:start + 20]],
-                                        cwd=ROOT, env=env)
+                result = subprocess.run(
+                    base
+                    + (check if args.check else write)
+                    + [str(path) for path in files[start : start + 20]],
+                    cwd=ROOT,
+                    env=env,
+                )
                 failed = failed or result.returncode != 0
     return int(failed)
 

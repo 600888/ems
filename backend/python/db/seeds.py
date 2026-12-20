@@ -54,9 +54,15 @@ def apply_seed(session: Session, kind: str) -> None:
                 if name == "cfg_device":
                     station = session.scalar(sa.select(Device).where(Device.node_kind == "station"))
                     values["parent_device_id"] = station.device_id
-                key = {"cfg_device": "device_id", "cfg_channel": "channel_id",
-                       "cfg_binding": "binding_id", "cfg_point_yc": "point_id"}[name]
-                existing = session.scalar(sa.select(model).where(getattr(model, key) == values[key]))
+                key = {
+                    "cfg_device": "device_id",
+                    "cfg_channel": "channel_id",
+                    "cfg_binding": "binding_id",
+                    "cfg_point_yc": "point_id",
+                }[name]
+                existing = session.scalar(
+                    sa.select(model).where(getattr(model, key) == values[key])
+                )
             else:
                 existing = session.scalar(
                     sa.select(model).where(

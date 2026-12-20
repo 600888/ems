@@ -10,7 +10,10 @@ if(HIREDIS_HEADER AND NOT EXISTS "${HIREDIS_HEADER}/hiredis/hiredis.h")
     unset(HIREDIS_HEADER CACHE)
     unset(HIREDIS_HEADER)
 endif()
-if(HIREDIS_LIB AND NOT TARGET "${HIREDIS_LIB}" AND NOT EXISTS "${HIREDIS_LIB}")
+if(HIREDIS_LIB
+   AND NOT TARGET "${HIREDIS_LIB}"
+   AND NOT EXISTS "${HIREDIS_LIB}"
+)
     unset(HIREDIS_LIB CACHE)
     unset(HIREDIS_LIB)
 endif()
@@ -27,15 +30,16 @@ if(NOT TARGET hiredis::hiredis)
 endif()
 
 if(EMS_FETCH_HIREDIS AND (NOT HIREDIS_HEADER OR NOT (TARGET hiredis::hiredis OR HIREDIS_LIB)))
-    message(STATUS "hiredis installation missing; building hiredis 1.3.0 with the current toolchain")
+    message(
+        STATUS "hiredis installation missing; building hiredis 1.3.0 with the current toolchain"
+    )
     include(Hiredis)
     ems_add_hiredis()
 endif()
 
 if(NOT HIREDIS_HEADER)
-    message(
-        FATAL_ERROR "hiredis >= 1.0 headers missing; set CMAKE_PREFIX_PATH / HIREDIS_HEADER "
-                    "or enable EMS_FETCH_HIREDIS"
+    message(FATAL_ERROR "hiredis >= 1.0 headers missing; set CMAKE_PREFIX_PATH / HIREDIS_HEADER "
+                        "or enable EMS_FETCH_HIREDIS"
     )
 endif()
 
@@ -48,9 +52,8 @@ if(TARGET hiredis::hiredis)
     target_link_libraries(ems_hiredis INTERFACE hiredis::hiredis)
 else()
     if(NOT HIREDIS_LIB)
-        message(
-            FATAL_ERROR "hiredis library missing; set CMAKE_PREFIX_PATH / HIREDIS_LIB "
-                        "or enable EMS_FETCH_HIREDIS"
+        message(FATAL_ERROR "hiredis library missing; set CMAKE_PREFIX_PATH / HIREDIS_LIB "
+                            "or enable EMS_FETCH_HIREDIS"
         )
     endif()
 

@@ -35,6 +35,12 @@ function(ems_add_hiredis)
     target_include_directories(hiredis SYSTEM PUBLIC $<BUILD_INTERFACE:${header_root}>)
 
     # redis-plus-plus 的查找脚本也能复用源码目标，无需查找尚未生成的库文件。
-    set(HIREDIS_HEADER "${header_root}" PARENT_SCOPE)
-    set(HIREDIS_LIB hiredis::hiredis PARENT_SCOPE)
+    set(HIREDIS_HEADER
+        "${header_root}"
+        PARENT_SCOPE
+    )
+    set(HIREDIS_LIB
+        hiredis::hiredis
+        PARENT_SCOPE
+    )
 endfunction()

@@ -40,8 +40,10 @@ function(ems_add_libmodbus)
         "${ems_libmodbus_BINARY_DIR}/traffic/modbus-rtu.c"
         "${ems_libmodbus_BINARY_DIR}/traffic/modbus-tcp.c"
     )
-    target_include_directories(ems_libmodbus_vendor PRIVATE
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/net/protocol/modbus")
+    target_include_directories(
+        ems_libmodbus_vendor
+        PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../src/net/protocol/modbus"
+    )
     target_include_directories(
         ems_libmodbus_vendor SYSTEM PUBLIC "${ems_libmodbus_SOURCE_DIR}/src"
                                            "${ems_libmodbus_BINARY_DIR}/include"

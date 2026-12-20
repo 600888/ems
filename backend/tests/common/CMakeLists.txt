@@ -74,7 +74,8 @@ if(_ems_test_mysql)
     )
     target_compile_definitions(test_ems_database_mysql_orm PRIVATE ORMPP_ENABLE_MYSQL)
     target_link_libraries(
-        test_ems_database_mysql_orm PRIVATE ${EMS_DATABASE_MYSQL_LIBRARY} gtest_main Threads::Threads
+        test_ems_database_mysql_orm PRIVATE ${EMS_DATABASE_MYSQL_LIBRARY} gtest_main
+                                            Threads::Threads
     )
     set_target_properties(
         test_ems_database_mysql test_ems_database_mysql_orm

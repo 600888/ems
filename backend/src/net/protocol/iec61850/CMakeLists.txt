@@ -36,25 +36,41 @@ set_target_properties(iec61850 PROPERTIES OUTPUT_NAME ems_iec61850_stack)
 # 入库栈在分段报告分支误置 hasSequenceNumber，导致 hasSubSeqNum 永远为 false。
 # 修正构建副本，保持公开 getter 语义；原始第三方文件不变。
 set(report_source "${EMS_LIBIEC61850_ROOT}/src/iec61850/client/client_report.c")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${report_source}")
+set_property(
+    DIRECTORY
+    APPEND
+    PROPERTY CMAKE_CONFIGURE_DEPENDS "${report_source}"
+)
 file(READ "${report_source}" report_code)
 string(REPLACE "\r\n" "\n" report_code "${report_code}")
-set(segment_flag "matchingReport->moreSegementsFollow = MmsValue_getBoolean(moreSegmentsFollow);\n        }\n\n        matchingReport->hasSequenceNumber = true;")
-string(REPLACE "${segment_flag}"
-    "matchingReport->moreSegementsFollow = MmsValue_getBoolean(moreSegmentsFollow);\n        }\n\n        matchingReport->hasSubSequenceNumber = true;"
-    report_code "${report_code}")
+set(segment_flag
+    "matchingReport->moreSegementsFollow = MmsValue_getBoolean(moreSegmentsFollow);\n        }\n\n        matchingReport->hasSequenceNumber = true;"
+)
+string(
+    REPLACE
+        "${segment_flag}"
+        "matchingReport->moreSegementsFollow = MmsValue_getBoolean(moreSegmentsFollow);\n        }\n\n        matchingReport->hasSubSequenceNumber = true;"
+        report_code
+        "${report_code}"
+)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/client_report.c" "${report_code}")
 get_target_property(stack_sources iec61850 SOURCES)
 list(REMOVE_ITEM stack_sources "./iec61850/client/client_report.c")
 list(APPEND stack_sources "${CMAKE_CURRENT_BINARY_DIR}/client_report.c")
 set_property(TARGET iec61850 PROPERTY SOURCES "${stack_sources}")
 if(MSVC)
-    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/client_report.c" PROPERTIES LANGUAGE CXX)
+    set_source_files_properties(
+        "${CMAKE_CURRENT_BINARY_DIR}/client_report.c" PROPERTIES LANGUAGE CXX
+    )
 endif()
 if(WIN32)
     # 只改构建目录中的 HAL 副本，使监听端口独占；第三方源码保持原样。
     set(socket_source "${EMS_LIBIEC61850_ROOT}/hal/socket/win32/socket_win32.c")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${socket_source}")
+    set_property(
+        DIRECTORY
+        APPEND
+        PROPERTY CMAKE_CONFIGURE_DEPENDS "${socket_source}"
+    )
     file(READ "${socket_source}" socket_code)
     string(REPLACE "SO_REUSEADDR" "SO_EXCLUSIVEADDRUSE" socket_code "${socket_code}")
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/socket_win32.c" "${socket_code}")
@@ -63,23 +79,27 @@ if(WIN32)
     list(APPEND hal_sources "${CMAKE_CURRENT_BINARY_DIR}/socket_win32.c")
     set_property(TARGET hal PROPERTY SOURCES "${hal_sources}")
     if(MSVC)
-        set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/socket_win32.c" PROPERTIES LANGUAGE CXX)
+        set_source_files_properties(
+            "${CMAKE_CURRENT_BINARY_DIR}/socket_win32.c" PROPERTIES LANGUAGE CXX
+        )
     endif()
 endif()
 
 add_library(ems_libiec61850 INTERFACE)
 target_link_libraries(ems_libiec61850 INTERFACE iec61850 Threads::Threads)
 target_include_directories(
-    ems_libiec61850 SYSTEM INTERFACE
-    "${EMS_LIBIEC61850_ROOT}/src/iec61850/inc"
-    "${EMS_LIBIEC61850_ROOT}/src/mms/inc"
-    "${EMS_LIBIEC61850_ROOT}/src/common/inc"
-    "${EMS_LIBIEC61850_ROOT}/src/logging"
-    "${EMS_LIBIEC61850_ROOT}/hal/inc"
+    ems_libiec61850 SYSTEM
+    INTERFACE "${EMS_LIBIEC61850_ROOT}/src/iec61850/inc" "${EMS_LIBIEC61850_ROOT}/src/mms/inc"
+              "${EMS_LIBIEC61850_ROOT}/src/common/inc" "${EMS_LIBIEC61850_ROOT}/src/logging"
+              "${EMS_LIBIEC61850_ROOT}/hal/inc"
 )
 foreach(target IN ITEMS iec61850 hal)
-    set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON
-                          C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+    set_target_properties(
+        ${target}
+        PROPERTIES POSITION_INDEPENDENT_CODE ON
+                   C_VISIBILITY_PRESET hidden
+                   CXX_VISIBILITY_PRESET hidden
+    )
 endforeach()
 if(WIN32)
     target_link_libraries(ems_libiec61850 INTERFACE ws2_32 iphlpapi bcrypt)
@@ -87,8 +107,10 @@ endif()
 
 add_library(ems_iec61850_core STATIC iec61850_protocol.cpp mms_server.cpp)
 target_include_directories(ems_iec61850_core PUBLIC "${EMS_BACKEND_ROOT}/include")
-target_include_directories(ems_iec61850_core SYSTEM PRIVATE
-    "${EMS_BACKEND_ROOT}/third_party/libmodbuspp/3rdparty/json/single_include")
+target_include_directories(
+    ems_iec61850_core SYSTEM
+    PRIVATE "${EMS_BACKEND_ROOT}/third_party/libmodbuspp/3rdparty/json/single_include"
+)
 target_link_libraries(ems_iec61850_core PRIVATE ems_libiec61850)
 
 add_library(proto_iec61850 MODULE iec61850_plugin.cpp)
@@ -96,39 +118,65 @@ target_include_directories(proto_iec61850 PRIVATE "${EMS_BACKEND_ROOT}/include")
 target_compile_definitions(proto_iec61850 PRIVATE EMS_BUILD_PROTOCOL_PLUGIN)
 target_link_libraries(proto_iec61850 PRIVATE ems_iec61850_core)
 foreach(target IN ITEMS ems_iec61850_core proto_iec61850)
-    set_target_properties(${target} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES
-        CXX_EXTENSIONS NO POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden
-        VISIBILITY_INLINES_HIDDEN YES)
+    set_target_properties(
+        ${target}
+        PROPERTIES CXX_STANDARD 17
+                   CXX_STANDARD_REQUIRED YES
+                   CXX_EXTENSIONS NO
+                   POSITION_INDEPENDENT_CODE ON
+                   CXX_VISIBILITY_PRESET hidden
+                   VISIBILITY_INLINES_HIDDEN YES
+    )
 endforeach()
-set_target_properties(proto_iec61850 PROPERTIES
-    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+set_target_properties(
+    proto_iec61850 PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+                              RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib"
+)
 if(WIN32)
     set_target_properties(proto_iec61850 PROPERTIES PREFIX "")
     if(CMAKE_SIZEOF_VOID_P EQUAL 4)
         target_sources(proto_iec61850 PRIVATE iec61850_plugin.def)
     endif()
 elseif(APPLE)
-    set_target_properties(proto_iec61850 PROPERTIES SUFFIX ".so"
-        INSTALL_RPATH "@loader_path;@loader_path/deps")
+    set_target_properties(
+        proto_iec61850 PROPERTIES SUFFIX ".so" INSTALL_RPATH "@loader_path;@loader_path/deps"
+    )
 else()
     set_target_properties(proto_iec61850 PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/deps")
 endif()
 
-install(TARGETS proto_iec61850 LIBRARY DESTINATION plugins/iec61850/1.0.0
-        RUNTIME DESTINATION plugins/iec61850/1.0.0)
+install(
+    TARGETS proto_iec61850
+    LIBRARY DESTINATION plugins/iec61850/1.0.0
+    RUNTIME DESTINATION plugins/iec61850/1.0.0
+)
 install(FILES "${EMS_BACKEND_ROOT}/include/net/protocol/iec61850_protocol.h"
-        DESTINATION include/net/protocol)
-install(FILES "${EMS_LIBIEC61850_ROOT}/COPYING" DESTINATION plugins/iec61850/1.0.0
-        RENAME LICENSE.libiec61850)
-file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/manifest-$<CONFIG>.json" CONTENT
-    "{\n  \"plugin_id\": \"iec61850\",\n  \"package_version\": \"1.0.0\",\n  \"abi_major\": 1,\n  \"binary\": \"$<TARGET_FILE_NAME:proto_iec61850>\",\n  \"protocols\": [\"IEC61850\"],\n  \"roles\": [\"client\", \"server_readonly\"],\n  \"services\": [\"read\", \"dataset_read\", \"reports\", \"attribute_write\", \"control\", \"server_readonly\"],\n  \"tls\": false\n}\n")
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest-$<CONFIG>.json"
-        DESTINATION plugins/iec61850/1.0.0 RENAME manifest.json)
+        DESTINATION include/net/protocol
+)
+install(
+    FILES "${EMS_LIBIEC61850_ROOT}/COPYING"
+    DESTINATION plugins/iec61850/1.0.0
+    RENAME LICENSE.libiec61850
+)
+file(
+    GENERATE
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/manifest-$<CONFIG>.json"
+    CONTENT
+        "{\n  \"plugin_id\": \"iec61850\",\n  \"package_version\": \"1.0.0\",\n  \"abi_major\": 1,\n  \"binary\": \"$<TARGET_FILE_NAME:proto_iec61850>\",\n  \"protocols\": [\"IEC61850\"],\n  \"roles\": [\"client\", \"server_readonly\"],\n  \"services\": [\"read\", \"dataset_read\", \"reports\", \"attribute_write\", \"control\", \"server_readonly\"],\n  \"tls\": false\n}\n"
+)
+install(
+    FILES "${CMAKE_CURRENT_BINARY_DIR}/manifest-$<CONFIG>.json"
+    DESTINATION plugins/iec61850/1.0.0
+    RENAME manifest.json
+)
 if(EMS_PROTOCOL_RUNTIME_DEPENDENCIES)
-    add_custom_command(TARGET proto_iec61850 POST_BUILD
+    add_custom_command(
+        TARGET proto_iec61850
+        POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${EMS_PROTOCOL_RUNTIME_DEPENDENCIES}
-                "$<TARGET_FILE_DIR:proto_iec61850>" COMMAND_EXPAND_LISTS)
+                "$<TARGET_FILE_DIR:proto_iec61850>"
+        COMMAND_EXPAND_LISTS
+    )
     if(WIN32)
         install(FILES ${EMS_PROTOCOL_RUNTIME_DEPENDENCIES} DESTINATION plugins/iec61850/1.0.0)
     else()

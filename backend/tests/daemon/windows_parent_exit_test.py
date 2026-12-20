@@ -23,7 +23,9 @@ def worker(root, descendant=False):
         subprocess.Popen(
             [sys.executable, str(Path(__file__).resolve()), "--descendant", str(root)],
             creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
     marker = "descendant.pid" if descendant else "worker.pid"
     (root / marker).write_text(str(os.getpid()))
@@ -49,12 +51,15 @@ def run(daemon, scenario):
         for single_instance in (True, False):
             work = root / str(single_instance)
             work.mkdir()
-            processes.append({
-                "name": "test_parent_exit_" + uuid.uuid4().hex,
-                "cmd": sys.executable,
-                "args": [str(Path(__file__).resolve()), "--worker", str(work)],
-                "singleInstance": single_instance, "start": {"cnt": 1},
-            })
+            processes.append(
+                {
+                    "name": "test_parent_exit_" + uuid.uuid4().hex,
+                    "cmd": sys.executable,
+                    "args": [str(Path(__file__).resolve()), "--worker", str(work)],
+                    "singleInstance": single_instance,
+                    "start": {"cnt": 1},
+                }
+            )
         config = root / "conf/proc_manage.json"
         # Keep the shutdown budget longer than the usual OS console-close deadline.
         config.write_text(json.dumps({"stopTimeout": 15, "processes": processes}))
@@ -67,8 +72,10 @@ def run(daemon, scenario):
                 process = subprocess.Popen(
                     [str(daemon), "--config", str(config)],
                     env={**os.environ, "EMS_ROOT": str(root)},
-                    stdout=stream, stderr=stream,
-                    creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup,
+                    stdout=stream,
+                    stderr=stream,
+                    creationflags=subprocess.CREATE_NEW_CONSOLE,
+                    startupinfo=startup,
                 )
                 for single_instance in (True, False):
                     for marker in ("worker.pid", "descendant.pid"):
@@ -89,7 +96,8 @@ def run(daemon, scenario):
                 process.wait(timeout=20)
                 for handle in handles:
                     assert kernel.WaitForSingleObject(handle, 5000) == 0, (
-                        "managed child or detached descendant survived daemon exit")
+                        "managed child or detached descendant survived daemon exit"
+                    )
             print("PASS", scenario)
         except BaseException:
             print(output.read_text(errors="replace"), file=sys.stderr)

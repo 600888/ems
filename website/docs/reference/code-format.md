@@ -1,6 +1,6 @@
 # 代码格式化规范（clang-format）
 
-本文说明 `backend/` 下 C/C++ 代码的格式化规则、工具链接入方式和已知边界。规则以仓库根目录 `.clang-format` 为准。全项目入口同时处理自有 CMake 和前端源码，用法以仓库根目录 README 的“代码格式化”为准。
+本文说明 `backend/` 下 C/C++ 代码的格式化规则、工具链接入方式和已知边界。规则以仓库根目录 `.clang-format` 为准。全项目入口同时处理自有 CMake、前端和 Python 源码。
 
 ## 适用范围
 
@@ -30,15 +30,17 @@ python -m pip install clang-format==22.1.8
 在仓库根目录执行：
 
 ```bash
-python -m pip install --target .cache/format-tools -r scripts/requirements-format.txt
+python -m pip install --upgrade --target .cache/format-tools -r scripts/requirements-format.txt
 npm --prefix frontend ci
 python scripts/format.py
 python scripts/format.py --check
 python scripts/format.py --diff
 python scripts/format.py --scope cpp backend/src/web
+python scripts/format.py --scope web
+python scripts/format.py --scope python
 ```
 
-入口只收集自有源码，跳过依赖、构建与缓存目录；CMake 使用 `.cmake-format.yaml`，Vue/TS/CSS 使用 `.prettierrc.json`。仅格式化前端可执行 `npm --prefix frontend run format`。
+默认就地格式化全部自有源码，包含未暂存文件，跳过依赖、构建与缓存目录。`--check` 仅检查，`--diff` 仅预览差异。C/C++、前端和 Python 使用下方提交门禁的同一套规则。手动全量运行还会使用 `.cmake-format.yaml` 格式化自有 CMake 文件。
 
 ### 既有 Bash 脚本（仅 C/C++）
 
@@ -65,11 +67,23 @@ make format-check    # 仅检查
 
 ### 提交前检查
 
+按仓库根目录 README 的「提交前自动格式化」安装依赖和 Git 钩子。每次 `git commit` 时，pre-commit 按 `.pre-commit-config.yaml` 对暂存文件执行以下操作。
+
+| 工具 | 文件范围 | 配置 |
+| --- | --- | --- |
+| clang-format | 后端自有 C/C++ 源码和头文件 | 复用 `scripts/format.py --scope cpp` 和根目录 `.clang-format` |
+| Prettier | `frontend/` 下的 Vue、JS/TS、样式和 HTML，包括开发脚本和测试，以及 `website/theme/` 和 Rspress 配置 | 使用前端安装的 Prettier 和根目录 `.prettierrc.json`、`.prettierignore` |
+| Ruff | 自有 `.py` 和 `.pyi` 文件，包括后端测试和仓库脚本 | `backend/python/pyproject.toml`，行宽 100 |
+
+门禁跳过第三方依赖、构建输出和缓存目录。格式化作用于暂存文件的完整内容。pre-commit 会临时保存未暂存的改动，结束后恢复。如果恢复时与格式化结果冲突，pre-commit 会撤销自动格式化并恢复原改动。
+
 ```bash
-git diff --name-only --cached --diff-filter=ACM \
-  | grep -E '\.(h|hpp|c|cc|cpp)$' \
-  | xargs -r ./scripts/format.sh --check
+python -m pre_commit run      # 提前运行提交门禁
+git diff                      # 查看自动修改
+git add -p                    # 选择需要暂存的改动
 ```
+
+工具改写文件后需要重新暂存并再次提交。若工具执行失败，请先按报错修复环境或源码。
 
 ## 规则说明
 

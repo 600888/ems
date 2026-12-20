@@ -15,13 +15,8 @@ target_include_directories(
 )
 
 target_link_libraries(
-    data_collect_example
-    PRIVATE net_collect
-            net_para_loader
-            ems_database_mysql
-            ems_database_configuration
-            ems::rtdb
-            Threads::Threads
+    data_collect_example PRIVATE net_collect net_para_loader ems_database_mysql
+                                 ems_database_configuration ems::rtdb Threads::Threads
 )
 
 set_target_properties(data_collect_example PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES)

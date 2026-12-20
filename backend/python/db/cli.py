@@ -61,8 +61,12 @@ def parser() -> argparse.ArgumentParser:
         action.add_argument("--sql", action="store_true", help="emit SQL without connecting")
         action.add_argument("--dialect", choices=("sqlite", "mysql", "postgresql"))
     actions.add_parser("current")
-    actions.add_parser("ensure-wiring", help="add the missing wiring table to an existing Web database")
-    actions.add_parser("ensure-strategy", help="add missing strategy tables to an existing EMS database")
+    actions.add_parser(
+        "ensure-wiring", help="add the missing wiring table to an existing Web database"
+    )
+    actions.add_parser(
+        "ensure-strategy", help="add missing strategy tables to an existing EMS database"
+    )
     actions.add_parser("history")
     actions.add_parser("check", help="compare ORM schema to database (read only)")
     seed = actions.add_parser("seed", help="insert catalog, demo or Web initialization data")
