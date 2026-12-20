@@ -8,11 +8,8 @@
 #include "web/modules/device/application/device_service.h"
 #include "web/modules/history/history_service.h"
 
-namespace ems::rtdb {
-class RuntimeCatalog;
-}
-
 namespace ems::web {
+struct MonitorCatalog;
 
 struct RuntimeOptions {
     std::string realtime_config;
@@ -54,7 +51,7 @@ class RuntimeService {
      * @param[in] request 已授权且持有站根共享锁的读事务。
      * @return 当前站的运行目录；读取失败或超时时抛出 ApiError。
      */
-    std::shared_ptr<const rtdb::RuntimeCatalog> catalog(const DeviceRequest& request);
+    std::shared_ptr<const MonitorCatalog> catalog(const DeviceRequest& request);
 
     database::MySqlDatabaseContext database_;
     RuntimeOptions options_;
@@ -63,6 +60,6 @@ class RuntimeService {
     std::shared_ptr<rtdb::CommandClient> command_client_;
     std::timed_mutex catalog_mutex_;
     std::string catalog_station_id_;
-    std::shared_ptr<const rtdb::RuntimeCatalog> catalog_;
+    std::shared_ptr<const MonitorCatalog> catalog_;
 };
 }  // namespace ems::web

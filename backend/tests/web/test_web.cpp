@@ -653,6 +653,94 @@ TEST_F(WebDevice, CommandsUseThreeSecondDeadlineAndKeepClientDeadline) {
 }
 #endif
 
+TEST_F(WebDevice, DashboardReadsOnlyAuthorizedUniqueTelemetryAndReloadsBindings) {
+    bind_protocol("modbus");
+    sql("UPDATE cfg_device SET enabled=1; UPDATE cfg_channel SET enabled=1;"
+        "UPDATE cfg_binding SET enabled=1;");
+    auto tx = take(db.database->begin(context()));
+    auto add = [&](std::string code, std::string name, std::string unit) {
+        CfgPointYcRow p;
+        p.point_id = p.code = code;
+        p.name = name;
+        p.owner_device_id = "hvac01";
+        p.binding_id = "binding01";
+        p.value_type = "double";
+        p.unit = unit;
+        take(db.device_management->put(*tx, p, context()));
+    };
+    add("PV_POWER", "光伏功率", "kW");
+    add("meter", "并网有功", "kW");
+    add("storage_power", "储能功率", "W");
+    add("load_power", "负载功率", "MW");
+    add("soc", "全站 SOC", "%");
+    add("soc2", "全站 SOC", "%");
+    add("soh", "电池健康度", "%");
+    add("bus_voltage", "母线电压", "V");
+    add("charge_today", "今日充电量", "kWh");
+    add("grid_frequency", "电网频率", "kW");
+    take(tx->commit(context()));
+    const std::map<std::string, double> values{
+        {"PV_POWER", 8600}, {"meter", 1600}, {"storage_power", -2400000}, {"load_power", 4.6},
+        {"soc", 72.5},      {"soh", 101},    {"bus_voltage", 10260},      {"charge_today", 16000}};
+    int reads = 0;
+    bool stale = false;
+    RuntimeService runtime(db, {}, [&](const auto& kind, const auto& id, const auto&) {
+        ++reads;
+        EXPECT_EQ(kind, "yc");
+        return core::Result<std::string>{
+            Json{{"value", values.at(id)},
+                 {"quality", 0},
+                 {"timestamp", stale && id == "meter" ? 1 : core::now_utc_micros() / 1000}}
+                .dump()};
+    });
+    const std::string path = "/api/monitor/dashboard";
+    Json body = {{"device_id", "station"}};
+    Principal limited{"operator", {"monitor.read"}, {"station"}, {"hvac01"}};
+    EXPECT_THROW(runtime.execute(path, body, limited, context()), ApiError);
+    Principal denied{"operator", {"history.read"}, {"station"}, {"station"}};
+    EXPECT_THROW(runtime.execute(path, body, denied, context()), ApiError);
+    EXPECT_THROW(runtime.execute(path, {{"device_id", "hvac01"}}, actor, context()), ApiError);
+    body["bindings"] = {{"soc", {{"device", "hvac01"}, {"point", "soc"}, {"reverse", true}}}};
+    EXPECT_THROW(runtime.execute(path, body, actor, context()), ApiError);
+    EXPECT_EQ(reads, 0);
+    body["bindings"] = Json::object();
+    auto query = [&] { return runtime.execute(path, body, actor, context()).data.at("metrics"); };
+    auto m = query();
+    EXPECT_EQ(m["pv"]["value"], 8.6);
+    EXPECT_EQ(m["grid"]["value"], -1.6);
+    EXPECT_EQ(m["grid"]["source"]["scale"], -0.001);
+    EXPECT_EQ(m["storage"]["value"], -2.4);
+    EXPECT_EQ(m["load"]["value"], 4.6);
+    EXPECT_EQ(m["soc"]["quality"], "ambiguous");
+    EXPECT_EQ(m["soh"]["quality"], "invalid");
+    EXPECT_EQ(m["frequency"]["quality"], "unit_mismatch");
+    EXPECT_EQ(m["voltage"]["value"], 10.26);
+    EXPECT_EQ(m["charge"]["value"], 16);
+    EXPECT_EQ(m["feed"]["quality"], "unbound");
+    EXPECT_EQ(reads, 7);
+    body["bindings"] = {{"soc", {{"device", "hvac01"}, {"point", "soc"}}},
+                        {"grid", {{"device", "hvac01"}, {"point", "meter"}}},
+                        {"peak", {{"device", "hvac01"}, {"point", "meter"}}},
+                        {"pv", {{"device", "other"}, {"point", "PV_POWER"}}}};
+    m = query();
+    EXPECT_EQ(m["soc"]["value"], 72.5);
+    EXPECT_EQ(m["grid"]["value"], 1.6);
+    EXPECT_EQ(m["pv"]["quality"], "unresolved");
+    EXPECT_EQ(reads, 14);
+    body["bindings"]["grid"]["reverse"] = true;
+    EXPECT_EQ(query()["grid"]["value"], -1.6);
+    stale = true;
+    m = query();
+    EXPECT_EQ(m["grid"]["quality"], "stale");
+    EXPECT_TRUE(m["grid"]["value"].is_null());
+    EXPECT_EQ(m["load"]["value"], 4.6);
+    sql("UPDATE cfg_channel SET enabled=0;"
+        "UPDATE cfg_device SET config_revision=config_revision+1 WHERE device_id='station';");
+    const auto before = reads;
+    EXPECT_EQ(query()["grid"]["quality"], "disabled");
+    EXPECT_EQ(reads, before);
+}
+
 TEST_F(WebDevice, RuntimeSamplesAreAuthorizedFreshAndNeverFabricated) {
     execute("/api/devices/create", create());
     execute("/api/bindings/create", {{"device_id", "hvac01"},

@@ -2,25 +2,21 @@
 
 #include <common/core/time.h>
 #include <rtdb/client/point_client.h>
-#include <rtdb/model/configuration_catalog.h>
 
 #include <algorithm>
 #include <cmath>
 
+#include "dashboard.h"
 #include "web/modules/history/history_service.h"
 #include "web/modules/identity/application/authorization_service.h"
 
 namespace ems::web {
 namespace {
-Json point_sample(const Json& point, const std::string& kind,
-                  const RuntimeService::ReadPoint& reader, const core::CallContext& ctx,
-                  bool device_enabled, int default_stale_ms) {
-    Json result = {{"definition", public_row(point)}, {"sample", nullptr}, {"quality", "missing"}};
-    if (point.at("enabled") == 0 || !device_enabled) {
-        result["quality"] = "disabled";
-        return result;
-    }
-    auto read = reader(kind, point.at("point_id"), ctx);
+Json read_sample(const std::string& id, const std::string& kind,
+                 const RuntimeService::ReadPoint& reader, const core::CallContext& ctx,
+                 std::int64_t stale_ms) {
+    Json result = {{"sample", nullptr}, {"quality", "missing"}};
+    auto read = reader(kind, id, ctx);
     if (!core::is_ok(read)) {
         if (core::error_of(read).code != core::ErrorCode::NotFound) fail(core::error_of(read));
         return result;
@@ -31,8 +27,6 @@ Json point_sample(const Json& point, const std::string& kind,
         throw ApiError(503, "CorruptData", "invalid_realtime_sample");
     const auto now = core::now_utc_micros() / 1000;
     const auto timestamp = sample.at("timestamp").get<std::int64_t>();
-    const auto configured_stale = point.value("stale_after_ms", 60000);
-    const auto stale_ms = configured_stale > 0 ? configured_stale : default_stale_ms;
     const bool stale =
         timestamp <= 0 || timestamp > now + 300000 || (stale_ms > 0 && now - timestamp > stale_ms);
     result["sample"] = {{"value", sample.at("value")},
@@ -42,6 +36,28 @@ Json point_sample(const Json& point, const std::string& kind,
         if (sample.contains(key)) result["sample"][key] = sample.at(key);
     result["quality"] = stale ? "stale" : sample.at("quality") == 0 ? "good" : "invalid";
     return result;
+}
+
+Json point_sample(const Json& point, const std::string& kind,
+                  const RuntimeService::ReadPoint& reader, const core::CallContext& ctx,
+                  bool device_enabled, int default_stale_ms) {
+    const auto stale = point.value("stale_after_ms", 60000);
+    Json result = {{"sample", nullptr}, {"quality", "disabled"}};
+    if (point.at("enabled") != 0 && device_enabled)
+        result = read_sample(point.at("point_id"), kind, reader, ctx,
+                             stale > 0 ? stale : default_stale_ms);
+    result["definition"] = public_row(point);
+    return result;
+}
+
+RuntimeService::ReadPoint open_reader(const RuntimeOptions& options, const MonitorCatalog& catalog,
+                                      const core::CallContext& ctx) {
+    if (catalog.runtime->scope().code != options.scope_code)
+        throw ApiError(503, "NotReady", "realtime_scope_mismatch");
+    auto realtime = take(rtdb::PointClient::open(options.realtime_config, catalog.runtime, ctx));
+    return [realtime = std::move(realtime)](const auto& kind, const auto& id, const auto& context) {
+        return realtime->readPointJson(kind, id, context);
+    };
 }
 }  // namespace
 
@@ -59,7 +75,7 @@ RuntimeService::RuntimeService(database::MySqlDatabaseContext database, RuntimeO
     }
 }
 
-std::shared_ptr<const rtdb::RuntimeCatalog> RuntimeService::catalog(const DeviceRequest& request) {
+std::shared_ptr<const MonitorCatalog> RuntimeService::catalog(const DeviceRequest& request) {
     const auto& ctx = request.context;
     const auto station_id = request.station.at("device_id").get<std::string>();
     const auto revision = std::to_string(request.station.at("config_revision").get<std::int64_t>());
@@ -67,14 +83,13 @@ std::shared_ptr<const rtdb::RuntimeCatalog> RuntimeService::catalog(const Device
     if (!lock.try_lock_until(ctx.deadline) || core::has_expired(ctx))
         throw ApiError(504, "DeadlineExceeded", "deadline_exceeded", "NotApplicable");
 
-    if (catalog_ && catalog_station_id_ == station_id && catalog_->configVersion() == revision &&
-        catalog_->scope().code == request.station.at("code"))
+    if (catalog_ && catalog_station_id_ == station_id &&
+        catalog_->runtime->configVersion() == revision &&
+        catalog_->runtime->scope().code == request.station.at("code"))
         return catalog_;
 
     auto records = take(database_.device_config->load_configuration(*request.transaction, ctx));
-    auto current = take(rtdb::configuration_catalog(records));
-    if (current->scope().code != options_.scope_code)
-        throw ApiError(503, "NotReady", "realtime_scope_mismatch");
+    auto current = std::make_shared<MonitorCatalog>(records);
 
     catalog_station_id_ = station_id;
     catalog_ = std::move(current);
@@ -113,6 +128,23 @@ DeviceResult RuntimeService::execute(const std::string& path, const Json& body,
         return HistoryService(database_, history_reader_, options_.timeseries_config)
             .execute(body, actor, ctx);
     DeviceRequest request(database_, actor, ctx, false);
+    if (path == "/api/monitor/dashboard") {
+        request.principal.require("monitor.read");
+        fields(body, {"device_id", "bindings"});
+        const auto station = request.station.at("device_id").get<std::string>();
+        if (text(body, "device_id") != station) throw ApiError(404, "NotFound", "device_not_found");
+        request.device(station);
+        const auto current = catalog(request);
+        auto reader = reader_;
+        auto metrics = dashboard_metrics(
+            *current, body.value("bindings", Json::object()), [&](const rtdb::RuntimePoint& point) {
+                if (!reader) reader = open_reader(options_, *current, ctx);
+                return read_sample(point.point_id.value(), "yc", reader, ctx, point.stale_after_ms);
+            });
+        return request.finish({{{"station_device_id", station},
+                                {"metrics", std::move(metrics)},
+                                {"queried_at_ms", core::now_utc_micros() / 1000}}});
+    }
     const auto owner = request.device(text(body, "device_id"));
     auto commands = [&] {
         if (command_client_) return command_client_;
@@ -207,14 +239,7 @@ DeviceResult RuntimeService::execute(const std::string& path, const Json& body,
         device_enabled && std::any_of(result.at("items").begin(), result.at("items").end(),
                                       [](const auto& point) { return point.at("enabled") != 0; });
     auto reader = reader_;
-    if (!reader && needs_samples) {
-        auto realtime =
-            take(rtdb::PointClient::open(options_.realtime_config, catalog(request), ctx));
-        reader = [realtime = std::move(realtime)](const auto& kind, const auto& id,
-                                                  const auto& context) {
-            return realtime->readPointJson(kind, id, context);
-        };
-    }
+    if (!reader && needs_samples) reader = open_reader(options_, *catalog(request), ctx);
     Json items = Json::array();
     for (const auto& point : result.at("items"))
         items.push_back(point_sample(point, kind, reader, ctx, device_enabled,

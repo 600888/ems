@@ -16,10 +16,14 @@ const route = useRoute(),
   router = useRouter()
 const monitor = useMonitorStore()
 const auth = useAuthStore()
+const navigation = computed(() =>
+  monitorNav.filter((item) => item.key !== 'dashboard' || auth.canDashboard),
+)
 const alarm = useAlarmStore()
 const inAlarms = computed(() => route.path.startsWith('/alarms'))
 const inStrategy = computed(() => route.name === 'strategy')
 const inWiring = computed(() => route.name === 'wiring')
+const inDashboard = computed(() => route.name === 'dashboard')
 const serviceLabel = computed(() =>
   inAlarms.value
     ? alarm.error
@@ -56,15 +60,17 @@ function go(to?: string) {
       aria-label="前台导航"
     >
       <button
-        v-for="item in monitorNav"
+        v-for="item in navigation"
         :key="item.key"
         :disabled="!item.to"
         :title="!item.to ? '尚未接通' : undefined"
         type="button"
         class="flex h-full items-center gap-2 border-b-2 text-body"
         :class="
+          (item.key === 'dashboard' && inDashboard) ||
           (item.key === 'monitor' &&
             route.path.startsWith('/monitor') &&
+            !inDashboard &&
             !inStrategy &&
             !inWiring) ||
           (item.key === 'wiring' && inWiring) ||
@@ -90,7 +96,7 @@ function go(to?: string) {
       <template #dropdown
         ><el-dropdown-menu
           ><el-dropdown-item
-            v-for="item in monitorNav.filter((item) => item.to)"
+            v-for="item in navigation.filter((item) => item.to)"
             :key="item.key"
             :command="item.to"
             >{{ item.label }}</el-dropdown-item
@@ -101,12 +107,12 @@ function go(to?: string) {
     <div class="flex-1" />
     <div class="flex min-w-0 shrink-0 items-center gap-2 sm:gap-4">
       <span
-        v-if="!admin && !inStrategy && !inWiring"
+        v-if="!admin && !inStrategy && !inWiring && !inDashboard"
         class="hidden rounded-[5px] border border-line bg-panel px-3 py-2 text-small text-muted 2xl:inline-flex"
         >{{ (inAlarms ? alarm.allowedTree.tree[0]?.name : monitor.tree[0]?.name) ?? '站端' }}</span
       >
       <StatusTag
-        v-if="!inStrategy && !inWiring"
+        v-if="!inStrategy && !inWiring && !inDashboard"
         class="hidden! lg:inline-flex!"
         :tone="admin ? 'accent' : (inAlarms ? alarm.error : monitor.error) ? 'warn' : 'mute'"
         :label="admin ? '后台配置' : serviceLabel"

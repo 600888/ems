@@ -16,6 +16,11 @@
   },
   {
     "type": "file",
+    "name": "dashboard",
+    "label": "首页运行概览"
+  },
+  {
+    "type": "file",
     "name": "wiring",
     "label": "主接线图后端设计"
   },

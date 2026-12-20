@@ -1,4 +1,5 @@
 import { request, requestResponse } from './http'
+import type { DashboardResult, Sources } from '@/domain/dashboard'
 import type { Point, PointType, Page } from '@/types/engineering'
 import { historyApi } from './history'
 export type { HistorySample } from './history'
@@ -62,6 +63,8 @@ function pointsResponse(device_id: string, point_type: PointType, page = 1, sign
   )
 }
 export const monitorApi = {
+  dashboard: (device_id: string, bindings: Sources, signal?: AbortSignal) =>
+    requestResponse<DashboardResult>('/api/monitor/dashboard', { device_id, bindings }, { signal }),
   pointsResponse,
   points: async (device_id: string, point_type: PointType, page = 1) =>
     (await pointsResponse(device_id, point_type, page)).data,

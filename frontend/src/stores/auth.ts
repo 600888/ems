@@ -18,10 +18,20 @@ export const useAuthStore = defineStore('auth', () => {
   )
   const can = (permission: string) =>
     full.value && Boolean(session.value?.permissions?.includes(permission))
+  const canDashboard = computed(
+    () =>
+      can('monitor.read') &&
+      (session.value?.scope_mode === 'all' ||
+        Boolean(
+          session.value?.scopes?.some((s) => (s.device_root_id ?? s.station_id) === s.station_id),
+        )),
+  )
   const landing = computed(() =>
-    session.value?.scope_mode === 'all' || session.value?.scopes?.length
-      ? '/monitor/overview'
-      : '/profile',
+    canDashboard.value
+      ? '/monitor/dashboard'
+      : can('monitor.read') && session.value?.scopes?.length
+        ? '/monitor/overview'
+        : '/profile',
   )
 
   function apply(value: AuthSession) {
@@ -77,6 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
     initialized,
     endReason,
     displayName,
+    canDashboard,
     landing,
     can,
     apply,

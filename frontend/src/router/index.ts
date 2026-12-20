@@ -5,7 +5,7 @@ import { safeReturnTo } from '@/domain/identity'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/monitor/overview' },
+    { path: '/', redirect: '/monitor/dashboard' },
     {
       path: '/login',
       component: () => import('@/components/identity/AuthFrame.vue'),
@@ -198,7 +198,12 @@ const router = createRouter({
       meta: { permission: 'monitor.read', resourceScope: true },
       component: () => import('@/components/layout/MonitorShell.vue'),
       children: [
-        { path: '', redirect: '/monitor/overview' },
+        { path: '', redirect: '/monitor/dashboard' },
+        {
+          path: 'dashboard',
+          name: 'dashboard',
+          component: () => import('@/views/dashboard/DashboardView.vue'),
+        },
         {
           path: 'wiring',
           name: 'wiring',
@@ -274,7 +279,7 @@ const router = createRouter({
       ],
     },
 
-    { path: '/:pathMatch(.*)*', redirect: '/monitor/overview' },
+    { path: '/:pathMatch(.*)*', redirect: '/monitor/dashboard' },
   ],
 })
 
@@ -305,6 +310,7 @@ router.beforeEach(async (to) => {
   if (to.path.startsWith('/login')) return auth.landing
   if (typeof to.meta.permission === 'string' && !auth.can(to.meta.permission))
     return { name: 'forbidden' }
+  if (to.name === 'dashboard' && !auth.canDashboard) return auth.landing
   if (to.meta.resourceScope && auth.session?.scope_mode !== 'all' && !auth.session?.scopes?.length)
     return { name: 'profile' }
   return true

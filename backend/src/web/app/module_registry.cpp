@@ -45,6 +45,7 @@ const std::vector<Route>& device_routes() {
         {"/api/device-management/clear", true},
         {"/api/device-management/validate", true},
         {"/api/monitor/points", true},
+        {"/api/monitor/dashboard", true},
         {"/api/wiring/list", true},
         {"/api/wiring/detail", true},
         {"/api/wiring/validate", true},

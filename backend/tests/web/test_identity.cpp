@@ -1,6 +1,11 @@
 #include <drogon/drogon.h>
 #include <gtest/gtest.h>
 #include <sqlite3.h>
+#ifdef EMS_TEST_SHM
+#include <common/core/time.h>
+#include <rtdb/client/point_client.h>
+#include <rtdb/model/configuration_catalog.h>
+#endif
 
 #include <algorithm>
 #include <filesystem>
@@ -1098,6 +1103,73 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
     options.document_root = (dir / "frontend").u8string();
     std::filesystem::create_directories(dir / "frontend");
     std::ofstream(dir / "frontend/index.html") << "<!doctype html><title>EMS test shell</title>";
+#ifdef EMS_TEST_SHM
+    // 只在本测试的临时库与独立共享内存段中注入站级汇总遥测。
+    const bool browser_dashboard = std::getenv("EMS_WEB_DASHBOARD_VERIFY") != nullptr;
+    const bool with_dashboard = !std::getenv("EMS_WEB_BROWSER_VERIFY") || browser_dashboard;
+
+    struct Segment {
+        std::string config;
+        std::unique_ptr<rtdb::RealtimeClient> owner;
+        std::shared_ptr<rtdb::PointClient> writer;
+
+        ~Segment() {
+            if (!owner) return;
+            writer.reset();
+            owner.reset();
+            rtdb::RealtimeClient::cleanup(config, core::make_call_context(std::chrono::seconds(2)));
+        }
+    } segment;
+
+    auto publish = [&](bool evening) {
+        const auto now = core::now_utc_micros() / 1000;
+        const std::map<std::string, double> readings{{"pv_power", evening ? 600 : 8600},
+                                                     {"grid_power", evening ? 1800 : -1600},
+                                                     {"storage_power", evening ? 3200 : -2400},
+                                                     {"load_power", evening ? 5600 : 4600}};
+        for (const auto& [id, value] : readings)
+            EXPECT_EQ(
+                take(segment.writer->update(id, value, model::Quality::Good, now, call().context)),
+                rtdb::SampleResult::Applied);
+    };
+    if (with_dashboard) {
+        options.realtime_scope_code = "station-main";
+        segment.config = options.realtime_config = (dir / "dashboard.json").u8string();
+        std::ofstream(dir / "dashboard.json") << Json{
+            {"realtime",
+             {{"backend",
+               {{"type", "shm"},
+                {"options",
+                 {{"segment_name", "web_dashboard_" + random_token().substr(0, 24)},
+                  {"segment_bytes", 1048576}}}}}}}}.dump();
+        const auto ctx = call().context;
+        auto tx = take(db.database->begin(ctx));
+        CfgChannelRow channel;
+        channel.channel_id = channel.code = "dashboard";
+        take(db.device_management->put(*tx, channel, ctx));
+        CfgBindingRow binding;
+        binding.binding_id = binding.channel_id = "dashboard";
+        binding.device_id = "device-a";
+        binding.can_collect = 1;
+        take(db.device_management->put(*tx, binding, ctx));
+        for (const auto* id : {"pv_power", "grid_power", "storage_power", "load_power"}) {
+            CfgPointYcRow point;
+            point.point_id = point.code = point.name = id;
+            point.owner_device_id = binding.device_id;
+            point.binding_id = binding.binding_id;
+            point.unit = "kW";
+            point.value_type = "double";
+            take(db.device_management->put(*tx, point, ctx));
+        }
+        auto records = take(db.device_config->load_configuration(*tx, ctx));
+        take(tx->commit(ctx));
+        segment.owner = take(rtdb::RealtimeClient::initialize(segment.config, ctx));
+        segment.writer = take(rtdb::PointClient::open(
+            segment.config, take(rtdb::configuration_catalog(records)), ctx));
+        take(segment.writer->installWriter(ctx));
+        publish(false);
+    }
+#endif
     if (std::getenv("EMS_WEB_BROWSER_VERIFY")) {
         sql("UPDATE cfg_device SET path='/' WHERE node_kind='station';"
             "UPDATE cfg_device SET config_revision=0,enabled=0 WHERE node_kind<>'station';"
@@ -1108,6 +1180,15 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
             "type_version='hvac-v1' WHERE device_id='device-b';"
             "INSERT INTO cfg_device_type(type_code,type_version,name,category,status,description,"
             "created_at,updated_at) VALUES('hvac','hvac-v1','HVAC','hvac','active','','','');");
+#ifdef EMS_TEST_SHM
+        if (browser_dashboard) {
+            sql("UPDATE cfg_device SET enabled=1 WHERE device_id IN ('unit-a','device-a')");
+            drogon::app().getLoop()->runEvery(6, [&, evening = false]() mutable {
+                evening = !evening;
+                publish(evening);
+            });
+        }
+#endif
         options.port = 8080;
         options.allowed_origin = "http://127.0.0.1:8080";
         options.allowed_origins = {"http://127.0.0.1:5173"};
@@ -1185,6 +1266,24 @@ TEST_F(PersistentIdentity, HttpPersistentUserLifecycleAndCsrf) {
             EXPECT_EQ(data(signed_in).at("kind"), "full");
             EXPECT_EQ(admin.csrf.size(), 43u);
             EXPECT_EQ(signed_in->getHeader("cache-control"), "no-store");
+            const Json dashboard = {{"device_id", "station-main"}};
+            EXPECT_EQ(request("/api/monitor/dashboard", drogon::Post, dashboard, admin, false)
+                          ->statusCode(),
+                      403);
+            auto overview = request("/api/monitor/dashboard", drogon::Post, dashboard, admin);
+            ASSERT_EQ(overview->statusCode(), 200) << overview->body();
+            EXPECT_EQ(data(overview).at("station_device_id"), "station-main");
+#ifdef EMS_TEST_SHM
+            const auto first = data(overview).at("metrics");
+            EXPECT_EQ(first.at("grid").at("value"), -1.6);
+            EXPECT_EQ(first.at("storage").at("value"), -2.4);
+            publish(true);
+            auto next = request("/api/monitor/dashboard", drogon::Post, dashboard, admin);
+            ASSERT_EQ(next->statusCode(), 200) << next->body();
+            const auto second = data(next).at("metrics");
+            EXPECT_EQ(second.at("grid").at("value"), 1.8);
+            EXPECT_EQ(second.at("storage").at("value"), 3.2);
+#endif
             const Json alarms = {{"view", "active"}, {"page", 1}, {"page_size", 8}};
             EXPECT_EQ(request("/api/strategy/query", drogon::Post, Json::object(), admin, false)
                           ->statusCode(),
