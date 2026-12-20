@@ -5,12 +5,12 @@
 <title>策略进程 - EMS 设计文档</title>
 <script>{;const saved = localStorage.getItem('rspress-theme-appearance');const preferDark = window.matchMedia('(prefers-color-scheme: dark)').matches;const defaultTheme = 'light';const theme = saved === 'light' || saved === 'dark' || saved === 'auto' ? saved : defaultTheme;const isDark = theme === 'auto' ? preferDark : theme === 'dark';document.documentElement.classList.toggle('dark', isDark);document.documentElement.classList.toggle('rp-dark', isDark);document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';}</script>
 <link href="/ems/static/css/styles.585e4389a2.css" rel="stylesheet">
-<link rel="preload" href="/ems/static/js/async/route-9ab757e29439.6435306be6.js" as="script">
+<link rel="preload" href="/ems/static/js/async/route-9ab757e29439.52cbb53bdf.js" as="script">
 <script defer src="/ems/static/js/styles.f9beeb2743.js"></script>
 <script defer src="/ems/static/js/lib-react.fddcf45baa.js"></script>
 <script defer src="/ems/static/js/lib-router.c8836941cc.js"></script>
 <script defer src="/ems/static/js/zm.b51e94f1f1.js"></script>
-<script defer src="/ems/static/js/index.ee0f0213fa.js"></script>
+<script defer src="/ems/static/js/index.ba93f03eea.js"></script>
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="generator" content="Rspress v2.0.21">
 <link rel="icon" href="/ems/logo.svg" type="image/svg+xml">
@@ -65,7 +65,45 @@
 
 <div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>字段</th><th>约定</th></tr></thead><tbody><tr><td><code>grid</code>、<code>energy</code>、<code>connected</code></td><td>PCC 购电为正的 kW 遥测、累计正向购电 kWh 遥测、并网许可遥信</td></tr><tr><td><code>units</code></td><td>每台 PCS 对应唯一设备 ID，绑定 kW、kvar、SOC 百分比、PCS 和 BMS 动态限值及运行许可。功率正值为放电。容量按 kWh 加权，视在功率按 kVA 约束</td></tr><tr><td><code>p_set</code>、可选 <code>q_set</code></td><td>同机遥调 ID，量纲与反馈一致，必须有跟踪目标值的必选反馈规则。无功调度还需 <code>q_min</code> 和 <code>q_max</code></td></tr><tr><td>可选 <code>pv</code></td><td>实测与可信发电上下界均为 kW。仅监视时只填 <code>actual</code>、<code>upper</code>、<code>lower</code>。限发需另配独立遥调、限值回读、远程许可、范围和斜率</td></tr><tr><td><code>routes</code></td><td>按用户 ID、通道 ID、调节类型授权。北向系统或网关通过认证 HTTP 接口提交心跳和目标。协议名称只用于显示</td></tr><tr><td><code>max_age_ms</code>、<code>skew_ms</code>、<code>import_max</code></td><td>最大样本年龄、采样时差、延迟期间的购电功率上界。需量窗口缺失时仅使用已启用的瞬时上限，否则暂停</td></tr></tbody></table></div>
 <p>策略先在事务中登记待核验目标和命令 ID，提交成功后交给现有 <code>CommandClient</code> 及采集执行链路。每轮先核对 <code>ops_command</code> 和实时命令状态。反馈未知时隔离该域，禁止自动重发。持久记录和实时库都无结果时须核实现场后人工处理。策略受限、输入失效和命令超时通过公共告警仓储产生和恢复告警。</p>
-<p>防逆流、需量保护、计划曲线、手动模式、光伏协同和站级功率分配的参数、算法、冲突处理与验收场景见<a href="/ems/processes/strategy/design" class="rp-link">策略进程详细设计</a>。</p>
+<p>防逆流、需量控制、计划曲线、手动模式、光伏协同和站级功率分配的参数、算法、冲突处理与验收场景见<a href="/ems/processes/strategy/design" class="rp-link">策略进程详细设计</a>。</p>
+<h2 class="rp-toc-include" id="功率控制"><a href="#功率控制" class="rp-header-anchor rp-link" aria-hidden="true">#</a>功率控制</h2>
+<p>每个调度域通过已有的 <code>grid</code>、<code>energy</code>、<code>connected</code> 和 <code>units</code> 读取并网点有功、购电量、并网状态和单元数据。下面是 <code>domains[]</code> 内的可选绑定，按工程实际填写。新增测点同样检查类型、质量、采样时间和时差。绑定点缺失或无效会暂停该域遥调。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>字段</th><th>工程含义</th></tr></thead><tbody><tr><td><code>rated_kw</code></td><td>正数，域额定有功功率。百分比馈网上限按域额定功率加已启用的其他发电额定功率计算。备电 K 值仅使用域额定功率</td></tr><tr><td><code>soc_recharge_kw</code></td><td>正数，并网 SOC 主动补电功率。启用并网参数同步时必填</td></tr><tr><td><code>transformers</code></td><td>2 至 16 项，每项含独立 kW 遥测点 <code>meter</code>、名称 <code>label</code>、储能调节对该支路的实测分配比例 <code>share</code>。比例均为正且总和为 1。并联保护须覆盖全部支路</td></tr><tr><td><code>emergency</code></td><td>含设备 ID <code>device</code>、显示名 <code>label</code>、端口 <code>port</code>、本设备遥信点 <code>point</code>、触发触点 <code>contact</code>（<code>open</code> 或 <code>closed</code>）及现场联锁模式 <code>mode</code>（<code>stop</code> 或 <code>trip</code>）。输入 1 表示闭合。可选 <code>inverter_stopped</code> 和 <code>battery_tripped</code> 为独立遥信回读点</td></tr><tr><td><code>lc_online</code>、<code>logger_online</code></td><td>本地控制器、采集器的在线遥信点，1 表示在线。第三方调度使用选中 <code>dispatch</code> 通道经授权的心跳，未收到首个心跳时状态未知</td></tr></tbody></table></div>
+<p>并网功率只控制总有功。购电约束取最严格的储能出力下限，防逆流和馈网限值取最严格的出力上限。变压器保护按各表计的容量乘折算系数计算，按分配比例折算为站级调节需求。未开启动态扩容时只削减充电。若购电与上网约束冲突，优先限制上网并记录缺口。最终目标仍受单元许可、BMS 限值、视在功率和斜率约束。</p>
+<p>单元达到备电保护值即禁止正常放电。全域接管时，以容量加权的系统 SOC 触发备电补电，到达保护值结束。正 K 值将补电目标限制在额定功率乘 K 以内，K 为零时采用配置补电功率。并网 SOC 参数同步作用于策略进程内的各单元约束，一级预警、二级按方向闭锁，按恢复值解除。主动补电持续到下限二级恢复值。均衡时优先向低 SOC 单元增加充电，向高 SOC 单元增加放电。离网参数独立保存，检测到离网时暂停遥调。</p>
+<p>DI 投入且触发时撤销接管、清除远端目标、停止新遥调，信号解除后需人工重新接管。停机和电池脱扣由现场联锁执行，EMS 只展示实际回读。通信异常按窗口内独立中断次数或连续中断时长触发，LC 离线立即触发。第三方调度异常只干预对应来源的接管。降零与保持针对储能有功，仍执行保护约束。整站停机和自动启动没有命令通道。</p>
+<p>各域保留最近 241 个并网点及变压器负荷分钟采样和 241 个 SOC 三分钟采样，每个时间段保留最新值。过期时当前值返回空。急停及通信事件各保留最近 100 条，按时间倒序返回。</p>
+<h3 class="rp-toc-include" id="代码结构"><a href="#代码结构" class="rp-header-anchor rp-link" aria-hidden="true">#</a>代码结构</h3>
+<p><code>backend/src/stgy/dispatch/</code> 分开处理计划、手动、远端指令和接管。<code>power/</code> 下的 <code>limits</code>、<code>demand</code>、<code>export</code>、<code>overload</code>、<code>backup</code>、<code>soc</code>、<code>interlock</code>、<code>loss</code> 分别负责八个页签，<code>settings</code> 管理默认值和跨分项检查，<code>telemetry</code> 维护有界曲线和事件，<code>allocation</code> 负责分配。各策略只提供目标或约束，由 <code>engine.cpp</code> 合并，<code>runner.cpp</code> 统一核验和交付遥调。</p>
 <p>以标准逻辑点与设备能力为输入，完成聚合、告警、优化调度和控制仲裁。不依赖 Modbus 寄存器、IEC 104 IOA 或 MMS 地址，也不输出任意厂家写值。</p>
 <h2 class="rp-toc-include" id="模块与输出"><a href="#模块与输出" class="rp-header-anchor rp-link" aria-hidden="true">#</a>模块与输出</h2>
 
@@ -116,7 +154,7 @@
 <p>策略配置与运行状态通过公共 ormpp 仓储持久化到 <code>cfg_strategy</code>，按站根和调度域唯一。请求幂等记录在 <code>ops_strategy_request</code>。配置写入递增站根 <code>config_revision</code>，周期状态和实时控制切换不触发工程热加载。</p>
 <h2 class="rp-toc-include" id="降级恢复与验收"><a href="#降级恢复与验收" class="rp-header-anchor rp-link" aria-hidden="true">#</a>降级、恢复与验收</h2>
 <p>输入陈旧、控制权不明、配置未应用、能力缺失或反馈未知时，按明确规则限制/停发新的常规远程调度。脉冲、复位等不确定动作不自动补发。重启先恢复持久状态并对账，旧主未隔离不接管控制；设备本地快速保护独立运行。</p>
-<p>验证坏质量、缺点/禁用、共享资产重复计量、多来源冲突、版本变化、过期/重复回执和未知执行结果。详见 <a href="/ems/architecture/system-design#6-控制闭环与策略进程" class="rp-link">控制闭环</a>、<a href="/ems/architecture/device-model" class="rp-link">设备能力与反馈</a>、<a href="/ems/architecture/channel-protocol#63-外部控制的闭环" class="rp-link">北向控制</a> 和 <a href="/ems/common/realtime/access-design" class="rp-link">公共访问契约</a>。</p><!--/$--></div><footer class="rp-doc-footer"><div class="rp-doc-footer__edit"><a href="https://github.com/600888/ems/tree/main/website/docs/processes/strategy/index.md" target="_blank" rel="noopener noreferrer" class="rp-edit-link rp-link">编辑此页面</a><div class="rp-last-updated"><p>最后更新于<!-- -->: <span>2026/12/19 16:09:11</span></p></div></div><div class="rp-doc-footer__divider"></div><div class="rp-prev-next-page"><a href="/ems/processes/storage/design" class="rp-prev-next-page__item rp-prev-next-page__prev rp-link"><span class="rp-prev-next-page__item__desc">上一页</span><span class="rp-prev-next-page__item__title"><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-prev-next-page__icon rp-prev-next-page__rotate_180"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg><span>存储进程详细设计</span></span></a><a href="/ems/processes/strategy/design" class="rp-prev-next-page__item rp-prev-next-page__next rp-link"><span class="rp-prev-next-page__item__desc">下一页</span><span class="rp-prev-next-page__item__title"><span>策略进程详细设计</span><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-prev-next-page__icon"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></span></a></div></footer></main></div><aside class="rp-doc-layout__outline rp-scrollbar"><div class="rp-outline"><div class="rp-outline__title">目录<svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg></div><nav class="rp-outline__toc rp-scrollbar"><a href="#部署与联调" class="rp-toc-item rp-link" title="部署与联调" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">部署与联调</span></a><a href="#绑定与反馈" class="rp-toc-item rp-link" title="绑定与反馈" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">绑定与反馈</span></a><a href="#模块与输出" class="rp-toc-item rp-link" title="模块与输出" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">模块与输出</span></a><a href="#实时与执行边界" class="rp-toc-item rp-link" title="实时与执行边界" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">实时与执行边界</span></a><a href="#降级恢复与验收" class="rp-toc-item rp-link" title="降级、恢复与验收" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">降级、恢复与验收</span></a></nav><div class="rp-outline__divider"></div><div class="rp-outline__bottom"><a href="https://github.com/600888/ems/tree/main/website/docs/processes/strategy/index.md" target="_blank" rel="noopener noreferrer" class="rp-outline__action-row rp-edit-link rp-link"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"></path></svg><span>编辑此页面</span></a></div></div></aside></div></div>
+<p>验证坏质量、缺点/禁用、共享资产重复计量、多来源冲突、版本变化、过期/重复回执和未知执行结果。详见 <a href="/ems/architecture/system-design#6-控制闭环与策略进程" class="rp-link">控制闭环</a>、<a href="/ems/architecture/device-model" class="rp-link">设备能力与反馈</a>、<a href="/ems/architecture/channel-protocol#63-外部控制的闭环" class="rp-link">北向控制</a> 和 <a href="/ems/common/realtime/access-design" class="rp-link">公共访问契约</a>。</p><!--/$--></div><footer class="rp-doc-footer"><div class="rp-doc-footer__edit"><a href="https://github.com/600888/ems/tree/main/website/docs/processes/strategy/index.md" target="_blank" rel="noopener noreferrer" class="rp-edit-link rp-link">编辑此页面</a><div class="rp-last-updated"><p>最后更新于<!-- -->: <span>2026/12/20 23:55:07</span></p></div></div><div class="rp-doc-footer__divider"></div><div class="rp-prev-next-page"><a href="/ems/processes/storage/design" class="rp-prev-next-page__item rp-prev-next-page__prev rp-link"><span class="rp-prev-next-page__item__desc">上一页</span><span class="rp-prev-next-page__item__title"><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-prev-next-page__icon rp-prev-next-page__rotate_180"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg><span>存储进程详细设计</span></span></a><a href="/ems/processes/strategy/design" class="rp-prev-next-page__item rp-prev-next-page__next rp-link"><span class="rp-prev-next-page__item__desc">下一页</span><span class="rp-prev-next-page__item__title"><span>策略进程详细设计</span><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-prev-next-page__icon"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></span></a></div></footer></main></div><aside class="rp-doc-layout__outline rp-scrollbar"><div class="rp-outline"><div class="rp-outline__title">目录<svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg></div><nav class="rp-outline__toc rp-scrollbar"><a href="#部署与联调" class="rp-toc-item rp-link" title="部署与联调" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">部署与联调</span></a><a href="#绑定与反馈" class="rp-toc-item rp-link" title="绑定与反馈" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">绑定与反馈</span></a><a href="#功率控制" class="rp-toc-item rp-link" title="功率控制" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">功率控制</span></a><a href="#代码结构" class="rp-toc-item rp-link" title="代码结构" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">代码结构</span></a><a href="#模块与输出" class="rp-toc-item rp-link" title="模块与输出" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">模块与输出</span></a><a href="#实时与执行边界" class="rp-toc-item rp-link" title="实时与执行边界" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">实时与执行边界</span></a><a href="#降级恢复与验收" class="rp-toc-item rp-link" title="降级、恢复与验收" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">降级、恢复与验收</span></a></nav><div class="rp-outline__divider"></div><div class="rp-outline__bottom"><a href="https://github.com/600888/ems/tree/main/website/docs/processes/strategy/index.md" target="_blank" rel="noopener noreferrer" class="rp-outline__action-row rp-edit-link rp-link"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"></path></svg><span>编辑此页面</span></a></div></div></aside></div></div>
     <div id="__rspress_modal_container"></div>
   </body>
 </html>
