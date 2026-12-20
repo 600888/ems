@@ -1,7 +1,7 @@
 # 数据库 ORM 与迁移
 
 `db/models/` 使用 SQLAlchemy 2 的 `DeclarativeBase`、`Mapped`、`mapped_column` 定义工程库
-23 张业务表（含告警协调三表）；`web_db/models/` 独立定义 Web 库的 5 张表。两套模型不共用 Base 或 metadata。
+23 张业务表（含告警协调三表）；`web_db/models/` 独立定义 Web 库的 6 张表。两套模型不共用 Base 或 metadata。
 四遥对应 `YcPoint` / `YxPoint` / `YkPoint` / `YtPoint`，共享抽象 `PointBase`，
 仍是四张物理表。Alembic 管理数据库结构的初始化和迁移，业务进程不在启动时执行 DDL。
 
@@ -143,6 +143,8 @@ Web 初始化只创建 `auth_user`、`auth_user_scope`、`auth_session`、`auth_
 密码 `888888`，启用状态、admin 角色、全部站点范围，可直接登录。
 数据库只保存随机盐的 PBKDF2-SHA256 哈希，格式与 Web 后端验证器兼容。
 重复初始化保留已有同名账号（包括密码、角色及停用/删除状态），不重置密码或生成会话。
+已有 Web 库执行 `ems-db --database ems_web ensure-wiring` 补齐主接线图表，随后执行
+`ems-db --database ems_web check` 核对结构。命令只补缺表，不修改已有图纸和账号。
 已有库可执行 `ems-db --database ems_web seed admin` 单独补建缺失账号；该命令也补齐默认策略。
 `seed policy` 仍仅补齐策略 `id=1`，保留已有设置，不创建用户或会话。
 Web 不支持 catalog/demo 种子，工程库不支持 policy/admin 种子。

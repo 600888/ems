@@ -1,4 +1,4 @@
-"""Initial independent EMS Web schema (5 tables).
+"""Initial independent EMS Web schema.
 
 Frozen DDL; this revision does not import mutable application metadata.
 """
@@ -14,6 +14,31 @@ depends_on = None
 
 
 def upgrade() -> None:
+    key = sa.String(64).with_variant(mysql.VARCHAR(64, collation="utf8mb4_bin"), "mysql")
+    utc = (sa.DateTime().with_variant(mysql.DATETIME(fsp=3), "mysql")
+           .with_variant(postgresql.TIMESTAMP(precision=3), "postgresql"))
+    op.create_table(
+        "wiring_diagram",
+        sa.Column("station_device_id", key, nullable=False),
+        sa.Column("drawing_id", sa.CHAR(36).with_variant(
+            mysql.CHAR(36, charset="ascii", collation="ascii_bin"), "mysql"
+        ), nullable=False),
+        sa.Column("name", sa.String(48).with_variant(
+            mysql.VARCHAR(48, collation="utf8mb4_bin"), "mysql"
+        ), nullable=False),
+        sa.Column("document", sa.JSON(), nullable=False),
+        sa.Column("created_by", key, nullable=False),
+        sa.Column("updated_by", key, nullable=False),
+        sa.Column("created_at", utc, nullable=False),
+        sa.Column("updated_at", utc, nullable=False),
+        sa.PrimaryKeyConstraint("station_device_id", "drawing_id"),
+        sa.UniqueConstraint("station_device_id", "name", name="uq_wiring_name"),
+        mysql_engine="InnoDB",
+        mysql_charset="utf8mb4",
+    )
+    op.create_index("ix_wiring_updated", "wiring_diagram",
+                    ["station_device_id", "updated_at", "drawing_id"])
+
 
     op.create_table(
         "audit_log",
@@ -448,6 +473,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table("wiring_diagram")
 
     op.drop_table("auth_user_scope")
     op.drop_index("ix_auth_session_user_active", table_name="auth_session")

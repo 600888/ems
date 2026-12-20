@@ -1,4 +1,4 @@
-"""The five ems_web tables, using a registry separate from db.models.Base."""
+"""Identity and audit tables, using a registry separate from db.models.Base."""
 
 from datetime import datetime
 

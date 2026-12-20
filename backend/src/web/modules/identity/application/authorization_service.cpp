@@ -68,6 +68,8 @@ void AuthorizationService::check_schema(const core::CallContext& ctx) {
     identity_value(db.users->scopes(*tx, "schema-check", ctx));
     identity_value(db.users->sessions(*tx, "schema-check", false, ctx));
     identity_value(db.audit->list(*tx, 0, 1, ctx));
+    if (!db.wiring) throw ApiError(503, "NotReady", "wiring_unavailable");
+    identity_value(db.wiring->find(*tx, "", "", false, ctx));
     identity_value(tx->rollback(ctx));
 }
 

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { deviceApi, revisionOf } from '@/api/device'
+import { wiringApi } from '@/api/wiring'
 import { errorMessage } from '@/api/http'
 import { useDeviceStore } from '@/stores/device'
 import type { EngineeringRecord } from '@/types/engineering'
@@ -20,6 +21,7 @@ const loading = ref(false),
 const confirmation = ref(''),
   code = ref(''),
   name = ref('')
+const drawings = ref(0)
 let expected = ''
 const ready = computed(
   () =>
@@ -44,8 +46,12 @@ watch(open, async (visible, _, onCleanup) => {
   loading.value = true
   try {
     const config = await deviceApi.configuration()
-    const row = await deviceApi.detail(config.station_device_id)
+    const [row, list] = await Promise.all([
+      deviceApi.detail(config.station_device_id),
+      wiringApi.list(),
+    ])
     if (!active) return
+    drawings.value = list.data.total
     station.value = row
     code.value = row.code
     name.value = row.name
@@ -107,6 +113,9 @@ async function clear() {
       <p v-if="loading" class="text-body text-muted">正在读取当前站配置…</p>
       <template v-if="station">
         <p class="text-body">当前站：{{ station.name }}（{{ station.code }}）</p>
+        <p class="text-warn">
+          本站共有 {{ drawings }} 张主接线图。清空将解除全部图纸的测点绑定，保留图元和连线。
+        </p>
         <FormField label="清空后的站名称" v-slot="slot">
           <el-input :id="slot.id" v-model="name" :disabled="busy" maxlength="128" />
         </FormField>

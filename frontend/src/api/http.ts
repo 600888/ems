@@ -14,6 +14,13 @@ export class ApiError extends Error {
 
 let csrfToken = ''
 const reasonMessages: Record<string, string> = {
+  wiring_not_found: '图纸已删除，请重新选择。',
+  wiring_name_conflict: '站内已有同名图纸，请修改图名。',
+  wiring_id_conflict: '该图纸已存在，请刷新后核对或另存。',
+  wiring_invalid: '图纸校验未通过，请检查标出的问题。',
+  wiring_document_corrupt: '图纸数据异常，请联系管理员检查数据库。',
+  wiring_unavailable: '图纸服务未就绪，请检查 Web 数据库。',
+  json_size: '图纸请求超过 1 MiB，请减小图纸规模。',
   strategy_unavailable: '策略服务未就绪，请检查数据库及进程状态。',
   strategy_point_reserved: '该遥调点已由策略进程管理，请通过策略配置提交目标。',
   strategy_not_ready: '控制条件尚未满足，请核实实时点、授权、保护参数和未决命令。',

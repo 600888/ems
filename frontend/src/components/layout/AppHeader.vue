@@ -19,6 +19,7 @@ const auth = useAuthStore()
 const alarm = useAlarmStore()
 const inAlarms = computed(() => route.path.startsWith('/alarms'))
 const inStrategy = computed(() => route.name === 'strategy')
+const inWiring = computed(() => route.name === 'wiring')
 const serviceLabel = computed(() =>
   inAlarms.value
     ? alarm.error
@@ -49,7 +50,11 @@ function go(to?: string) {
         admin ? '后台管理' : '能源管理系统'
       }}</span>
     </div>
-    <nav v-if="!admin" class="hidden h-full items-center gap-6 xl:flex" aria-label="前台导航">
+    <nav
+      v-if="!admin"
+      class="hidden h-full shrink-0 items-center gap-3 whitespace-nowrap xl:flex 2xl:gap-6"
+      aria-label="前台导航"
+    >
       <button
         v-for="item in monitorNav"
         :key="item.key"
@@ -58,7 +63,11 @@ function go(to?: string) {
         type="button"
         class="flex h-full items-center gap-2 border-b-2 text-body"
         :class="
-          (item.key === 'monitor' && route.path.startsWith('/monitor') && !inStrategy) ||
+          (item.key === 'monitor' &&
+            route.path.startsWith('/monitor') &&
+            !inStrategy &&
+            !inWiring) ||
+          (item.key === 'wiring' && inWiring) ||
           (item.key === 'energy' && inStrategy) ||
           (item.key === 'alarm' && route.path.startsWith('/alarms')) ||
           (item.key === 'history' && route.path.startsWith('/history'))
@@ -92,12 +101,12 @@ function go(to?: string) {
     <div class="flex-1" />
     <div class="flex min-w-0 shrink-0 items-center gap-2 sm:gap-4">
       <span
-        v-if="!admin && !inStrategy"
+        v-if="!admin && !inStrategy && !inWiring"
         class="hidden rounded-[5px] border border-line bg-panel px-3 py-2 text-small text-muted 2xl:inline-flex"
         >{{ (inAlarms ? alarm.allowedTree.tree[0]?.name : monitor.tree[0]?.name) ?? '站端' }}</span
       >
       <StatusTag
-        v-if="!inStrategy"
+        v-if="!inStrategy && !inWiring"
         class="hidden! lg:inline-flex!"
         :tone="admin ? 'accent' : (inAlarms ? alarm.error : monitor.error) ? 'warn' : 'mute'"
         :label="admin ? '后台配置' : serviceLabel"

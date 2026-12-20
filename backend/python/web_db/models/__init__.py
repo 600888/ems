@@ -1,4 +1,4 @@
-"""Independent declarative registry for the five EMS Web business tables."""
+"""Independent declarative registry for the EMS Web business tables."""
 
 # ruff: noqa: E402
 
@@ -23,6 +23,8 @@ metadata = WebBase.metadata
 
 from .identity import AuthUser, AuthUserScope, AuthSession, AuthLoginPolicy, AuditLog
 
+from .wiring import WiringDiagram
+
 __all__ = [
     "WebBase",
     "metadata",
@@ -31,4 +33,5 @@ __all__ = [
     "AuthSession",
     "AuthLoginPolicy",
     "AuditLog",
+    "WiringDiagram",
 ]

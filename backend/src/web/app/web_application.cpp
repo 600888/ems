@@ -9,6 +9,8 @@
 #include "module_registry.h"
 #include "web/modules/alarm/alarm_service.h"
 #include "web/modules/strategy/strategy_service.h"
+#include "web/modules/wiring/document.h"
+#include "web/modules/wiring/wiring_service.h"
 #include "web/modules/device/application/device_service.h"
 #include "web/modules/health/api/health_service.h"
 #include "web/modules/identity/module.h"
@@ -189,7 +191,9 @@ void dispatch(const std::shared_ptr<State>& state, const drogon::HttpRequestPtr&
                     throw ApiError(400, "InvalidArgument", "json_content_type_required");
                 if (request->body().size() > 1024 * 1024)
                     throw ApiError(413, "ResourceExhausted", "json_size");
-                body = Json::parse(request->body().begin(), request->body().end());
+                body = path.rfind("/api/wiring/", 0) == 0
+                           ? parse_wiring(request->body())
+                           : Json::parse(request->body().begin(), request->body().end());
             }
             if (!body.is_object()) throw ApiError(400, "InvalidArgument", "object_required");
 
@@ -284,8 +288,14 @@ void dispatch(const std::shared_ptr<State>& state, const drogon::HttpRequestPtr&
             const bool runtime_route =
                 path.rfind("/api/monitor/", 0) == 0 || path.rfind("/api/history/", 0) == 0 ||
                 path.rfind("/api/audit/", 0) == 0 || path.rfind("/api/commands/", 0) == 0;
+            const bool wiring = path.rfind("/api/wiring/", 0) == 0;
+            if (wiring && !state->identity->authorization())
+                throw ApiError(503, "NotReady", "identity_unavailable");
             auto result =
-                path.rfind("/api/strategy/", 0) == 0
+                wiring
+                    ? execute_wiring(*state->identity->authorization(), path, body,
+                                     session.principal, context)
+                : path.rfind("/api/strategy/", 0) == 0
                     ? execute_strategy(state->strategy_db, path, body, session.principal, context)
                 : path.rfind("/api/alarms/", 0) == 0
                     ? state->alarms.execute(path, body, session.principal, context)

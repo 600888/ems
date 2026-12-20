@@ -13,6 +13,7 @@
     "format:check": "prettier --check src vite.config.ts index.html"
   },
   "dependencies": {
+    "@antv/g6": "^5.1.1",
     "@lucide/vue": "^1.61.0",
     "element-plus": "^2.14.7",
     "pinia": "4.1.0",

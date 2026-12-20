@@ -1,4 +1,4 @@
-import { request } from './http'
+import { request, requestResponse } from './http'
 import type { Point, PointType, Page } from '@/types/engineering'
 import { historyApi } from './history'
 export type { HistorySample } from './history'
@@ -49,14 +49,22 @@ export interface LivePoint {
   sample: { value: number | string | boolean; timestamp: number; quality_code: number } | null
   quality: 'good' | 'stale' | 'missing' | 'disabled' | 'invalid'
 }
-export const monitorApi = {
-  points: (device_id: string, point_type: PointType, page = 1) =>
-    request<Page<LivePoint>>('/api/monitor/points', {
+function pointsResponse(device_id: string, point_type: PointType, page = 1, signal?: AbortSignal) {
+  return requestResponse<Page<LivePoint>>(
+    '/api/monitor/points',
+    {
       device_id,
       point_type,
       page,
       page_size: 200,
-    }),
+    },
+    { signal },
+  )
+}
+export const monitorApi = {
+  pointsResponse,
+  points: async (device_id: string, point_type: PointType, page = 1) =>
+    (await pointsResponse(device_id, point_type, page)).data,
   history: (device_id: string, point_ids: string[], start_ms: number, end_ms: number) =>
     historyApi.query({
       device_id,

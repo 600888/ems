@@ -20,6 +20,7 @@ export const adminNav: NavItem[] = [
 /** 前台运行模块导航（画板 10–15 共用） */
 export const monitorNav: NavItem[] = [
   { key: 'dashboard', label: '运行概览', icon: 'layout-dashboard' },
+  { key: 'wiring', label: '主接线图', icon: 'network', to: '/monitor/wiring' },
   { key: 'monitor', label: '设备监视', icon: 'monitor', to: '/monitor/overview' },
   { key: 'energy', label: '能量管理', icon: 'workflow', to: '/monitor/strategy' },
   { key: 'power', label: '功率控制', icon: 'sliders-horizontal' },

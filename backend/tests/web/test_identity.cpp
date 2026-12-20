@@ -12,8 +12,11 @@
 #include "common/db/configuration/orm_device_management_store.h"
 #include "common/db/identity/user_repository.h"
 #include "common/db/strategy.h"
+#include "common/db/wiring.h"
 #include "stgy/runner.h"
 #include "web/modules/strategy/strategy_service.h"
+#include "web/modules/wiring/document.h"
+#include "web/modules/wiring/wiring_service.h"
 #include "common/db/runtime/transaction_database.h"
 #include "scd/alarm_archiver.h"
 #include "web/app/web_options.h"
@@ -129,6 +132,8 @@ class PersistentIdentity : public testing::Test {
         db.database = runtime;
         db.users = repository;
         db.strategy=std::make_shared<detail::OrmStrategyRepository<IdentityConnection>>(acquire,invalidate,failure,false);
+        db.wiring = std::make_shared<detail::OrmWiringRepository<IdentityConnection>>(
+            acquire, invalidate, failure, false);
         db.audit = repository;
         db.alarms = std::make_shared<detail::OrmAlarmRepository<IdentityConnection>>(
             acquire, invalidate, failure, repository, false);
@@ -227,6 +232,152 @@ class PersistentIdentity : public testing::Test {
         }
     }
 };
+
+class WiringTest : public PersistentIdentity {
+   protected:
+    Json body = Json::parse(R"({
+    "expected_config_revision":"1",
+    "document":{"id":"85ae49c4-3a3d-4a6c-9ad1-c2c9004bff8f","name":"站内图",
+    "nodes":[
+    {"id":"bus","kind":"母线","x":300,"y":400,"w":496,"h":6,"name":"母线","label":"10kV","tone":"accent",
+    "bindings":{"电压":{"device":"device-a","point":"voltage","type":"yc"}}},
+    {"id":"QF","kind":"断路器","x":310,"y":480,"w":48,"h":64,"name":"开关","label":"QF","tone":"ok",
+    "bindings":{"状态":{"device":"device-b","point":"switch","type":"yx"}},"invert":true,"closedColor":"danger","openColor":"ok"}],
+    "wires":[{"id":"w1","from":"bus","to":"QF","tone":"accent","tap":0.25}]}})");
+    Json key = {{"drawing_id", body.at("document").at("id")}};
+
+    void SetUp() override {
+        PersistentIdentity::SetUp();
+        sql("INSERT INTO cfg_point_yc(point_id,owner_device_id,unit,enabled) "
+            "VALUES('voltage','device-a','V',1);"
+            "INSERT INTO cfg_point_yx(point_id,owner_device_id,unit,enabled) "
+            "VALUES('switch','device-b','',1);");
+    }
+
+    DeviceResult run(const std::string& action, const Json& request,
+                     const std::string& token = "") {
+        auto actor = sessions->get(token.empty() ? admin_token : token, call()).principal;
+        return execute_wiring(*auth, "/api/wiring/" + action, request, actor, call().context);
+    }
+};
+
+TEST_F(WiringTest, RoundTripConflictDeleteAndNoEngineeringChange) {
+    EXPECT_TRUE(run("validate", body).data.at("valid").get<bool>());
+    auto created = run("save", body);
+    ASSERT_EQ(created.status, 201);
+    EXPECT_EQ(created.meta.at("config_revision"), "1");
+    auto original = run("detail", key).data;
+    EXPECT_EQ(original.at("document"), body.at("document"));
+    EXPECT_EQ(original.at("edit_token"), created.data.at("edit_token"));
+    auto page = run("list", Json::object()).data;
+    EXPECT_EQ(page.at("total"), 1);
+    EXPECT_FALSE(page.at("items").front().contains("document"));
+    error([&] { run("save", body); }, 409, "wiring_id_conflict");
+    auto copy = body;
+    copy["document"]["id"] = "c80d66a1-22aa-442a-a123-c1a014231707";
+    error([&] { run("save", copy); }, 409, "wiring_name_conflict");
+    body["expected_edit_token"] = original.at("edit_token");
+    body["document"]["name"] = "  站内图改名 ";
+    auto updated = run("save", body);
+    EXPECT_EQ(updated.data.at("document").at("name"), "站内图改名");
+    EXPECT_EQ(updated.meta.at("config_revision"), "1");
+    error([&] { run("save", body); }, 409, "edit_conflict");
+    EXPECT_EQ(run("detail", key).data.at("edit_token"), updated.data.at("edit_token"));
+    key["expected_edit_token"] = updated.data.at("edit_token");
+    EXPECT_EQ(run("delete", key).meta.at("config_revision"), "1");
+    error([&] { run("save", body); }, 404, "wiring_not_found");
+}
+
+TEST_F(WiringTest, LargeUnicodeDocumentSurvivesReadAndUpdate) {
+    auto& nodes = body["document"]["nodes"];
+    auto item = nodes.front();
+    item["name"] = "储能单元母线电压测量";
+    for (int i = 2; i < 1000; ++i) {
+        item["id"] = "bus" + std::to_string(i);
+        nodes.push_back(item);
+    }
+    ASSERT_GT(body.dump().size(), 65536u);
+    auto created = run("save", body);
+    auto fetched = run("detail", key);
+    EXPECT_EQ(fetched.data.at("document"), body.at("document"));
+    EXPECT_EQ(fetched.data.at("edit_token"), created.data.at("edit_token"));
+    body["expected_edit_token"] = fetched.data.at("edit_token");
+    nodes.back()["label"] = "末端";
+    EXPECT_EQ(run("save", body).status, 200);
+    EXPECT_EQ(run("detail", key).data.at("document"), body.at("document"));
+    nodes.push_back(item);
+    error([&] { run("save", body); }, 422, "wiring_invalid");
+}
+
+TEST_F(WiringTest, ScopeAndWritePermission) {
+    run("save", body);
+    auto user = create("observer1", "observer", "enabled");
+    auto grant = [&](Json root) {
+        change("set-access", detail(user),
+               {{"role_code", "observer"},
+                {"scope_mode", "selected"},
+                {"scopes",
+                 Json::array({{{"station_id", "station-main"}, {"device_root_id", root}}})}});
+    };
+    grant(nullptr);
+    auto token = login_user("observer1");
+    auto view = run("detail", key, token);
+    EXPECT_FALSE(view.data.at("can_edit").get<bool>());
+    EXPECT_TRUE(view.data.at("edit_token").is_null());
+    error([&] { run("save", body, token); }, 403, "permission_denied");
+    grant("unit-a");
+    token = sessions->login({{"username", "observer1"}, {"password", permanent}}, call()).first;
+    error([&] { run("list", Json::object(), token); }, 404, "device_not_found");
+    error([&] { run("detail", key, token); }, 404, "device_not_found");
+}
+
+TEST_F(WiringTest, ValidationAndRecheck) {
+    EXPECT_THROW(parse_wiring(R"({"document":{"id":"a","id":"b"}})"), ApiError);
+    auto invalid = body;
+    auto& doc = invalid["document"];
+    doc["nodes"][0]["x"] = -1;
+    doc["nodes"][1]["tone"] = "red";
+    doc["nodes"][1]["bindings"]["状态"]["type"] = "yk";
+    doc["wires"][0]["tap"] = 1;
+    doc["wires"][0]["id"] = "QF";
+    doc["wires"][0]["to"] = "missing";
+    EXPECT_GE(run("validate", invalid).data.at("issues").size(), 6u);
+    error([&] { run("save", invalid); }, 422, "wiring_invalid");
+    doc["demo"] = true;
+    error([&] { run("save", invalid); }, 400, "unknown_field");
+    run("save", body);
+    sql("UPDATE cfg_point_yc SET unit='Hz';UPDATE cfg_point_yx SET owner_device_id='device-a';"
+        "UPDATE cfg_device SET config_revision=2 WHERE node_kind='station';");
+    auto read = run("detail", key).data;
+    ASSERT_EQ(read.at("issues").size(), 2u);
+    EXPECT_EQ(read.at("issues").back().at("path"), "/nodes/1/bindings/状态/point");
+    body["expected_edit_token"] = read.at("edit_token");
+    error([&] { run("save", body); }, 409, "config_revision_mismatch");
+    body["expected_config_revision"] = "2";
+    error([&] { run("save", body); }, 422, "wiring_invalid");
+}
+
+TEST_F(WiringTest, AuditRollbackAndStationClear) {
+    sql("CREATE TRIGGER ems_web.reject_wiring BEFORE INSERT ON audit_log BEGIN SELECT "
+        "RAISE(ABORT,'test'); END;");
+    error([&] { run("save", body); }, 503, "audit_unavailable");
+    EXPECT_EQ(run("list", Json::object()).data.at("total"), 0);
+    sql("DROP TRIGGER ems_web.reject_wiring");
+    run("save", body);
+    DeviceService service(db, (dir / "upload").u8string());
+    const Json clear = {{"device_id", "station-main"},
+                        {"expected_config_revision", "1"},
+                        {"confirmation_code", "station-main"},
+                        {"station_code", "new"},
+                        {"station_name", "New Station"}};
+    auto actor = sessions->get(admin_token, call()).principal;
+    auto result = service.execute("/api/device-management/clear", clear, actor, call().context);
+    EXPECT_EQ(result.data.at("detached_drawings"), 1);
+    auto after = run("detail", key);
+    EXPECT_EQ(after.meta.at("config_revision"), "2");
+    for (auto& n : body.at("document").at("nodes")) n["bindings"] = Json::object();
+    EXPECT_EQ(after.data.at("document"), body.at("document"));
+}
 
 class AlarmRepository : public PersistentIdentity {
    protected:

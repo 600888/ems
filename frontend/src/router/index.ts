@@ -200,6 +200,11 @@ const router = createRouter({
       children: [
         { path: '', redirect: '/monitor/overview' },
         {
+          path: 'wiring',
+          name: 'wiring',
+          component: () => import('@/views/wiring/WiringView.vue'),
+        },
+        {
           path: 'strategy',
           name: 'strategy',
           component: () => import('@/views/strategy/StrategyView.vue'),

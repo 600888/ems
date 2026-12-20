@@ -1,5 +1,13 @@
 -- SQLite fixture generated from web_db metadata; attached ems_web mirrors the two-schema runtime.
 
+CREATE TABLE ems_web.wiring_diagram (
+    station_device_id TEXT NOT NULL, drawing_id TEXT NOT NULL, name TEXT NOT NULL,
+    document JSON NOT NULL, created_by TEXT NOT NULL, updated_by TEXT NOT NULL,
+    created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+    PRIMARY KEY(station_device_id,drawing_id), UNIQUE(station_device_id,name)
+);
+CREATE INDEX ems_web.ix_wiring_updated ON wiring_diagram(station_device_id,updated_at,drawing_id);
+
 CREATE TABLE ems_web.audit_log (
 	id INTEGER NOT NULL, 
 	event_id VARCHAR(64) NOT NULL, 

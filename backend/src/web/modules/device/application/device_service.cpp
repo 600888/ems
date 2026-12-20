@@ -338,7 +338,9 @@ DeviceResult DeviceService::execute(const std::string& path, const Json& body,
         event.resource_id = request.station.at("device_id").get<std::string>();
         event.outcome = "success";
         event.request_id = ctx.trace_id.empty() ? random_token() : ctx.trace_id;
-        event.details = Json({{"route", path}, {"engineering_changed", request.changed}}).dump();
+        Json details = {{"route", path}, {"engineering_changed", request.changed}};
+        if (action == "clear") details["detached_drawings"] = result.data.at("detached_drawings");
+        event.details = details.dump();
         event.occurred_at = identity_time();
         auto audit = database_.audit->append(*request.transaction, event, ctx);
         if (!core::is_ok(audit)) throw ApiError(503, "Unavailable", "audit_unavailable");

@@ -3,11 +3,40 @@
 #include <set>
 
 #include "device_service.h"
+#include "web/modules/identity/application/authorization_service.h"
+#include "web/modules/wiring/document.h"
 
 namespace ems::web {
 using namespace database;
 
 namespace {
+std::size_t detach_drawings(DeviceRequest& req, const std::string& station) {
+    auto repo = req.database.wiring;
+    if (!repo) {
+        if (!req.database.users) return 0;
+        throw ApiError(503, "NotReady", "wiring_unavailable");
+    }
+    std::string after;
+    std::size_t count = 0;
+    for (;;) {
+        auto rows = take(repo->lock_batch(*req.transaction, station, after, req.context));
+        if (rows.empty()) return count;
+        for (auto& row : rows) {
+            after = row.drawing_id;
+            WiringCheck check;
+            auto doc = read_document(row, check);
+            if (!check.bindings) continue;
+            for (auto& node : doc.at("nodes")) node["bindings"] = Json::object();
+            row.document = doc.dump();
+            row.updated_at = identity_time();
+            row.updated_by = req.principal.subject_id;
+            if (!take(repo->save(*req.transaction, row, false, req.context)))
+                throw ApiError(409, "Conflict", "wiring_name_conflict");
+            ++count;
+        }
+    }
+}
+
 Json summary(DeviceRequest& request, Json row) {
     auto id = row.at("device_id").get<std::string>();
     DeviceQuery types;
@@ -286,6 +315,7 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
                 "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
             std::string::npos)
             throw ApiError(422, "InvalidArgument", "invalid_device_code");
+        const auto detached = detach_drawings(request, id);
         take(request.database.device_management->clear_station(*request.transaction, id,
                                                                request.context));
         auto root = encode_record(CfgDeviceRow{});
@@ -299,7 +329,8 @@ DeviceResult device_action(DeviceRequest& request, const std::string& path, cons
         root["config_revision"] = request.station.at("config_revision");
         request.station = std::move(root);
         request.put(DeviceTable::Device, request.station);
-        return {{{"station_device_id", id}, {"station_code", code}, {"station_name", name}}};
+        return {{{"station_device_id", id}, {"station_code", code}, {"station_name", name},
+                 {"detached_drawings", detached}}};
     }
 
     request.principal.require("device.write");

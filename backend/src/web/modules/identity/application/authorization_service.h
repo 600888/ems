@@ -42,7 +42,7 @@ class AuthorizationService {
      * @param[in] database 共享上下文。 @param[in] key 至少 32 字节密钥。
      */
     AuthorizationService(database::MySqlDatabaseContext database, std::string key);
-    /** @brief 验证五表和唯一策略行，不自动建表。
+    /** @brief 验证身份、图纸表和唯一策略行，不自动建表。
      * @param[in] ctx 期限。
      */
     void check_schema(const core::CallContext& ctx);

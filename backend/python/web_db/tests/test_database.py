@@ -19,7 +19,7 @@ from web_db.models import WebBase, AuthUser, AuthUserScope, AuthSession, AuthLog
 from web_db.seeds import apply_seed
 
 BASELINE = importlib.import_module("web_db.migrations.versions.initial_schema")
-TABLES = {"auth_user", "auth_user_scope", "auth_session", "auth_login_policy", "audit_log"}
+TABLES = {"auth_user", "auth_user_scope", "auth_session", "auth_login_policy", "audit_log", "wiring_diagram"}
 NOW = datetime(2026, 10, 30, 0, 0)
 
 
@@ -66,6 +66,10 @@ def test_independent_registries_and_foreign_keys():
     assert not set(Base.metadata.tables) & TABLES
     assert WebBase.registry is not Base.registry
     for table in WebBase.metadata.tables.values():
+        if table.name == "wiring_diagram":
+            assert [c.name for c in table.primary_key] == ["station_device_id", "drawing_id"]
+            assert isinstance(table.c.document.type, sa.JSON)
+            continue
         assert list(table.c)[0].name == "id"
         assert [c.name for c in table.primary_key] == ["id"]
         assert table.c.id.autoincrement is (table.name != "auth_login_policy")
@@ -345,3 +349,23 @@ def test_web_autogeneration_cannot_drop_engineering_tables(engine):
         assert not any(isinstance(op, DropTableOp) for op in generated.upgrade_ops.ops)
         with pytest.raises(ValueError, match="outside"):
             require_target(connection, "ems_web")
+
+
+def test_ensure_wiring_preserves_existing_web_database(tmp_path):
+    path = tmp_path / "database.yaml"
+    path.write_text(
+        "database: sqlite\ndatabases:\n  sqlite:\n    url: sqlite:///ems.sqlite3\n", encoding="utf8"
+    )
+    args = ["--config", str(path), "--database", "ems_web"]
+    assert main(args + ["ensure-wiring"]) == 1
+    assert main(args + ["init"]) == 0
+    engine = make_engine(sa.URL.create("sqlite", database=str(tmp_path / "ems_web.sqlite3")))
+    with engine.begin() as connection:
+        WebBase.metadata.tables["wiring_diagram"].drop(connection)
+        user_id = connection.scalar(sa.select(AuthUser.user_id))
+    assert main(args + ["ensure-wiring"]) == 0
+    assert main(args + ["ensure-wiring"]) == 0
+    assert main(args + ["check"]) == 0
+    with engine.connect() as connection:
+        assert connection.scalar(sa.select(AuthUser.user_id)) == user_id
+    engine.dispose()

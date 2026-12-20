@@ -59,6 +59,7 @@ def parser() -> argparse.ArgumentParser:
         action.add_argument("--sql", action="store_true", help="emit SQL without connecting")
         action.add_argument("--dialect", choices=("sqlite", "mysql", "postgresql"))
     actions.add_parser("current")
+    actions.add_parser("ensure-wiring", help="add the missing wiring table to an existing Web database")
     actions.add_parser("ensure-strategy", help="add missing strategy tables to an existing EMS database")
     actions.add_parser("history")
     actions.add_parser("check", help="compare ORM schema to database (read only)")
@@ -106,6 +107,14 @@ def main(argv=None) -> int:
                         with connection.begin():
                             with session_factory(connection).begin() as session:
                                 apply_web_seed(session, "admin")
+                elif args.action == "ensure-wiring":
+                    if database != "ems_web":
+                        raise ValueError("Wiring diagrams belong to the Web database")
+                    with connection.begin():
+                        if not sa.inspect(connection).has_table("auth_user"):
+                            raise ValueError("Initialize the Web database before adding wiring")
+                        table = target_metadata(database).tables["wiring_diagram"]
+                        table.create(connection, checkfirst=True)
                 elif args.action == "ensure-strategy":
                     if database != "ems":
                         raise ValueError("Strategy tables belong to the engineering database")

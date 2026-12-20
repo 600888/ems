@@ -86,6 +86,9 @@ if(EMS_DATABASE_MYSQL_INCLUDE_DIR AND EMS_DATABASE_MYSQL_LIBRARY)
         )
     endif()
     add_library(ems_database_mysql STATIC mysql/mysql_database.cpp)
+    if(MSVC)
+        target_compile_options(ems_database_mysql PRIVATE /bigobj)
+    endif()
     target_include_directories(ems_database_mysql PRIVATE
         ${CMAKE_SOURCE_DIR}/third_party/libmodbuspp/3rdparty/json/single_include)
     target_include_directories(

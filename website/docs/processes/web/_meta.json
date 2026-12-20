@@ -16,6 +16,11 @@
   },
   {
     "type": "file",
+    "name": "wiring",
+    "label": "主接线图后端设计"
+  },
+  {
+    "type": "file",
     "name": "history",
     "label": "历史数据查询"
   },
