@@ -126,7 +126,7 @@ flowchart TD
 
 ## 5. 持久化与事务设计
 
-账号与 Web 业务使用独立的 `ems_web` 数据库，与工程库 `ems` 位于同一个 MySQL 实例。共 5 张表，字段、类型、索引及初始化规则统一见 [Web 数据库与表设计](../../../common/database/ems-web.md)。独立 SQLAlchemy 模型与迁移入口已实现，两库共用 `backend/python/database.yaml`，通过 `ems-db --database ems_web` 选择；C++ 公共 Repository、身份服务和固定 HTTP 接口已接入。
+账号与 Web 业务使用独立的 `ems_web` 数据库，与工程库 `ems` 位于同一个 MySQL 实例。其中身份和审计占 5 张表，字段、类型、索引及初始化规则统一见 [Web 数据库与表设计](../../../common/database/ems-web.md)。独立 SQLAlchemy 模型与迁移入口已实现，两库共用 `backend/python/database.yaml`，通过 `ems-db --database ems_web` 选择；C++ 公共 Repository、身份服务和固定 HTTP 接口已接入。
 
 | 表 | 职责 |
 | --- | --- |

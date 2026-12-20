@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="zh">
+  <head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>主接线图后端设计 - EMS 设计文档</title>
+<script>{;const saved = localStorage.getItem('rspress-theme-appearance');const preferDark = window.matchMedia('(prefers-color-scheme: dark)').matches;const defaultTheme = 'light';const theme = saved === 'light' || saved === 'dark' || saved === 'auto' ? saved : defaultTheme;const isDark = theme === 'auto' ? preferDark : theme === 'dark';document.documentElement.classList.toggle('dark', isDark);document.documentElement.classList.toggle('rp-dark', isDark);document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';}</script>
+<link href="/ems/static/css/styles.585e4389a2.css" rel="stylesheet">
+<link rel="preload" href="/ems/static/js/async/route-c51d93d56f3a.728c06e7cc.js" as="script">
+<script defer src="/ems/static/js/styles.f9beeb2743.js"></script>
+<script defer src="/ems/static/js/lib-react.fddcf45baa.js"></script>
+<script defer src="/ems/static/js/lib-router.c8836941cc.js"></script>
+<script defer src="/ems/static/js/zm.b51e94f1f1.js"></script>
+<script defer src="/ems/static/js/index.c0095e9c5d.js"></script>
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="generator" content="Rspress v2.0.21">
+<link rel="icon" href="/ems/logo.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="主接线图后端设计 - EMS 设计文档">
+<meta name="description" content="对应前台 /monitor/wiring 的运行展示页和编辑页。AntV G6 画布通过 /api/wiring/* 读写站内共享图纸。已有 Web 库需在启动更新后的服务前补表，见第 6 节。">
+<meta property="og:description" content="对应前台 /monitor/wiring 的运行展示页和编辑页。AntV G6 画布通过 /api/wiring/* 读写站内共享图纸。已有 Web 库需在启动更新后的服务前补表，见第 6 节。"></head>
+
+  <body>
+    <div id="__rspress_root"><link rel="preload" as="image" href="/ems/logo.svg"/><header class="rp-nav"><div class="rp-nav__left"><div class="rp-nav__title"><a href="/ems/" class="rp-nav__title__link rp-link"><div class="rp-nav__title__logo"><img src="/ems/logo.svg" alt="logo" id="logo" class="rspress-logo rp-nav__title__logo-image"/></div><span>EMS</span></a></div><ul class="rp-nav-menu rp-nav-menu--left"><li class="rp-nav-menu__item"><a href="/ems/" class="rp-nav-menu__item__container rp-link">首页</a></li><li class="rp-nav-menu__item"><a href="/ems/architecture/" class="rp-nav-menu__item__container rp-link">架构</a></li><li class="rp-nav-menu__item rp-nav-menu__item--active"><a href="/ems/processes/" class="rp-nav-menu__item__container rp-link">进程</a></li><li class="rp-nav-menu__item"><a href="/ems/common/" class="rp-nav-menu__item__container rp-link">公共模块</a></li><li class="rp-nav-menu__item"><a href="/ems/decisions/" class="rp-nav-menu__item__container rp-link">技术决策</a></li><li class="rp-nav-menu__item"><a href="/ems/reference/" class="rp-nav-menu__item__container rp-link">开发参考</a></li><li class="rp-nav-menu__item"><a href="/ems/remote-access/" class="rp-nav-menu__item__container rp-link">远程接入</a></li><li class="rp-nav-menu__item"><a href="/ems/guide/" class="rp-nav-menu__item__container rp-link">文档维护</a></li></ul></div><div class="rp-nav__right"><button class="rp-search-button"><div class="rp-search-button__content"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" viewBox="0 0 20 21" class="rp-search-button__icon"><path fill="currentColor" d="M8.333 1.913A6.667 6.667 0 0 1 15 8.58c0 1.54-.525 2.957-1.402 4.085l4.49 4.492a.834.834 0 0 1-1.177 1.178l-4.491-4.49a6.64 6.64 0 0 1-4.087 1.402 6.667 6.667 0 0 1 0-13.334m0 1.667a5 5 0 1 0 0 10 5 5 0 0 0 0-10"></path></svg><span class="rp-search-button__word">搜索</span></div><div class="rp-search-button__hotkey" style="opacity:0"><span></span><span>K</span></div></button><div class="rp-search-button--mobile"><svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" viewBox="0 0 20 21"><path fill="currentColor" d="M8.333 1.913A6.667 6.667 0 0 1 15 8.58c0 1.54-.525 2.957-1.402 4.085l4.49 4.492a.834.834 0 0 1-1.177 1.178l-4.491-4.49a6.64 6.64 0 0 1-4.087 1.402 6.667 6.667 0 0 1 0-13.334m0 1.667a5 5 0 1 0 0 10 5 5 0 0 0 0-10"></path></svg></div><div class="rp-nav__others"><div class="rp-nav-menu__divider"></div><div class="rp-switch-appearance"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24" class="rp-switch-appearance__icon rp-switch-appearance__icon--sun"><path fill="currentColor" d="m7.001 15.848-1.226 1.226a.58.58 0 0 0 0 .818.58.58 0 0 0 .818 0l1.226-1.226a.58.58 0 0 0 0-.818.58.58 0 0 0-.818 0m-.352-8.735a.584.584 0 0 0 .825-.825L6.237 5.051a.584.584 0 0 0-.825.825zM5.011 11.07h-1.75a.584.584 0 0 0 0 1.167h1.75c.324 0 .584-.26.584-.583a.585.585 0 0 0-.584-.584m7.003-5.835c.324 0 .584-.26.584-.584V2.9a.58.58 0 0 0-.584-.584.58.58 0 0 0-.583.583V4.65c0 .323.262.584.583.584m5.616 1.621 1.226-1.225a.58.58 0 0 0 0-.818.58.58 0 0 0-.818 0l-1.226 1.225a.58.58 0 0 0 0 .818.576.576 0 0 0 .818 0m3.138 4.214h-1.75a.58.58 0 0 0-.584.584c0 .324.26.584.583.584h1.751a.584.584 0 1 0 0-1.167m-3.389 5.124a.584.584 0 0 0-.825.825l1.238 1.238a.584.584 0 0 0 .825-.826zm-5.365-9.795a5.256 5.256 0 0 0-5.257 5.258 5.256 5.256 0 0 0 5.257 5.257 5.256 5.256 0 0 0 5.257-5.257 5.256 5.256 0 0 0-5.257-5.258m0 11.675a.58.58 0 0 0-.583.583v1.751a.582.582 0 1 0 1.167 0v-1.75a.584.584 0 0 0-.584-.584"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" viewBox="0 0 19 19" class="rp-switch-appearance__icon rp-switch-appearance__icon--moon"><path fill="currentColor" d="M9.166 0a9.2 9.2 0 0 1 1.857.188.834.834 0 0 1 .042 1.623 4.47 4.47 0 1 0 5.457 5.457l.048-.135a.834.834 0 0 1 1.575.177q.186.902.188 1.856A9.168 9.168 0 1 1 9.166 0"></path></svg></div><div class="rp-social-links"><a href="https://github.com/600888/ems" target="_blank" rel="noopener noreferrer" class="rp-social-links__item"><div class="rp-social-links__icon"><div class="rp-social-links__icon"><svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></div></div></a><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"></ul></div></div><button aria-label="mobile hamburger" class="rp-nav-hamburger rp-nav-hamburger__sm"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" fill="none" viewBox="0 0 21 21"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.667" d="M3.645 5.225h13.333M3.645 10.225h13.333M3.645 15.225h13.333"></path></svg></button><button aria-label="mobile hamburger" class="rp-nav-hamburger rp-nav-hamburger__md"><svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" fill="none" viewBox="0 0 21 21"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.667" d="M3.645 5.225h13.333M3.645 10.225h13.333M3.645 15.225h13.333"></path></svg><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"><div class="rp-nav-menu__others-mobile__container"><div class="rp-nav-hamburger__md__hover-group"><div class="rp-nav-screen-appearance"><div class="rp-nav-screen-appearance__left">主题</div><div class="rp-nav-screen-appearance__right"></div></div><div class="rp-nav-screen-divider"></div><div class="rp-social-links"><a href="https://github.com/600888/ems" target="_blank" rel="noopener noreferrer" class="rp-social-links__item"><div class="rp-social-links__icon"><div class="rp-social-links__icon"><svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12c0 5.303 3.438 9.8 8.205 11.385c.6.113.82-.258.82-.577c0-.285-.01-1.04-.015-2.04c-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729c1.205.084 1.838 1.236 1.838 1.236c1.07 1.835 2.809 1.305 3.495.998c.108-.776.417-1.305.76-1.605c-2.665-.3-5.466-1.332-5.466-5.93c0-1.31.465-2.38 1.235-3.22c-.135-.303-.54-1.523.105-3.176c0 0 1.005-.322 3.3 1.23c.96-.267 1.98-.399 3-.405c1.02.006 2.04.138 3 .405c2.28-1.552 3.285-1.23 3.285-1.23c.645 1.653.24 2.873.12 3.176c.765.84 1.23 1.91 1.23 3.22c0 4.61-2.805 5.625-5.475 5.92c.42.36.81 1.096.81 2.22c0 1.606-.015 2.896-.015 3.286c0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></div></div></a><ul class="rp-hover-group rp-hover-group--hidden rp-hover-group--right"></ul></div></div></div></ul></button></div></header><div class="rp-doc-layout__menu"><div class="rp-sidebar-menu"><button type="button" class="rp-sidebar-menu__left"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M4 6h24v2H4zm0 18h24v2H4zm0-12h24v2H4zm0 6h24v2H4z"></path></svg><span>菜单</span></button><button type="button" class="rp-sidebar-menu__right"><span class="rp-sidebar-menu__right__text">目录</span><svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-sidebar-menu__right__icon" style="transform:rotate(0deg);transition:transform 0.2s ease-out"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></button></div></div><div class="rp-doc-layout__container"><aside class="rp-doc-layout__sidebar rp-scrollbar"><a href="/ems/" class="rp-sidebar-item rp-link" style="padding-left:12px" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">返回文档首页</span></div><div class="rp-sidebar-item__right"></div></a><div class="rp-sidebar-divider" style="padding-left:12px"></div><div class="rp-sidebar-section-header"><div class="rp-sidebar-section-header__left"><span>进程设计</span></div><div class="rp-sidebar-section-header__right"></div></div><a href="/ems/processes/" class="rp-sidebar-item rp-link" style="padding-left:12px" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">进程职责总览</span></div><div class="rp-sidebar-item__right"></div></a><div class="rp-sidebar-item rp-sidebar-group" style="padding-left:12px" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">采集与上送进程</span></div><div class="rp-sidebar-item__right"><div style="cursor:pointer;transition:transform 0.2s ease-out;transform:rotate(90deg)"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></div></div></div><div style="display:grid;grid-template-rows:1fr;transition:grid-template-rows 0.2s ease-out"><div style="overflow:hidden"><a href="/ems/processes/collector/" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">进程职责与模块</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/collector/running" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">构建与运行</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/collector/commands" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">遥控与遥调</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/collector/design" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">采集执行与协议插件</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/collector/protocol-design" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">通讯协议动态库（PIMPL / 跨平台）</span></div><div class="rp-sidebar-item__right"></div></a></div></div><div class="rp-sidebar-item rp-sidebar-group" style="padding-left:12px" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">实时数据库进程</span></div><div class="rp-sidebar-item__right"><div style="cursor:pointer;transition:transform 0.2s ease-out;transform:rotate(90deg)"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></div></div></div><div style="display:grid;grid-template-rows:1fr;transition:grid-template-rows 0.2s ease-out"><div style="overflow:hidden"><a href="/ems/processes/data/" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">实时数据库进程设计</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/data/design" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">实时数据库进程详细设计</span></div><div class="rp-sidebar-item__right"></div></a></div></div><div class="rp-sidebar-item rp-sidebar-group" style="padding-left:12px" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">存储进程</span></div><div class="rp-sidebar-item__right"><div style="cursor:pointer;transition:transform 0.2s ease-out;transform:rotate(90deg)"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></div></div></div><div style="display:grid;grid-template-rows:1fr;transition:grid-template-rows 0.2s ease-out"><div style="overflow:hidden"><a href="/ems/processes/storage/" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">存储进程设计</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/storage/design" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">存储进程详细设计</span></div><div class="rp-sidebar-item__right"></div></a></div></div><div class="rp-sidebar-item rp-sidebar-group" style="padding-left:12px" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">策略进程</span></div><div class="rp-sidebar-item__right"><div style="cursor:pointer;transition:transform 0.2s ease-out;transform:rotate(90deg)"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></div></div></div><div style="display:grid;grid-template-rows:1fr;transition:grid-template-rows 0.2s ease-out"><div style="overflow:hidden"><a href="/ems/processes/strategy/" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">策略进程设计</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/strategy/design" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">策略进程详细设计</span></div><div class="rp-sidebar-item__right"></div></a></div></div><div class="rp-sidebar-item rp-sidebar-group" style="padding-left:12px" data-depth="0"><div class="rp-sidebar-item__left"><span class="rp-doc">Web 后端与前端</span></div><div class="rp-sidebar-item__right"><div style="cursor:pointer;transition:transform 0.2s ease-out;transform:rotate(90deg)"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></div></div></div><div style="display:grid;grid-template-rows:1fr;transition:grid-template-rows 0.2s ease-out"><div style="overflow:hidden"><a href="/ems/processes/web/" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">Web 进程总览</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/design" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">Web 进程设计</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/running" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">构建、运行与验证</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/dashboard" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">首页运行概览</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/wiring" class="rp-sidebar-item rp-sidebar-item--active rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">主接线图后端设计</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/history" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">历史数据查询</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/alarms" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">告警后端接入计划</span></div><div class="rp-sidebar-item__right"></div></a><div class="rp-sidebar-item rp-sidebar-group rp-sidebar-item--group-item" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">用户管理模块</span></div><div class="rp-sidebar-item__right"><div style="cursor:pointer;transition:transform 0.2s ease-out;transform:rotate(90deg)"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></div></div></div><div style="display:grid;grid-template-rows:1fr;transition:grid-template-rows 0.2s ease-out"><div style="overflow:hidden"><a href="/ems/processes/web/user/login" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 2 + 12px)" data-depth="2"><div class="rp-sidebar-item__left"><span class="rp-doc">登录设计（用户名、密码与加密）</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/user/" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 2 + 12px)" data-depth="2"><div class="rp-sidebar-item__left"><span class="rp-doc">用户管理与角色权限设计</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/user/backend" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 2 + 12px)" data-depth="2"><div class="rp-sidebar-item__left"><span class="rp-doc">Web 后端用户管理实现设计</span></div><div class="rp-sidebar-item__right"></div></a></div></div><div class="rp-sidebar-item rp-sidebar-group rp-sidebar-item--group-item" style="padding-left:calc(12px * 1 + 12px)" data-depth="1"><div class="rp-sidebar-item__left"><span class="rp-doc">设备管理模块</span></div><div class="rp-sidebar-item__right"><div style="cursor:pointer;transition:transform 0.2s ease-out;transform:rotate(90deg)"><svg width="1em" height="1em" viewBox="0 0 32 32"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></div></div></div><div style="display:grid;grid-template-rows:1fr;transition:grid-template-rows 0.2s ease-out"><div style="overflow:hidden"><a href="/ems/processes/web/device/" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 2 + 12px)" data-depth="2"><div class="rp-sidebar-item__left"><span class="rp-doc">设备模块设计</span></div><div class="rp-sidebar-item__right"></div></a><a href="/ems/processes/web/device/api" class="rp-sidebar-item rp-sidebar-item--group-item rp-link" style="padding-left:calc(12px * 2 + 12px)" data-depth="2"><div class="rp-sidebar-item__left"><span class="rp-doc">设备模块 API</span></div><div class="rp-sidebar-item__right"></div></a></div></div></div></div></aside><div class="rp-doc-layout__doc"><main class="rp-doc-layout__doc-container"><div class="rp-doc rspress-doc"><!--$--><h1 class="rp-toc-include" id="主接线图后端设计"><a href="#主接线图后端设计" class="rp-header-anchor rp-link" aria-hidden="true">#</a>主接线图后端设计<!-- --> </h1>
+<blockquote>
+<p>对应前台 <code>/monitor/wiring</code> 的运行展示页和编辑页。AntV G6 画布通过 <code>/api/wiring/*</code> 读写站内共享图纸。已有 Web 库需在启动更新后的服务前补表，见第 6 节。</p>
+</blockquote>
+<h2 class="rp-toc-include" id="1-保存一张图意味着什么"><a href="#1-保存一张图意味着什么" class="rp-header-anchor rp-link" aria-hidden="true">#</a>1. 保存一张图意味着什么</h2>
+<p>采用<strong>站内共享、一图一行、正文为一个 JSON 对象</strong>的方式。管理员在一台电脑上保存后，拥有该站查看权限的值班员可以在另一台电脑上打开同一张图。保存成功即生效，修改原行，删除原行。</p>
+<p>借鉴 pen.dev 的文档式编辑体验，用户打开、编辑和保存的是一份完整图纸。EMS 自行定义电气图元、端子和测点引用的含义，不要求兼容 <code>.pen</code> 文件。图纸可以脱离 G6 实例重建，服务端无需运行浏览器或加载绘图库。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>内容</th><th>归属与用途</th></tr></thead><tbody><tr><td>图名、图元、分组、接线、显示样式、点位引用</td><td><code>ems_web.wiring_diagram.document</code>。编辑和展示共用一份正文</td></tr><tr><td>站、单元、设备、部件、测点定义</td><td>读取工程库 <code>cfg_device</code> 和 <code>cfg_point_yc</code>、<code>cfg_point_yx</code>。图纸只引用稳定 ID</td></tr><tr><td>实时值、质量、时间、实际分合闸、潮流方向</td><td>由现有 <code>/api/monitor/points</code> 和前端计算提供，不随图保存</td></tr><tr><td>当前图纸 ID、缩放、平移、图层显隐、选区、撤销栈</td><td>当前用户的界面状态。仅可在本机记住上次打开的图纸 ID，其他状态留在页面内存</td></tr></tbody></table></div>
+<div></div>
+<p>图纸属于 Web 展示数据。移动断路器、调整颜色或更换显示点位均不改变现场设备、采集通道或控制策略。保存图纸<strong>不递增</strong>站根 <code>cfg_device.config_revision</code>。工程配置变更仍由现有机制递增该值，图纸读取方用它判断何时重新核对绑定。此模块不下发遥控、遥调。</p>
+<h2 class="rp-toc-include" id="2-一份可往返的-json"><a href="#2-一份可往返的-json" class="rp-header-anchor rp-link" aria-hidden="true">#</a>2. 一份可往返的 JSON</h2>
+<p>图纸正文沿用 <code>frontend/src/domain/wiring.ts</code> 的 <code>Drawing</code>、<code>SymbolNode</code>、<code>Wire</code> 和 <code>Binding</code>，排除仅用于本机演示的 <code>example</code> 和 <code>demo</code>。服务端接收 JSON 对象，前端不对正文二次字符串化。以下新建请求中的 <code>document</code> 就是数据库保存的完整内容。示例中的设备和点号需替换成目标站已有的 ID。</p>
+<div class="rp-codeblock language-json"><div class="rp-codeblock__content"><div class="rp-codeblock__content__scroll-container rp-scrollbar rp-scrollbar--always"><pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)" tabindex="0" data-lang="json"><code><span class="line"><span style="color:var(--shiki-foreground)">{</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;expected_config_revision&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;37&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;document&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;85ae49c4-3a3d-4a6c-9ad1-c2c9004bff8f&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;name&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;10 kV Ⅰ段 · 储能单元 02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;nodes&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> [</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;bus0&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;kind&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;母线&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;name&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;10 kV Ⅰ段母线&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;label&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;10 kV Ⅰ段母线&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;x&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 304</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;y&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 408</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;w&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 496</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;h&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 6</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tone&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;accent&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;bindings&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">          &quot;电压&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> { </span><span style="color:var(--shiki-token-keyword)">&quot;device&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;meter-01&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;type&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;yc&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;point&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;u-bus-01&quot;</span><span style="color:var(--shiki-foreground)"> }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">        }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;QF102&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;kind&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;断路器&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;name&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;储能单元 02 进线断路器&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;label&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;QF102&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;x&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 304</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;y&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 488</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;w&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 48</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;h&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 64</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tone&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;accent&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;invert&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> false</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;closedColor&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;danger&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;openColor&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;ok&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;bindings&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">          &quot;状态&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> { </span><span style="color:var(--shiki-token-keyword)">&quot;device&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;protection-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;type&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;yx&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;point&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;qf102-position&quot;</span><span style="color:var(--shiki-foreground)"> }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">        }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;PCS-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;kind&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;PCS&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;name&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;储能变流器 02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;label&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;PCS-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;x&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 304</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;y&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 584</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;w&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 48</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;h&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 48</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tone&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;accent&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;bindings&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> {}</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;BAT-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;kind&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;电池簇&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;name&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;储能单元 02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;label&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;储能单元 02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;x&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 304</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;y&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 682</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;w&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 44</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;h&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 54</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tone&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;ok&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;bindings&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">          &quot;SOC&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> { </span><span style="color:var(--shiki-token-keyword)">&quot;device&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;bms-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;type&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;yc&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;point&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;soc-02&quot;</span><span style="color:var(--shiki-foreground)"> }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">          &quot;有功&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> { </span><span style="color:var(--shiki-token-keyword)">&quot;device&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;pcs-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;type&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;yc&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;point&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;active-power-02&quot;</span><span style="color:var(--shiki-foreground)"> }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">        }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">    ]</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;wires&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> [</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      { </span><span style="color:var(--shiki-token-keyword)">&quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;w1&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;from&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;bus0&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;to&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;QF102&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tone&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;accent&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tap&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 0</span><span style="color:var(--shiki-foreground)"> }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      { </span><span style="color:var(--shiki-token-keyword)">&quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;w2&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;from&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;QF102&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;to&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;PCS-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tone&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;accent&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;flow&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;BAT-02&quot;</span><span style="color:var(--shiki-foreground)"> }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      { </span><span style="color:var(--shiki-token-keyword)">&quot;id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;w3&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;from&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;PCS-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;to&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;BAT-02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;tone&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;ok&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;flow&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;BAT-02&quot;</span><span style="color:var(--shiki-foreground)"> }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">    ]</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">  }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">}</span></span></code></pre></div><div class="rp-code-button-group"><button class="rp-code-button-group__button rp-code-wrap-button" title="切换代码换行" aria-label="切换代码换行"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrapped"><path fill="currentColor" d="M21 5H3v2h18zM3 19h7v-2H3zm0-6h15c1 0 2 .43 2 2s-1 2-2 2h-2v-2l-4 3 4 3v-2h2c2.95 0 4-1.27 4-4 0-2.72-1-4-4-4H3z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrap"><path fill="currentColor" d="M16 7H3V5h13zM3 19h13v-2H3zm19-7-4-3v2H3v2h15v2z"></path></svg></button><button class="rp-code-button-group__button rp-code-copy-button" title="复制代码"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--copy"><path fill="currentColor" d="M20 8v12H8V8zm0-2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"></path><path fill="currentColor" d="M4 16H2V4a2 2 0 0 1 2-2h12v2H4Z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--success"><path fill="currentColor" d="m9.55 18-5.7-5.7 1.425-1.425L9.55 15.15l9.175-9.175L20.15 7.4z"></path></svg></button></div></div></div>
+<p>这里有三种不同的 ID。<code>document.id</code> 标识一张图，<code>QF102</code> 是图内图元 ID，<code>protection-02 / yx / qf102-position</code> 指向真实测点。改名和拖动不会改变关联。<code>w2.flow</code> 指向图元 <code>BAT-02</code>，由该图元的“有功”绑定确定潮流，不能把 <code>flow</code> 当作点位 ID 查询。</p>
+<h3 class="rp-toc-include" id="21-正文字段与几何约定"><a href="#21-正文字段与几何约定" class="rp-header-anchor rp-link" aria-hidden="true">#</a>2.1 正文字段与几何约定</h3>
+<p>接口外层沿用 Web 的 snake_case。<code>document</code> 内保留已有字段的拼写，特别是 <code>closedColor</code> 和 <code>openColor</code>。字段名、图元种类及绑定属性均按白名单解释。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>对象</th><th>必填字段</th><th>约束</th></tr></thead><tbody><tr><td>图纸</td><td><code>id, name, nodes, wires</code></td><td>新建时前端生成 UUID，之后不可改。图名去除首尾空白后 1–48 个字符。数组保序，允许无连线</td></tr><tr><td>图元</td><td><code>id, kind, name, label, x, y, w, h, tone, bindings</code></td><td><code>name</code> 是面板名称，<code>label</code> 是画布标注，可为空。无绑定写 <code>{}</code>。图元和导线共用图内 ID 空间</td></tr><tr><td>图元选填</td><td><code>group, horizontal, invert, closedColor, openColor</code></td><td><code>group</code> 表示同组移动。<code>horizontal</code> 为横置开关。开关默认不反转、合闸红色实心、分闸绿色空心</td></tr><tr><td>导线</td><td><code>id, from, to, tone</code></td><td>两端必须引用本图已有图元。拒绝自连、重复边和悬空端点。允许环网、断开支路以及独立文字</td></tr><tr><td>导线选填</td><td><code>horizontal, tap, flow</code></td><td>默认上下接入，横向时左右接入。<code>tap</code> 是相对母线中心的宽度比例，取值 −0.5 至 0.5，默认 0。<code>flow</code> 只允许引用电网、变压器或电池簇</td></tr><tr><td>绑定</td><td><code>device, type, point</code></td><td>设备 ID、<code>yc</code> 或 <code>yx</code>、点位 ID。解除绑定时移除属性键，不接受半填对象</td></tr></tbody></table></div>
+<ul>
+<li>编辑空间固定为 <strong>1216 × 824</strong>。<code>x, y</code> 是图元中心，<code>w, h</code> 是尺寸，单位为逻辑像素。数字必须有限，尺寸至少为 4，图元主体位于画布内。面板左上角坐标由中心减去半宽、半高得到。</li>
+<li>展示页通过 <code>project()</code> 展开到 1872 宽，<code>routeWire()</code> 根据端点和抽头计算折线。保存编辑坐标，禁止把展示投影、终端绝对坐标、G6 的 <code>parts</code>、路径或像素图写回。反复预览和保存不得改变布局。</li>
+<li>颜色限定为 <code>warn / accent / ok / subtle / ink / danger</code>。主题负责颜色解析。图元名称和标注按纯文本绘制，拒绝自定义脚本、HTML、任意资源链接、未知字段和重复 JSON 键。</li>
+<li>图内 ID 和分组 ID 建议为 1–64 位 ASCII 字母、数字、短横线或下划线。设备和点位 ID 沿用工程库的标识规则，区分大小写。<code>name</code>、<code>label</code> 最长 48 个字符。长度按字符校验，请求限额按 UTF-8 字节校验。</li>
+<li>沿用普通 JSON 请求 <strong>1 MiB</strong> 上限，包含请求外层。每图 1–1000 个图元、最多 2000 条导线、2000 个绑定。先检查大小和结构，再批量核对工程引用。按这些上限做压测后调整。</li>
+</ul>
+<h3 class="rp-toc-include" id="22-绑定属性"><a href="#22-绑定属性" class="rp-header-anchor rp-link" aria-hidden="true">#</a>2.2 绑定属性</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>图元</th><th>允许的属性</th><th>点位类型</th></tr></thead><tbody><tr><td>电网</td><td>并网有功、并网无功、电网频率、全站 SOC、今日充电量、今日放电量</td><td>遥测 <code>yc</code></td></tr><tr><td>母线</td><td>电压</td><td>遥测 <code>yc</code></td></tr><tr><td>变压器</td><td>有功、无功、负载率</td><td>遥测 <code>yc</code></td></tr><tr><td>电池簇</td><td>SOC、有功</td><td>遥测 <code>yc</code></td></tr><tr><td>断路器、隔离开关、指示灯</td><td>状态</td><td>遥信 <code>yx</code></td></tr><tr><td>PCS、光伏阵列、风机、负荷、电表、接地、熔断器、互感器、避雷器、数值</td><td>数值</td><td>遥测 <code>yc</code></td></tr><tr><td>文本、矩形、圆形</td><td>无</td><td><code>bindings</code> 必须为空</td></tr></tbody></table></div>
+<p>“连接线”是图元库中的绘图工具，仅写入 <code>wires</code>。同一个点可以驱动多个图元。校验按 <code>(device, type, point)</code> 去重，并保留所有原始字段路径以定位错误。</p>
+<p>校验设备归属时，沿 <code>cfg_device.parent_device_id</code> 找到当前站根。按 <code>type</code> 固定选择 <code>cfg_point_yc</code> 或 <code>cfg_point_yx</code>，核对 <code>point_id</code> 和 <code>owner_device_id</code>。部件绑定使用部件自身的 ID，<code>source_device_id</code> 只说明由谁采集。禁止按名称、地址或相同点号跨表猜测。</p>
+<p>展示沿用 <code>interpret()</code> 的单位约定，例如 1150 kW 展示为 1.15 MW，10260 V 展示为 10.26 kV。已知量纲不兼容时拒绝新绑定，缺少单位时提示核对。状态值只接受 0、1 及其布尔等价值，先判断质量，再应用 <code>invert</code>。无效信号始终为未知。正有功的箭头从 <code>to</code> 指向 <code>from</code>，负值反向，零值或不可用时隐藏箭头。仅凭有功为零不能推断断路器分闸。</p>
+<h2 class="rp-toc-include" id="3-持久化和权限"><a href="#3-持久化和权限" class="rp-header-anchor rp-link" aria-hidden="true">#</a>3. 持久化和权限</h2>
+<h3 class="rp-toc-include" id="31-web-业务库"><a href="#31-web-业务库" class="rp-header-anchor rp-link" aria-hidden="true">#</a>3.1 Web 业务库</h3>
+<p>在 <a href="/ems/common/database/ems-web" class="rp-link">Web 业务库</a> 增加 <code>ems_web.wiring_diagram</code>。采用 InnoDB，复用现有 MySQL 连接池和公共仓储事务。设备库保持原有结构。首期无需按图元拆表，列表只查索引和摘要列，详情按图纸 ID 读取正文。MySQL 驱动的单列结果缓冲区为 64 KiB，仓储在同一事务内按每段 16000 个字符读取，拼接完整后再校验。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>列</th><th>类型</th><th>写入约定</th></tr></thead><tbody><tr><td><code>station_device_id</code></td><td>VARCHAR(64)</td><td>从唯一站根取值，客户端无权指定</td></tr><tr><td><code>drawing_id</code></td><td>CHAR(36)</td><td>正文 <code>id</code> 的索引列，规范小写 UUID</td></tr><tr><td><code>name</code></td><td>VARCHAR(48)</td><td>正文 <code>name</code> 的列表投影，站内唯一</td></tr><tr><td><code>document</code></td><td>JSON</td><td>完整对象，保留数组顺序。禁止存成带转义符的 JSON 字符串</td></tr><tr><td><code>created_by, updated_by</code></td><td>VARCHAR(64)</td><td>服务端从当前主体取用户 ID</td></tr><tr><td><code>created_at, updated_at</code></td><td>DATETIME(3)</td><td>服务端 UTC 时间，接口输出 RFC 3339</td></tr></tbody></table></div>
+<p>主键为 <code>(station_device_id, drawing_id)</code>，唯一键为 <code>(station_device_id, name)</code>，列表索引为 <code>(station_device_id, updated_at, drawing_id)</code>。稳定 ID 用二进制排序规则，图名按去除首尾空白后的精确值判重。所有详情、写入和删除条件均带站根与图纸 ID。</p>
+<p><code>document</code> 是内容来源。服务端从校验后的正文提取 ID 和名称，同一条 SQL 写入对应列，禁止单独更新图名列。读回时核对列与正文，发现不一致返回 <code>wiring_document_corrupt</code>，留给运维排查。禁止用空图或示例覆盖损坏数据。</p>
+<h3 class="rp-toc-include" id="32-谁可以打开和修改"><a href="#32-谁可以打开和修改" class="rp-header-anchor rp-link" aria-hidden="true">#</a>3.2 谁可以打开和修改</h3>
+<p>首期按<strong>全站共享</strong>设计。接线图可能包含主变容量、母线名称和手写文字，即使去掉绑定也可能泄露未授权区域。因此先检查站根访问范围，再查图纸，列表和详情执行相同的规则。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>操作</th><th>复用权限</th><th>资源范围</th></tr></thead><tbody><tr><td>列表、详情、运行展示</td><td><code>monitor.read</code></td><td>当前站整站访问权</td></tr><tr><td>新建、校验、修改、删除</td><td><code>monitor.read</code> 和 <code>device.write</code></td><td>当前站整站访问权，现有角色中为管理员</td></tr><tr><td>实时点位</td><td>监视模块自身鉴权</td><td>仍逐设备检查范围和点位归属</td></tr></tbody></table></div>
+<p>通过 <code>DeviceRequest</code> 复核当前完整会话，调用 <code>req.device(station_id)</code> 核对整站范围。仅能看到导航祖先的账号不获得整站图纸。默认不向局部授权用户返回图名、数量、绑定或正文。前端根据服务端返回的 <code>can_edit</code> 展示编辑入口，所有写接口独立鉴权。</p>
+<h2 class="rp-toc-include" id="4-http-契约"><a href="#4-http-契约" class="rp-header-anchor rp-link" aria-hidden="true">#</a>4. HTTP 契约</h2>
+<p>遵循 <a href="/ems/processes/web/device/api" class="rp-link">Web 请求约定</a>。下表均为固定路径的 <code>POST application/json</code>，携带会话 Cookie 与 <code>X-CSRF-Token</code>。服务端从会话和实际工程确定站根。成功返回 <code>data</code> 与 <code>meta</code>，<code>meta.request_id</code> 供跟踪，<code>meta.config_revision</code> 是当前工程站根的十进制字符串。所有响应禁止缓存。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>路径</th><th>请求体字段</th><th>成功结果</th></tr></thead><tbody><tr><td><code>/api/wiring/list</code></td><td><code>page, page_size</code>，从 1 起，默认 20，最大 100</td><td>200，图纸摘要、总数、分页和 <code>can_edit</code>。按更新时间降序、图纸 ID 升序排列</td></tr><tr><td><code>/api/wiring/detail</code></td><td><code>drawing_id</code></td><td>200，完整图纸、<code>edit_token</code>、<code>can_edit</code>、更新时间及 <code>issues</code></td></tr><tr><td><code>/api/wiring/validate</code></td><td><code>document, expected_config_revision</code></td><td>200，<code>valid, issues</code>。只执行结构与绑定检查，不写库，不预留名称</td></tr><tr><td><code>/api/wiring/save</code></td><td><code>document, expected_config_revision</code>，更新必带 <code>expected_edit_token</code></td><td>首次创建 201，更新 200。返回与详情相同的规范正文和新令牌</td></tr><tr><td><code>/api/wiring/delete</code></td><td><code>drawing_id, expected_edit_token</code></td><td>200，<code>drawing_id, deleted: true</code>。仅删除当前图纸，设备及点表保持原样</td></tr></tbody></table></div>
+<p><strong>列表响应示例</strong></p>
+<div class="rp-codeblock language-json"><div class="rp-codeblock__content"><div class="rp-codeblock__content__scroll-container rp-scrollbar rp-scrollbar--always"><pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)" tabindex="0" data-lang="json"><code><span class="line"><span style="color:var(--shiki-foreground)">{</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;data&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;station_device_id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;station-01&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;can_edit&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> true</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;page&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 1</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;page_size&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 20</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;total&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> 1</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;items&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> [</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;drawing_id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;85ae49c4-3a3d-4a6c-9ad1-c2c9004bff8f&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;name&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;10 kV Ⅰ段 · 储能单元 02&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;updated_at&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;2026-12-19T09:42:00.123Z&quot;</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">    ]</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">  }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;meta&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> { </span><span style="color:var(--shiki-token-keyword)">&quot;request_id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;req-list&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;config_revision&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;37&quot;</span><span style="color:var(--shiki-foreground)"> }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">}</span></span></code></pre></div><div class="rp-code-button-group"><button class="rp-code-button-group__button rp-code-wrap-button" title="切换代码换行" aria-label="切换代码换行"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrapped"><path fill="currentColor" d="M21 5H3v2h18zM3 19h7v-2H3zm0-6h15c1 0 2 .43 2 2s-1 2-2 2h-2v-2l-4 3 4 3v-2h2c2.95 0 4-1.27 4-4 0-2.72-1-4-4-4H3z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrap"><path fill="currentColor" d="M16 7H3V5h13zM3 19h13v-2H3zm19-7-4-3v2H3v2h15v2z"></path></svg></button><button class="rp-code-button-group__button rp-code-copy-button" title="复制代码"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--copy"><path fill="currentColor" d="M20 8v12H8V8zm0-2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"></path><path fill="currentColor" d="M4 16H2V4a2 2 0 0 1 2-2h12v2H4Z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--success"><path fill="currentColor" d="m9.55 18-5.7-5.7 1.425-1.425L9.55 15.15l9.175-9.175L20.15 7.4z"></path></svg></button></div></div></div>
+<p><strong>详情请求示例</strong></p>
+<div class="rp-codeblock language-json"><div class="rp-codeblock__content"><div class="rp-codeblock__content__scroll-container rp-scrollbar rp-scrollbar--always"><pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)" tabindex="0" data-lang="json"><code><span class="line"><span style="color:var(--shiki-foreground)">{ </span><span style="color:var(--shiki-token-keyword)">&quot;drawing_id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;85ae49c4-3a3d-4a6c-9ad1-c2c9004bff8f&quot;</span><span style="color:var(--shiki-foreground)"> }</span></span></code></pre></div><div class="rp-code-button-group"><button class="rp-code-button-group__button rp-code-wrap-button" title="切换代码换行" aria-label="切换代码换行"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrapped"><path fill="currentColor" d="M21 5H3v2h18zM3 19h7v-2H3zm0-6h15c1 0 2 .43 2 2s-1 2-2 2h-2v-2l-4 3 4 3v-2h2c2.95 0 4-1.27 4-4 0-2.72-1-4-4-4H3z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrap"><path fill="currentColor" d="M16 7H3V5h13zM3 19h13v-2H3zm19-7-4-3v2H3v2h15v2z"></path></svg></button><button class="rp-code-button-group__button rp-code-copy-button" title="复制代码"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--copy"><path fill="currentColor" d="M20 8v12H8V8zm0-2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"></path><path fill="currentColor" d="M4 16H2V4a2 2 0 0 1 2-2h12v2H4Z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--success"><path fill="currentColor" d="m9.55 18-5.7-5.7 1.425-1.425L9.55 15.15l9.175-9.175L20.15 7.4z"></path></svg></button></div></div></div>
+<p>详情和保存成功的 <code>data</code> 固定包含 <code>station_device_id, document, can_edit, edit_token, updated_at, issues</code>。<code>document</code> 与第 2 节对象同形。<code>edit_token</code> 为服务端计算的 64 个十六进制字符，只读用户取得 <code>null</code>。正常时 <code>issues</code> 为 <code>[]</code>。改名时修改 <code>document.name</code>，带上原详情中的 <code>edit_token</code> 作为 <code>expected_edit_token</code> 后整图保存。</p>
+<p><strong>删除请求示例</strong></p>
+<div class="rp-codeblock language-json"><div class="rp-codeblock__content"><div class="rp-codeblock__content__scroll-container rp-scrollbar rp-scrollbar--always"><pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)" tabindex="0" data-lang="json"><code><span class="line"><span style="color:var(--shiki-foreground)">{</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;drawing_id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;85ae49c4-3a3d-4a6c-9ad1-c2c9004bff8f&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;expected_edit_token&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;a8e4c910af13cb49d775042bff02f89d34cbe948ba60e6fc0c879a1d65cd0172&quot;</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">}</span></span></code></pre></div><div class="rp-code-button-group"><button class="rp-code-button-group__button rp-code-wrap-button" title="切换代码换行" aria-label="切换代码换行"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrapped"><path fill="currentColor" d="M21 5H3v2h18zM3 19h7v-2H3zm0-6h15c1 0 2 .43 2 2s-1 2-2 2h-2v-2l-4 3 4 3v-2h2c2.95 0 4-1.27 4-4 0-2.72-1-4-4-4H3z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrap"><path fill="currentColor" d="M16 7H3V5h13zM3 19h13v-2H3zm19-7-4-3v2H3v2h15v2z"></path></svg></button><button class="rp-code-button-group__button rp-code-copy-button" title="复制代码"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--copy"><path fill="currentColor" d="M20 8v12H8V8zm0-2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"></path><path fill="currentColor" d="M4 16H2V4a2 2 0 0 1 2-2h12v2H4Z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--success"><path fill="currentColor" d="m9.55 18-5.7-5.7 1.425-1.425L9.55 15.15l9.175-9.175L20.15 7.4z"></path></svg></button></div></div></div>
+<p>删除仅需核对当前图纸、编辑令牌及权限。即使工程点表已更换，管理员仍可删除旧图。删除图纸不会提交任何工程配置变更。</p>
+<p><strong>校验结果示例</strong></p>
+<div class="rp-codeblock language-json"><div class="rp-codeblock__content"><div class="rp-codeblock__content__scroll-container rp-scrollbar rp-scrollbar--always"><pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)" tabindex="0" data-lang="json"><code><span class="line"><span style="color:var(--shiki-foreground)">{</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;data&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;valid&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-constant)"> false</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">    &quot;issues&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> [</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      {</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;severity&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;error&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;reason&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;wiring_point_unresolved&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;path&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;/nodes/1/bindings/状态/point&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">        &quot;node_id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;QF102&quot;</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">      }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">    ]</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">  }</span><span style="color:var(--shiki-token-punctuation)">,</span></span>
+<span class="line"><span style="color:var(--shiki-token-keyword)">  &quot;meta&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-foreground)"> { </span><span style="color:var(--shiki-token-keyword)">&quot;request_id&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;req-check&quot;</span><span style="color:var(--shiki-token-punctuation)">,</span><span style="color:var(--shiki-token-keyword)"> &quot;config_revision&quot;</span><span style="color:var(--shiki-token-punctuation)">:</span><span style="color:var(--shiki-token-string-expression)"> &quot;37&quot;</span><span style="color:var(--shiki-foreground)"> }</span></span>
+<span class="line"><span style="color:var(--shiki-foreground)">}</span></span></code></pre></div><div class="rp-code-button-group"><button class="rp-code-button-group__button rp-code-wrap-button" title="切换代码换行" aria-label="切换代码换行"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrapped"><path fill="currentColor" d="M21 5H3v2h18zM3 19h7v-2H3zm0-6h15c1 0 2 .43 2 2s-1 2-2 2h-2v-2l-4 3 4 3v-2h2c2.95 0 4-1.27 4-4 0-2.72-1-4-4-4H3z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrap"><path fill="currentColor" d="M16 7H3V5h13zM3 19h13v-2H3zm19-7-4-3v2H3v2h15v2z"></path></svg></button><button class="rp-code-button-group__button rp-code-copy-button" title="复制代码"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--copy"><path fill="currentColor" d="M20 8v12H8V8zm0-2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"></path><path fill="currentColor" d="M4 16H2V4a2 2 0 0 1 2-2h12v2H4Z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--success"><path fill="currentColor" d="m9.55 18-5.7-5.7 1.425-1.425L9.55 15.15l9.175-9.175L20.15 7.4z"></path></svg></button></div></div></div>
+<p><code>path</code> 为相对正文根节点的 JSON Pointer，数组从 0 起，前端按 <code>node_id</code> 或 <code>wire_id</code> 定位对应对象。校验接口收集业务问题，存在 <code>error</code> 时 <code>valid=false</code>。保存接口必须重新检查，存在错误返回 422，并在 <code>error.details</code> 放置相同结构的问题数组。设备或点位已停用、潮流来源尚未绑定有功属于 <code>warning</code>，可保存。未配置任何绑定的纯绘图也可保存。</p>
+<h3 class="rp-toc-include" id="41-保存与并发修改"><a href="#41-保存与并发修改" class="rp-header-anchor rp-link" aria-hidden="true">#</a>4.1 保存与并发修改</h3>
+<div></div>
+<ol>
+<li>进入数据库前检查请求信封、文档大小、字段、ID 集合和图内引用。拒绝重复键需要在解析原始 JSON 时完成，单靠解析后的对象无法识别。</li>
+<li>在同一连接、同一事务内，沿用用户 → 会话 → 工程站根 → 图纸的锁顺序。首期复用 <code>DeviceRequest</code>，读操作共享锁，写操作独占锁，图纸更新和删除使用 <code>FOR UPDATE</code>。大对象解析及实时查询不占用写锁。</li>
+<li>新建请求省略 <code>expected_edit_token</code>，只能执行 INSERT。已有 ID 或站内同名返回 409。带令牌时只能更新已有行，行已删除则返回 404，禁止自动重建。唯一约束处理并发新建竞态。</li>
+<li>沿用<a href="/ems/processes/web/user/backend" class="rp-link">用户模块的编辑冲突处理</a>，使用已有密钥及摘要函数，对固定用途前缀、站根 ID 和规范化正文计算 <code>edit_token</code>。统一对象键序、数字表示与可选字段，数组保序。锁行后按相同规则计算并比较。令牌不入表，不依赖时间戳精度，不参与设备热加载。</li>
+<li><code>expected_config_revision</code> 只保护编辑时看到的工程引用。取打开图纸时的 <code>meta.config_revision</code>，新建取列表中的值。工程变化返回 <code>config_revision_mismatch</code>，重新读设备树和点表、逐项校验后由用户再次保存。不得用后台轮询拿到的修订值静默替换编辑基线。</li>
+<li>对去重后的设备和点号分批查询，使用固定表映射和参数化条件。写正文和 <code>ems_web.audit_log</code>，记录动作、用户、站、图纸 ID、图元数、连线数、绑定数及请求 ID。审计不保留正文、令牌或实时值。审计失败不提交。经 <code>req.finish()</code> 复核会话和提交，图纸仓储写入不设置设备工程变更标志。</li>
+</ol>
+<h3 class="rp-toc-include" id="42-失败与恢复"><a href="#42-失败与恢复" class="rp-header-anchor rp-link" aria-hidden="true">#</a>4.2 失败与恢复</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>HTTP / reason</th><th>客户端处理</th></tr></thead><tbody><tr><td>400 <code>unknown_field</code>、<code>invalid_json_or_field_type</code>，413 <code>json_size</code></td><td>修正字段或压缩图纸规模，禁止静默丢弃图元</td></tr><tr><td>401 会话失效，403 权限或 CSRF 不满足</td><td>停止轮询，清理已失权的画面和样本，沿用全局会话处理</td></tr><tr><td>404 <code>wiring_not_found</code> 或资源不可见</td><td>刷新列表，不展示该资源的缓存正文</td></tr><tr><td>409 <code>wiring_id_conflict</code>、<code>wiring_name_conflict</code></td><td>按 ID 核对已有内容，或提示更名。禁止覆盖同名图</td></tr><tr><td>409 <code>edit_conflict</code></td><td>保留当前编辑，允许重新打开服务端内容或使用新 ID 和新名称另存</td></tr><tr><td>409 <code>config_revision_mismatch</code></td><td>保留图纸，重新核验设备和点位，展示差异</td></tr><tr><td>422 <code>wiring_invalid</code></td><td>按 <code>error.details</code> 定位图元、连线或绑定</td></tr><tr><td>503 仓储、审计或结构不可用，504 超时</td><td>显示服务状态，检查 <code>error.effect</code> 后决定是否重新读取</td></tr></tbody></table></div>
+<p>遇到网络断开、提交超时或 <code>effect=Unknown</code>，前端先按原图纸 ID 查详情。正文与提交内容一致时可确认当前内容已经存在。正文不同则提示核对；新建未查到时复用原 ID 再试。删除后核对列表和可见范围，不能把失权当作删除成功。任何情况下都不无条件重放覆盖写。</p>
+<h2 class="rp-toc-include" id="5-接入现有前端"><a href="#5-接入现有前端" class="rp-header-anchor rp-link" aria-hidden="true">#</a>5. 接入现有前端</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>位置</th><th>调整</th></tr></thead><tbody><tr><td><code>frontend/src/api/wiring.ts</code></td><td>新增五个请求函数。沿用 <code>requestResponse</code> 读取 <code>data</code> 和 <code>meta</code>，保留工程修订值及冲突详情</td></tr><tr><td><code>frontend/src/domain/wiring.ts</code></td><td>定义前后端转换函数。提交时仅选取持久化字段；读取时补 <code>example=false</code>。保留图元与导线数组顺序、分组、颜色、反转和抽头</td></tr><tr><td><code>frontend/src/views/wiring/useDrawing.ts</code></td><td>用列表、详情和保存接口替代 <code>localStorage</code> 正文读写。编辑时保留打开时的并发条件，只有保存成功后清除未保存标记</td></tr><tr><td><code>WiringView.vue</code>、<code>WiringInspector.vue</code></td><td>根据 <code>can_edit</code> 显示操作。校验结果定位到图元和属性，删除前确认图名，预览不写库</td></tr><tr><td><code>useWiringData.ts</code>、<code>WiringCanvas.vue</code></td><td>保留设备树、实时读数和 G6 渲染。对失效绑定停止取值，切图时取消旧订阅并丢弃迟到结果</td></tr></tbody></table></div>
+<h3 class="rp-toc-include" id="打开与刷新"><a href="#打开与刷新" class="rp-header-anchor rp-link" aria-hidden="true">#</a>打开与刷新</h3>
+<ol>
+<li>进入页面先查列表，优先打开本机上次选中且仍然可见的图纸，否则打开第一页首项。空列表显示空状态和有权限的创建入口。服务异常时展示错误与重试，不以示例冒充站端图纸。</li>
+<li>详情读取时核对当前工程引用。原设备或点位已删除、归属改变时，仍返回有权限查看的图形及 <code>issues</code>，在修复前显示未知。编辑者可重新选点或解除绑定。保存时拒绝仍然失效的引用。实时库离线不阻止图纸的打开和保存。</li>
+<li>运行页沿用现有每轮结束后 3 秒的实时查询，按设备与 <code>yc/yx</code> 分组分页，最多四组并行。质量不是 <code>good</code>、样本缺失或读请求失败时清掉对应旧值，不沿用最后一次合闸状态。图纸正文不参与这轮轮询。</li>
+<li>运行页切回前台、手动刷新及定期刷新列表时检查当前图纸的 <code>updated_at</code> 和工程 <code>config_revision</code>。建议列表间隔 30 秒。任一变化重新读详情，重建订阅。当前页找不到图纸时按 ID 查详情，避免把分页变化误判为删除。时间戳仅作刷新提示，手动刷新总是重新取详情。编辑页及预览页只提示外部变化，不覆盖本地操作。</li>
+<li>接线图使用 <code>monitorApi.pointsResponse</code> 读取监视响应的 <code>meta.config_revision</code>，原有 <code>monitorApi.points</code> 继续只返回 <code>data</code>。每批样本与打开图纸时的工程修订值比对，发现不一致立即丢弃整批、清空旧值并重新核验绑定。编辑中的图纸暂停取值并提示检查，防止清空工程后同 ID 的新点位短暂显示在旧图上。</li>
+</ol>
+<h3 class="rp-toc-include" id="本机旧图纸"><a href="#本机旧图纸" class="rp-header-anchor rp-link" aria-hidden="true">#</a>本机旧图纸</h3>
+<p>保留 <code>ems.wiring.&lt;user_id&gt;</code> 原数据。仅在用户主动选择“导入本机图纸”后读取该账号的 <code>items</code>，展示待导入的图名、目标站和绑定问题。确认后每张图生成新的 UUID，图内 ID 和连线引用不变。逐张调用校验和新建接口，报告成功与失败。未获得整站编辑权限时不提供共享导入。</p>
+<p>无论 <code>example</code> 的值如何，都剔除顶层 <code>example</code> 和每个节点的 <code>demo</code>。现有前端首次绑定真实点位后仍可能保留节点示例数值。内置示例仅允许显式作为空白接线模板使用，清除示例值后再绑定。导入失败、冲突或用户取消时保留本机原件，禁止启动时自动上传。</p>
+<h3 class="rp-toc-include" id="整站清空与点表变更"><a href="#整站清空与点表变更" class="rp-header-anchor rp-link" aria-hidden="true">#</a>整站清空与点表变更</h3>
+<p>现有 <code>/api/device-management/clear</code> 会保留站根 ID。清空确认页显示站内图纸总数，清空时保留几何布局、撤除原设备的 <code>bindings</code>，与清空操作同事务写入并审计。原工程修订值随清空操作失效。这样即使重新导入时复用点号，旧图也不会自动显示新设备的读数。清空响应及对应审计中的 <code>detached_drawings</code> 表示实际解除绑定的图纸数。</p>
+<p>普通点表变更不改图纸正文。重新检查时严格匹配设备、类型、点号及单位。稳定 ID 被原样复用于另一个物理量时，仅靠三个 ID 无法识别语义变化，点表维护应避免复用已改变含义的 ID。</p>
+<h2 class="rp-toc-include" id="6-部署与验收"><a href="#6-部署与验收" class="rp-header-anchor rp-link" aria-hidden="true">#</a>6. 部署与验收</h2>
+<p>新建 Web 库执行 <code>ems-db --database ems_web init</code>。已有 Web 库使用以下命令补齐图纸表并核对结构。命令在 <code>backend/python</code> 的项目环境内执行，目标由部署配置确定。</p>
+<div class="rp-codeblock language-bash"><div class="rp-codeblock__content"><div class="rp-codeblock__content__scroll-container rp-scrollbar rp-scrollbar--always"><pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)" tabindex="0" data-lang="bash"><code><span class="line"><span style="color:var(--shiki-token-function)">ems-db</span><span style="color:var(--shiki-token-string)"> --database</span><span style="color:var(--shiki-token-string)"> ems_web</span><span style="color:var(--shiki-token-string)"> ensure-wiring</span></span>
+<span class="line"><span style="color:var(--shiki-token-function)">ems-db</span><span style="color:var(--shiki-token-string)"> --database</span><span style="color:var(--shiki-token-string)"> ems_web</span><span style="color:var(--shiki-token-string)"> check</span></span></code></pre></div><div class="rp-code-button-group"><button class="rp-code-button-group__button rp-code-wrap-button" title="切换代码换行" aria-label="切换代码换行"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrapped"><path fill="currentColor" d="M21 5H3v2h18zM3 19h7v-2H3zm0-6h15c1 0 2 .43 2 2s-1 2-2 2h-2v-2l-4 3 4 3v-2h2c2.95 0 4-1.27 4-4 0-2.72-1-4-4-4H3z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-button-group__icon--wrap"><path fill="currentColor" d="M16 7H3V5h13zM3 19h13v-2H3zm19-7-4-3v2H3v2h15v2z"></path></svg></button><button class="rp-code-button-group__button rp-code-copy-button" title="复制代码"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--copy"><path fill="currentColor" d="M20 8v12H8V8zm0-2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2"></path><path fill="currentColor" d="M4 16H2V4a2 2 0 0 1 2-2h12v2H4Z"></path></svg><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" class="rp-code-button-group__icon rp-code-copy-button__icon rp-code-copy-button__icon--success"><path fill="currentColor" d="m9.55 18-5.7-5.7 1.425-1.425L9.55 15.15l9.175-9.175L20.15 7.4z"></path></svg></button></div></div></div>
+<p>补表命令要求已有 <code>auth_user</code>，只创建缺失的图纸表和索引。运行账号需要该表的查询、新增、更新和删除权限。部署后检查 <code>/health/ready</code>。缺表时服务拒绝就绪。</p>
+<h3 class="rp-toc-include" id="实现位置"><a href="#实现位置" class="rp-header-anchor rp-link" aria-hidden="true">#</a>实现位置</h3>
+<ol>
+<li><strong>公共仓储。</strong> 在 <code>backend/python/web_db/models/</code> 注册图纸模型，同步既有 <code>backend/python/web_db/migrations/versions/initial_schema.py</code>、Web 库结构检查、测试建表和<a href="/ems/common/database/ems-web" class="rp-link">数据库说明</a>。已有库部署时显式核对并补表，修改初始化文件不会自动改变已初始化的库。运行进程不自动建表。通过 <code>MySqlDatabaseContext</code> 注入图纸仓储，提供摘要分页、详情、锁行、插入、更新和删除。</li>
+<li><strong>Web 模块。</strong> 在 <code>backend/src/web/modules/wiring/</code> 实现请求编解码、文档校验、绑定核验和服务编排。在 <code>app/module_registry.cpp</code> 注册固定路径，<code>app/web_application.cpp</code> 显式分派到 wiring，接入现有业务线程池和请求期限。同步 Web 构建清单与就绪检查。</li>
+<li><strong>前端替换与联调。</strong> 先验证跨账号读取和权限，再切换编辑保存入口，最后接入本机导入、整站清空提示和失效绑定修复。保留现有编辑器内部撤销、重做和预览。</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="rp-table-scroll-container rp-scrollbar"><table><thead><tr><th>验收场景</th><th>通过条件</th></tr></thead><tbody><tr><td>JSON 往返</td><td>第 2 节样例配套四个测试点，创建、读取、改名、再次保存，正文语义一致。G6 编辑与展示多次切换后坐标、抽头、反转和颜色不漂移</td></tr><tr><td>多人访问</td><td>管理员保存后，另一浏览器的整站观察员可查看但不能改图。仅有单元权限的用户无法枚举图名或按 ID 读取正文</td></tr><tr><td>并发</td><td>两人从同一详情开始，先写成功，后写返回 409。删除后使用旧令牌保存不能复活图纸。重复新建不产生两张同 ID 图</td></tr><tr><td>数据校验</td><td>错误端点、重复 ID、非法颜色、越界抽头、错误归属、跨类型绑定、控制点和超限请求均被拒绝，错误定位到具体字段</td></tr><tr><td>工程联动</td><td>仅改图时站根修订值不变。工程改点后旧编辑被拦截，已打开图纸显示诊断。清空后复用设备 ID 不恢复原绑定</td></tr><tr><td>故障</td><td>模拟实时库离线、过期信号、审计失败和提交结果未知。图纸仍可在实时库离线时编辑；审计失败不产生业务写入；超时不盲目重试</td></tr><tr><td>本机迁移</td><td>显式导入后无 <code>demo</code>、实时值、选区、历史操作或 G6 绘制对象。原浏览器图纸保留，账号间不串图</td></tr></tbody></table></div><!--/$--></div><footer class="rp-doc-footer"><div class="rp-doc-footer__edit"><a href="https://github.com/600888/ems/tree/main/website/docs/processes/web/wiring.md" target="_blank" rel="noopener noreferrer" class="rp-edit-link rp-link">编辑此页面</a><div class="rp-last-updated"><p>最后更新于<!-- -->: <span>2026/12/20 00:34:20</span></p></div></div><div class="rp-doc-footer__divider"></div><div class="rp-prev-next-page"><a href="/ems/processes/web/dashboard" class="rp-prev-next-page__item rp-prev-next-page__prev rp-link"><span class="rp-prev-next-page__item__desc">上一页</span><span class="rp-prev-next-page__item__title"><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-prev-next-page__icon rp-prev-next-page__rotate_180"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg><span>首页运行概览</span></span></a><a href="/ems/processes/web/history" class="rp-prev-next-page__item rp-prev-next-page__next rp-link"><span class="rp-prev-next-page__item__desc">下一页</span><span class="rp-prev-next-page__item__title"><span>历史数据查询</span><svg width="1em" height="1em" viewBox="0 0 32 32" class="rp-prev-next-page__icon"><path fill="currentColor" d="M22 16 12 26l-1.4-1.4 8.6-8.6-8.6-8.6L12 6z"></path></svg></span></a></div></footer></main></div><aside class="rp-doc-layout__outline rp-scrollbar"><div class="rp-outline"><div class="rp-outline__title">目录<svg width="14" height="14" class="rp-progress-circle"><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-divider-light)" stroke-width="2"></circle><circle cx="7" cy="7" r="6" stroke-linecap="round" fill="none" stroke="var(--rp-c-brand)" stroke-width="2" stroke-dasharray="37.69911184307752" stroke-dashoffset="37.69911184307752" transform="rotate(-90 7 7)" style="transition:stroke-dashoffset 0.3s"></circle></svg></div><nav class="rp-outline__toc rp-scrollbar"><a href="#1-保存一张图意味着什么" class="rp-toc-item rp-link" title="1. 保存一张图意味着什么" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">1. 保存一张图意味着什么</span></a><a href="#2-一份可往返的-json" class="rp-toc-item rp-link" title="2. 一份可往返的 JSON" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">2. 一份可往返的 JSON</span></a><a href="#21-正文字段与几何约定" class="rp-toc-item rp-link" title="2.1 正文字段与几何约定" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">2.1 正文字段与几何约定</span></a><a href="#22-绑定属性" class="rp-toc-item rp-link" title="2.2 绑定属性" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">2.2 绑定属性</span></a><a href="#3-持久化和权限" class="rp-toc-item rp-link" title="3. 持久化和权限" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">3. 持久化和权限</span></a><a href="#31-web-业务库" class="rp-toc-item rp-link" title="3.1 Web 业务库" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">3.1 Web 业务库</span></a><a href="#32-谁可以打开和修改" class="rp-toc-item rp-link" title="3.2 谁可以打开和修改" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">3.2 谁可以打开和修改</span></a><a href="#4-http-契约" class="rp-toc-item rp-link" title="4. HTTP 契约" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">4. HTTP 契约</span></a><a href="#41-保存与并发修改" class="rp-toc-item rp-link" title="4.1 保存与并发修改" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">4.1 保存与并发修改</span></a><a href="#42-失败与恢复" class="rp-toc-item rp-link" title="4.2 失败与恢复" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">4.2 失败与恢复</span></a><a href="#5-接入现有前端" class="rp-toc-item rp-link" title="5. 接入现有前端" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">5. 接入现有前端</span></a><a href="#打开与刷新" class="rp-toc-item rp-link" title="打开与刷新" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">打开与刷新</span></a><a href="#本机旧图纸" class="rp-toc-item rp-link" title="本机旧图纸" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">本机旧图纸</span></a><a href="#整站清空与点表变更" class="rp-toc-item rp-link" title="整站清空与点表变更" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">整站清空与点表变更</span></a><a href="#6-部署与验收" class="rp-toc-item rp-link" title="6. 部署与验收" style="padding-left:0" data-depth="0"><span class="rp-toc-item__text rp-doc">6. 部署与验收</span></a><a href="#实现位置" class="rp-toc-item rp-link" title="实现位置" style="padding-left:12px" data-depth="1"><span class="rp-toc-item__text rp-doc">实现位置</span></a></nav><div class="rp-outline__divider"></div><div class="rp-outline__bottom"><a href="https://github.com/600888/ems/tree/main/website/docs/processes/web/wiring.md" target="_blank" rel="noopener noreferrer" class="rp-outline__action-row rp-edit-link rp-link"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"></path></svg><span>编辑此页面</span></a></div></div></aside></div></div>
+    <div id="__rspress_modal_container"></div>
+  </body>
+</html>

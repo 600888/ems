@@ -32,7 +32,7 @@ flowchart TB
     Authz --> Repo[公共 Repository 与 ITransaction]
     Session --> Repo
     User --> Repo
-    Repo --> WebDB[(ems_web：5 张业务表)]
+    Repo --> WebDB[(ems_web：身份与审计 5 表)]
     Repo --> ConfigDB[(ems：真实设备关系)]
 ```
 

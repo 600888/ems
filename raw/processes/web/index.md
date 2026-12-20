@@ -9,9 +9,11 @@
 | [登录设计](user/login.md) | 用户名/密码、HTTPS 加密、密码哈希与登录会话（待实现） |
 | [用户管理与角色权限](user/index.md) | 管理员/操作员/观察员、资源授权、账号生命周期及 API（待实现） |
 | [用户管理后端实现设计](user/backend.md) | C++ 服务分层、持久化仓储、路由接入、事务与异常处理（待实现） |
-| [EMS Web 数据库与表设计](../../common/database/ems-web.md) | 独立 ems_web 业务库，用户、授权、会话、登录策略和 Web 审计 5 表（待实现） |
+| [EMS Web 数据库与表设计](../../common/database/ems-web.md) | 独立 ems_web 业务库，用户、授权、会话、登录策略、审计与主接线图共 6 表 |
 | [设备模块设计](device/index.md) | 设备树、绑定、四遥、保存与导入流程图 |
 | [设备模块 API](device/api.md) | 固定路由、JSON 参数、multipart 导入与响应 |
+| [首页运行概览](dashboard.md) | 实时流向、遥测匹配、功率方向与历史曲线 |
+| [主接线图后端设计](wiring.md) | 站内共享图纸、整图 JSON、点位绑定、并发保存与前端接入 |
 | [历史数据查询](history.md) | 遥测 / 遥信、时间桶采样、权限、边界与部署 |
 | [告警后端接入计划](alarms.md) | 时序告警历史、事务协调、可靠归档、四条接口与验收流程图（实施中） |
 | [设备管理数据库](../../common/database/device-management.md) | 14 表及持久化字段 |
